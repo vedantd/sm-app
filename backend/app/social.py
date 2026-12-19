@@ -125,17 +125,25 @@ async def send(db,who,cid,user_ids,group_ids):
     group_roster_count=await db.scalar(select(func.count()).select_from(Membership).where(
         Membership.group_id.in_(group_ids),Membership.state=="active",Membership.user_id!=who))
     if len(user_ids)+group_roster_count>100:fail(422,"TOO_MANY_RECIPIENTS","Share with at most 100 recipients at once.")
+    played=[]
     for target in user_ids:
-        if await db.scalar(select(Share.id).join(Delivery, Delivery.share_id==Share.id).where(Share.challenge_id==cid,Share.target_user_id==target,Share.revoked_at.is_(None),Delivery.revoked_at.is_(None))):
+        existing=await db.scalar(select(Delivery).join(Share, Delivery.share_id==Share.id).where(Share.challenge_id==cid,Share.target_user_id==target,Share.revoked_at.is_(None),Delivery.revoked_at.is_(None)))
+        if existing:
+            if existing.attempt_id:played.append(target)
+            else:await resurface(db,who,existing,cid)
             continue
         s=Share(challenge_id=cid,kind="direct",target_user_id=target)
         db.add(s);await db.flush()
         db.add(Eligibility(share_id=s.id,user_id=target))
-        await attach_delivery(db,s,c,target)
-        await notice(db,target,who,"invite",share_id=s.id,challenge_id=cid)
+        d=await attach_delivery(db,s,c,target)
+        if d.attempt_id:played.append(target)
+        else:await notice(db,target,who,"invite",share_id=s.id,challenge_id=cid)
     for gid in group_ids:
         g,_=await group_for(db,gid,who)
-        if await db.scalar(select(Share.id).where(Share.challenge_id==cid,Share.group_id==gid,Share.revoked_at.is_(None))):
+        existing=await db.scalar(select(Share.id).where(Share.challenge_id==cid,Share.group_id==gid,Share.revoked_at.is_(None)))
+        if existing:
+            for d in (await db.scalars(select(Delivery).where(Delivery.share_id==existing,Delivery.revoked_at.is_(None),Delivery.attempt_id.is_(None)))).all():
+                if await member(db,gid,d.recipient_id):await resurface(db,who,d,cid,gid)
             continue
         s=Share(challenge_id=cid,kind="group",group_id=gid)
         db.add(s);await db.flush()
@@ -148,6 +156,21 @@ async def send(db,who,cid,user_ids,group_ids):
             if m.user_id!=who:
                 await attach_delivery(db,s,c,m.user_id)
                 await notice(db,m.user_id,who,"invite",share_id=s.id,challenge_id=cid,group_id=g.id)
+    if not played:return {"alreadyPlayed":[]}
+    rows=(await db.execute(select(User.id,User.handle).where(User.id.in_(played)))).all()
+    return {"alreadyPlayed":[{"id":str(i),"handle":h} for i,h in rows]}
+
+
+async def resurface(db,who,d,cid,gid=None):
+    """Sending again brings an unplayed card back to the top, with at most one nudge per 10 minutes."""
+    d.dismissed_at=None
+    d.read_at=None
+    recent=await db.scalar(select(Activity.id).where(Activity.recipient_id==d.recipient_id,Activity.share_id==d.share_id,
+        Activity.kind=="invite",Activity.created_at>now()-timedelta(minutes=10)).limit(1))
+    if recent:return
+    await db.execute(update(Activity).where(Activity.recipient_id==d.recipient_id,Activity.share_id==d.share_id,
+        Activity.kind=="invite",Activity.read_at.is_(None)).values(read_at=now()))
+    await notice(db,d.recipient_id,who,"invite",share_id=d.share_id,challenge_id=cid,group_id=gid)
 
 
 async def command(db,who,action,x):
@@ -293,7 +316,7 @@ async def command(db,who,action,x):
                 await resolve(db,m,False)
         elif action=="circleMute":mine.muted_at=now() if x.get("mute") is True else None
     elif action=="send":
-        await send(db,who,uid(x.get("challenge")),targets(x.get("targets",[])),targets(x.get("circles",[])))
+        return await send(db,who,uid(x.get("challenge")),targets(x.get("targets",[])),targets(x.get("circles",[])))
     elif action in {"readDelivery","dismiss"}:
         d=await db.get(Delivery,uid(x.get("delivery")))
         if not d or d.recipient_id!=who:fail(404,"NOT_FOUND")
@@ -392,6 +415,6 @@ class ShareBody(BaseModel):
 @router.post("/challenges/{cid}/shares")
 async def send_endpoint(cid:UUID,body:ShareBody,request:Request,db:AsyncSession=Depends(database)):
     _,user=await actor(request,db)
-    await send(db,user.id,cid,list(dict.fromkeys(body.targetUserIds)),list(dict.fromkeys(body.groupIds)))
+    result=await send(db,user.id,cid,list(dict.fromkeys(body.targetUserIds)),list(dict.fromkeys(body.groupIds)))
     await db.commit()
-    return {"ok":True}
+    return {"ok":True,**result}

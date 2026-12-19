@@ -32,10 +32,23 @@ export default function InvitationPage({
       : user
         ? "/play/" + id
         : "/sign-in?next=" + encodeURIComponent("/play/" + id);
+  const kicker =
+    owner || attempt
+      ? null
+      : challenge.audience === "Personal chat"
+        ? "@" + challenge.creator + " challenges you"
+        : challenge.audience && challenge.audience !== "Private link"
+          ? "@" + challenge.creator + " challenged " + challenge.audience
+          : null;
   return (
     <PhoneShell bg="lime">
       <TopBar center={<Logo />} />
       <div className="flex flex-1 flex-col items-center px-5 pb-8 pt-4">
+        {kicker && (
+          <p className="mt-1 max-w-full truncate rounded-full border-2 border-ink bg-cream px-3 py-1 text-[13px] font-extrabold text-ink shadow-hard-sm animate-pop">
+            {kicker}
+          </p>
+        )}
         <div className="relative mb-2 mt-2 flex items-center justify-center">
           <Sparkle className="absolute -left-8 -top-2" size={16} />
           <Sparkle className="absolute -right-6 top-4" size={12} />

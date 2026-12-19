@@ -2,8 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/Button";
-import { Piece } from "@/components/Piece";
 import Link from "next/link";
+import { PushPrompt } from "@/components/PushPrompt";
+import { TimeControlIcon } from "@/components/TimeControlIcon";
+import { categoryName, type TimeCategory } from "@/lib/time-control";
+import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
+import { gameDetails } from "@/lib/game-meta";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
 import { PhoneShell } from "@/components/PhoneShell";
@@ -19,7 +23,7 @@ import type { Game } from "@/lib/mock-data";
 const resultTone = {
   WON: "bg-lime",
   LOST: "bg-coral",
-  DRAW: "bg-violet-soft",
+  DRAW: "bg-cream-deep",
 } as const;
 
 export default function GamesPage() {
@@ -31,6 +35,8 @@ export default function GamesPage() {
   const [history,setHistory]=useState<{owner?:string;games:Game[];cursor:string|null;archiveDone?:string}|null>(null);
   const [historyBusy,setHistoryBusy]=useState(false);
   const [olderNotice,setOlderNotice]=useState("");
+  const [toast,setToast]=useState(0);
+  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(0),3200);return()=>clearTimeout(t);},[toast]);
   const older=history?.owner===user?.id?history:null;
   const allGames=[...games,...(older?.games||[]).filter(g=>!games.some(x=>x.id===g.id))]
     .sort((a,b)=>(b.finishedAt??Infinity)-(a.finishedAt??Infinity));
@@ -56,6 +62,7 @@ export default function GamesPage() {
         found=page.games;before=page.nextBefore;
       }
       setHistory({owner:user?.id,games:[...(older?.games||[]),...found],cursor:null,archiveDone:before===null?archiveName:undefined});
+      if(found.length)setToast(found.length);
       setOlderNotice(found.length?found.length+" older games added from @"+archiveName+".":before===null?"That’s every game in @"+archiveName+"’s Chess.com archive.":"No standard games in those months. Try again to go further back.");
     }catch(e){setError(message(e));}finally{setHistoryBusy(false);}
   }
@@ -72,6 +79,7 @@ export default function GamesPage() {
       save({ games: [...records, ...games.filter((g) => g.source !== "chesscom")].slice(0, 30), draft: undefined });}
       setUsername(name);
       setNotice(records.length + " finished games imported from @" + name + ".");
+      setToast(records.length);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -152,14 +160,16 @@ export default function GamesPage() {
             </span>
             <span aria-hidden>›</span>
           </Link>
+          {v1Mode && <PushPrompt context="games" />}
         </section>
         <section className="game-list">
           <div className="flex items-center justify-between">
             <p className="eyebrow">{games.length ? "Imported games" : "Your imported games"}</p>
-            {!!games.length && <span className="text-xs font-bold text-ink/55">{allGames.length} games</span>}
+            {toast > 0 && <span className="games-toast" role="status">+<CountUp to={toast} /> games</span>}
           </div>
+          {busy && <GameSkeleton />}
           {games.length ? (
-            <GameList games={allGames} />
+            <FilteredGames games={allGames} />
           ) : (
             <div className="panel mt-3 space-y-2">
               <h2 className="text-lg font-extrabold">Find your first position.</h2>
@@ -182,27 +192,169 @@ export default function GamesPage() {
 }
 
 
-function GameList({ games, sample = false }: { games: Game[]; sample?: boolean }) {
+type Filter = "all" | TimeCategory | "won" | "lost";
+const categories: TimeCategory[] = ["bullet", "blitz", "rapid", "classical", "daily"];
+
+function FilteredGames({ games }: { games: Game[] }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const count = (f: Filter) =>
+    f === "all" ? games.length : games.filter((g) => matches(g, f)).length;
+  const chips: [Filter, string][] = [
+    ["all", "All"],
+    ...categories.filter((c) => count(c) > 0).map((c): [Filter, string] => [c, categoryName[c]]),
+    ...(["won", "lost"] as const).filter((f) => count(f) > 0).map((f): [Filter, string] => [f, f === "won" ? "Won" : "Lost"]),
+  ];
+  const shown = games.filter((g) => matches(g, filter));
+  const wins = games.filter((g) => g.result === "WON").length;
+  const [top, runnerUp] = categories
+    .map((c) => [c, count(c)] as const)
+    .sort((a, b) => b[1] - a[1]);
+  const mostly =
+    top[1] > runnerUp[1] && top[1] / Math.max(1, games.length) >= 0.4
+      ? categoryName[top[0]]
+      : "";
   return (
-    <ul className="mt-2 divide-y divide-ink/10">
-      {games.map((game) => (
-        <li key={game.id}>
-          <Link href={`/create/moment/${game.id}`} className="flex items-center gap-3 rounded-xl px-2 py-3.5 transition hover:bg-violet-soft/40 active:opacity-80">
-            <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 border-ink text-lg ${game.side === "white" ? "bg-white" : "bg-ink text-cream"}`}>
-              <span className="size-8"><Piece type="n" color={game.side === "white" ? "b" : "w"} /></span>
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[16px] font-extrabold">{game.opponent}</p>
-              <p className="text-[13px] font-medium text-ink/55">{game.timeControl} · {game.playedAgo} · {game.side}</p>
-              <p className="text-[11px] font-semibold text-ink/55">
-                {sample ? "Sample game" : game.source === "chesscom" ? "Chess.com" + (game.importedFor ? " · @" + game.importedFor : "") : game.source === "lichess" ? "Lichess" : "PGN import"}
-              </p>
-            </div>
-            <span className={`shrink-0 rounded-full border border-ink/20 px-2.5 py-1 text-[11px] font-extrabold ${resultTone[game.result]}`}>{game.result}</span>
-            <span className="text-ink/40">›</span>
-          </Link>
+    <>
+      <p className="games-stats">
+        <strong>{games.length}</strong> {games.length === 1 ? "game" : "games"}
+        <span aria-hidden>·</span>
+        <strong>{Math.round((wins / Math.max(1, games.length)) * 100)}%</strong> wins
+        {mostly && (
+          <>
+            <span aria-hidden>·</span>mostly {mostly}
+          </>
+        )}
+      </p>
+      {chips.length > 2 && (
+        <div className="chat-filters games-filters" aria-label="Filter games">
+          {chips.map(([id, label]) => (
+            <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+              {label} <span className="games-filter-count">{count(id)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length ? (
+        <GameList games={shown} grouped />
+      ) : (
+        <p className="sub mt-4 text-center">
+          No {filter === "won" ? "wins" : filter === "lost" ? "losses" : filter === "all" ? "" : categoryName[filter as TimeCategory].toLowerCase()} games yet.
+        </p>
+      )}
+    </>
+  );
+}
+
+function matches(game: Game, filter: Filter) {
+  if (filter === "all") return true;
+  if (filter === "won") return game.result === "WON";
+  if (filter === "lost") return game.result === "LOST";
+  return game.timeCategory === filter;
+}
+
+const resultLetter = { WON: "W", LOST: "L", DRAW: "D" } as const;
+const resultWord = { WON: "won", LOST: "lost", DRAW: "drew" } as const;
+
+function GameList({ games, sample = false, grouped = false }: { games: Game[]; sample?: boolean; grouped?: boolean }) {
+  const sections: [string, Game[]][] = [];
+  for (const game of games) {
+    const heading = grouped ? dateGroup(game.finishedAt) : "";
+    const last = sections.at(-1);
+    if (last && last[0] === heading) last[1].push(game);
+    else sections.push([heading, [game]]);
+  }
+  if (sections.length === 1 && sections[0][0] === dateGroup()) sections[0][0] = "";
+  if (sections.length === 1 && sections[0][0] === dateGroup()) sections[0][0] = "";
+  return (
+    <div className="mt-2">
+      {sections.map(([heading, list]) => (
+        <section key={heading || "all"} aria-label={heading || undefined}>
+          {heading && <h3 className="games-group">{heading}</h3>}
+          <ul className="space-y-1.5">
+            {list.map((game) => (
+              <li key={game.id}>
+                <GameRow game={game} sample={sample} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function GameRow({ game, sample }: { game: Game; sample: boolean }) {
+  const { opponentElo, ending } = gameDetails(game);
+  const when = game.finishedAt
+    ? formatWhen(game.finishedAt)
+    : game.playedAgo === "Imported" ? "" : game.playedAgo;
+  const speed = game.timeCategory ? categoryName[game.timeCategory] : "";
+  const side = game.side === "white" ? "White" : "Black";
+  const label =
+    (speed ? speed + " game" : "Game") +
+    " against " + game.opponent +
+    ", you " + resultWord[game.result] +
+    (ending ? " by " + ending : "") +
+    (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "");
+  return (
+    <Link href={`/create/moment/${game.id}`} className="game-row" aria-label={label}>
+      <span className={"game-tile game-tile-" + (game.timeCategory || "none")} title={speed || "Game"}>
+        <TimeControlIcon category={game.timeCategory} />
+        <span className={"game-side game-side-" + game.side} title={"You played " + side} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15.5px] font-extrabold">
+          vs @{game.opponent}
+          {opponentElo && <span className="ml-1 font-semibold text-ink/50">({opponentElo})</span>}
+        </span>
+        <span className="block truncate text-[12.5px] font-medium text-ink/60">
+          {[speed, game.timeControl !== "Standard" || !speed ? game.timeControl : "", "You played " + side, when].filter(Boolean).join(" · ")}
+        </span>
+        <span className="block truncate text-[11px] font-semibold text-ink/45">
+          {sample ? "Sample game" : game.source === "chesscom" ? "Chess.com" + (game.importedFor ? " · @" + game.importedFor : "") : game.source === "lichess" ? "Lichess" : "PGN import"}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-center gap-0.5">
+        <span className={"game-result " + resultTone[game.result]} aria-hidden>
+          {resultLetter[game.result]}
+        </span>
+        {ending && <span className="max-w-[72px] truncate text-[10px] font-semibold text-ink/50" aria-hidden>{ending}</span>}
+      </span>
+      <span className="game-chevron" aria-hidden>›</span>
+    </Link>
+  );
+}
+
+function GameSkeleton() {
+  return (
+    <ul className="mt-2 space-y-1.5" aria-label="Importing games" aria-busy>
+      {[0, 1, 2].map((i) => (
+        <li key={i} className="game-row game-row-skeleton" aria-hidden>
+          <span className="game-tile skeleton" />
+          <span className="flex-1 space-y-2">
+            <span className="skeleton block h-3.5 w-2/5 rounded" />
+            <span className="skeleton block h-3 w-3/4 rounded" />
+          </span>
+          <span className="skeleton h-8 w-8 rounded-full" />
         </li>
       ))}
     </ul>
   );
+}
+
+function CountUp({ to }: { to: number }) {
+  const [n, setN] = useState(to);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const start = performance.now();
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / 700);
+      setN(Math.round(to * (1 - (1 - p) ** 3)));
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [to]);
+  return <>{n}</>;
 }

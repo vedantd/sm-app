@@ -136,6 +136,8 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
         v["user"]={**await person(uid),**{h.provider:h.username for h in handles}}
         pref=await db.get(Preference,uid)
         if pref:v["preferences"]={k:getattr(pref,k) for k in ("activity","invites","discussions")}
+        config=request.app.state.config
+        if config.push_enabled:v["pushKey"]=config.vapid_public_key
         fs=(await db.scalars(select(Friendship).where(or_(Friendship.requester_id==uid,Friendship.addressee_id==uid)))).all()
         for f in fs:
             incoming=f.addressee_id==uid;p=await person(f.requester_id if incoming else f.addressee_id)

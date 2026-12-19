@@ -45,11 +45,23 @@ class ImportBody(BaseModel):
         return self
 
 
+def header(pgn: str, name: str):
+    m = re.search(r'^\[' + name + r' "([^"\n]{1,80})"\]', pgn[:4000], re.M)
+    return m.group(1).strip() if m else None
+
+
 def game_view(game: Game, detail=False):
     dto = {"id": game.id, "provider": game.provider, "white": game.white_name, "black": game.black_name,
            "side": game.selected_side, "result": game.result, "timeControl": game.time_control,
            "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None,
            "sourceVerified": game.source_verified, "username": game.imported_for, "url": game.canonical_url}
+    for key, tag in (("whiteElo", "WhiteElo"), ("blackElo", "BlackElo")):
+        value = header(game.raw_pgn, tag)
+        if value and value.isdigit() and len(value) <= 4:
+            dto[key] = int(value)
+    termination = header(game.raw_pgn, "Termination")
+    if termination:
+        dto["termination"] = termination
     if detail:
         dto["pgn"] = game.replay_pgn
     return dto

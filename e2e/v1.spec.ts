@@ -164,3 +164,52 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     for(const context of contexts)await context.close().catch(()=>{});
   }
 });
+
+test("in-app direct send is findable: chat preview, turn banner and intro card", async ({browser})=>{
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {
+    accounts:{id:string;handle:string;token:string}[];
+  };
+  const [sender,friend]=data.accounts.slice(6);
+  const contexts=await Promise.all([0,1].map(i=>browser.newContext({viewport:i?{width:390,height:844}:{width:1280,height:900}})));
+  try{
+    for(const [i,account] of [sender,friend].entries()){
+      await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    }
+    async function api(i:number,path:string,body?:unknown,method=body===undefined?"GET":"POST",key?:string){
+      const request=contexts[i].request;
+      const session=await (await request.get(origin+"/api/v1/session")).json();
+      const headers:Record<string,string>={origin,"x-csrf-token":session.csrfToken};
+      if(key)headers["Idempotency-Key"]=key;
+      const r=await request.fetch(origin+"/api/v1"+path,{method,headers,...(body===undefined?{}:{data:body})});
+      expect(r.ok(),path+" "+await r.text()).toBeTruthy();
+      return r.json();
+    }
+    await api(0,"/compat/actions/friend",{input:{target:friend.id}});
+    await api(1,"/compat/actions/friendAccept",{input:{target:sender.id}});
+    const {games}=await api(0,"/games/import",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
+    const position={gameId:games[0].id,plyIndex:0,question:"Direct puzzle",note:""};
+    const draft=await api(0,"/draft",{...position,expectedRevision:0},"PUT");
+    const {id:challenge}=await api(0,"/challenges",{...position,draftRevision:draft.revision},"POST","browser-direct-"+friend.id);
+    const sent=await api(0,"/challenges/"+challenge+"/shares",{targetUserIds:[friend.id]});
+    expect(sent.alreadyPlayed).toEqual([]);
+    const b=await contexts[1].newPage();
+    await b.goto(origin+"/inbox");
+    const list=b.getByRole("region",{name:"Inbox conversations"});
+    const row=list.locator('a[href="/chat/person-'+sender.id+'"]');
+    await expect(row).toContainText("♟ @"+sender.handle+" sent you a position");
+    await expect(row).toHaveClass(/chat-row-unread/);
+    const banner=b.getByRole("link",{name:new RegExp("@"+sender.handle+" is waiting on your move")});
+    await expect(banner).toBeVisible();
+    await banner.click();
+    await expect(b).toHaveURL(/\/c\/[a-f0-9-]+$/);
+    await expect(b.getByText("@"+sender.handle+" challenges you")).toBeVisible();
+    await expect(b.getByRole("link",{name:"Accept challenge"})).toBeVisible();
+    // The chat card also lands on the same intro card.
+    await b.goto(origin+"/chat/person-"+sender.id);
+    const card=b.getByRole("article").filter({hasText:"Direct puzzle"});
+    await card.getByRole("link",{name:"Play position"}).click();
+    await expect(b.getByText("@"+sender.handle+" challenges you")).toBeVisible();
+  } finally{
+    for(const context of contexts)await context.close().catch(()=>{});
+  }
+});

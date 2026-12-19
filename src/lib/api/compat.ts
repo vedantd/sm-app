@@ -2,6 +2,7 @@
 import type { Game, Draft, Reply } from "../mock-data";
 import type { SocialView } from "../social-types";
 import type { Game as ApiGame } from "./v1";
+import { parseTimeControl } from "../time-control";
 
 export const v1Mode = process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1";
 type Workspace = {games: ApiGame[]; draft: {gameId: string; plyIndex: number; question: string; note: string; includeLink: boolean} | null; revision: number};
@@ -39,10 +40,10 @@ export function applySession(v:Bootstrap){
 }
 export function gameDto(g:ApiGame):Game {
   const side=g.side==="w"?"white":"black";
-  const tc=g.timeControl?.match(/^(\d+)(?:\+(\d+))?$/);
+  const tc=parseTimeControl(g.timeControl);
   return {id:g.id,opponent:side==="white"?g.black:g.white,side,source:g.provider,pgn:g.pgn||"",
     url:g.url||undefined,importedFor:g.username,result:g.result==="1/2-1/2"?"DRAW":g.result===(side==="white"?"1-0":"0-1")?"WON":"LOST",
-    timeControl:tc?(Number(tc[1])/60)+" min"+(Number(tc[2])?" + "+tc[2]+" sec":""):"Standard",
+    timeControl:tc.label,timeCategory:tc.category,opponentElo:side==="white"?g.blackElo:g.whiteElo,termination:g.termination,
     playedAgo:g.finishedAt?new Date(g.finishedAt).toLocaleDateString():"Imported",finishedAt:g.finishedAt??undefined};
 }
 export function convertWorkspace(w:Workspace) {

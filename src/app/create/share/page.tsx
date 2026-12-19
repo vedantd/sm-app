@@ -14,6 +14,7 @@ import {
 import { useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
+import { PushPrompt } from "@/components/PushPrompt";
 export default function SharePage({
   searchParams,
 }: {
@@ -27,7 +28,9 @@ export default function SharePage({
     [groups, setGroups] = useState<string[]>([]),
     [query, setQuery] = useState(""),
     [confirmation, setConfirmation] = useState(false),
-    [done, setDone] = useState(false);
+    [done, setDone] = useState(false),
+    [played, setPlayed] = useState<string[]>([]),
+    [sentOnce, setSentOnce] = useState(false);
   const friendIds = friends
     .filter((f) => f.status === "accepted")
     .map((f) => (f.from === user!.id ? f.to : f.from));
@@ -63,7 +66,8 @@ export default function SharePage({
   const filter = (s: string) => s.toLowerCase().includes(query.toLowerCase());
   async function send() {
     if (busy || !chosen.length) return;
-    const r = await run(
+    setPlayed([]);
+    const r = await run<{ alreadyPlayed?: { handle: string }[] } | null>(
       "send",
       {
         challenge: c!.token,
@@ -72,12 +76,14 @@ export default function SharePage({
           availableCircles.some((g) => g.id === id),
         ),
       },
-      "Sent to your selected audience.",
+      "Sent. It’s waiting at the top of their inbox.",
     );
-    if (r) {
+    if (r !== undefined) {
+      setPlayed((r?.alreadyPlayed ?? []).map((p) => "@" + p.handle));
       setConfirmation(false);
       setPeople([]);
       setGroups([]);
+      setSentOnce(true);
     }
   }
   return (
@@ -216,6 +222,16 @@ export default function SharePage({
             </Button>
           )}
           <Status error={error} notice={notice} />
+          {played.length > 0 && (
+            <p className="sub" role="status">
+              {played.join(", ")} already played this one —{" "}
+              <Link className="font-bold underline" href={"/responses/" + c.token}>
+                see their move
+              </Link>
+              .
+            </p>
+          )}
+          {sentOnce && <PushPrompt context="sent" />}
         </section>
         <section className="space-y-4">
           <div className="panel space-y-4 !bg-lime">

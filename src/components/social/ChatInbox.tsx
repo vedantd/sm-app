@@ -7,6 +7,7 @@ import { useApp } from "@/lib/store";
 import {
   buildConversations,
   chatUrl,
+  waitingPositions,
   type ChatItem,
   type Conversation,
   type ChatPosition,
@@ -20,6 +21,8 @@ import { message as errorText } from "@/components/Flow";
 import { Status, useSocialAction } from "./Controls";
 import { PositionThumbnail } from "./PositionThumbnail";
 import { Logo } from "@/components/Logo";
+import { PushPrompt } from "@/components/PushPrompt";
+import { formatWhen } from "@/lib/when";
 
 export function ChatAvatar({
   group,
@@ -561,6 +564,7 @@ type Filter = "all" | "unread" | "people" | "groups" | "turn";
 export function ChatInbox({ selectedId }: { selectedId?: string }) {
   const app = useApp();
   const chats = useMemo(() => buildConversations(app), [app]);
+  const waiting = useMemo(() => waitingPositions(chats), [chats]);
   const selected = chats.find((c) => c.id === selectedId);
   const [filter, setFilter] = useState<Filter>("all"),
     [query, setQuery] = useState(""),
@@ -651,6 +655,23 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 <span aria-hidden>↗</span>
               </Link>
             )}
+            {waiting.length > 0 && (
+              <Link className="turn-banner" href={"/c/" + waiting[0].share}>
+                <span className="turn-banner-icon" aria-hidden>
+                  ♟
+                </span>
+                <span className="turn-banner-text">
+                  <strong>
+                    {waiting.length === 1
+                      ? "@" + waiting[0].creator.handle + " is waiting on your move"
+                      : waiting.length + " positions waiting on your move"}
+                  </strong>
+                  <small>{waiting[0].question}</small>
+                </span>
+                <span className="turn-banner-cta">Play ↗</span>
+              </Link>
+            )}
+            {!selectedId && <PushPrompt context="inbox" />}
             <label className="chat-search">
               <span aria-hidden>⌕</span>
               <input
@@ -682,7 +703,9 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
               <Link
                 key={c.id}
                 className={
-                  "chat-row " + (c.id === selectedId ? "chat-row-active" : "")
+                  "chat-row " +
+                  (c.id === selectedId ? "chat-row-active " : "") +
+                  (c.unread > 0 || c.pending > 0 ? "chat-row-unread" : "")
                 }
                 href={chatUrl(c.id)}
                 aria-current={c.id === selectedId ? "page" : undefined}
@@ -706,7 +729,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   )}
                 </div>
                 <div className="chat-row-side">
-                  <time>{stamp(c.latestAt)}</time>
+                  <time>{formatWhen(c.latestAt)}</time>
                   {c.unread > 0 && (
                     <span
                       className="chat-unread"

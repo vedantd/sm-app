@@ -209,10 +209,12 @@ export function buildConversations(v: SocialView): Conversation[] {
             ? "@" + author.handle + ": "
             : "";
       c.preview =
-        prefix +
-        (last.kind === "position"
-          ? "♟ " + last.position.question
-          : last.text);
+        last.kind === "position" && isPending(last.position)
+          ? "♟ @" + author.handle + " sent you a position"
+          : prefix +
+            (last.kind === "position"
+              ? "♟ " + last.position.question
+              : last.text);
     }
     const activity = v.activity.filter((n) => belongs(n, c));
     // Group membership notices keep a quiet group near the top.
@@ -220,18 +222,28 @@ export function buildConversations(v: SocialView): Conversation[] {
       if (n.kind === "circle" && n.at > c.latestAt) {
         c.latestAt = n.at;
         c.preview = "@" + known(n.actor).handle + " " + n.text;
-      }
+      } else if (n.kind === "invite" && !n.read && n.at > c.latestAt)
+        c.latestAt = n.at;
     c.unreadIds = activity.filter((n) => !n.read).map((n) => n.id);
     c.unread = new Set(
       activity.filter((n) => !n.read).map(activityKey),
     ).size;
     c.pending = new Set(
-      c.positions
-        .filter((d) => !d.owner && !d.played && d.available)
-        .map((d) => d.challenge),
+      c.positions.filter(isPending).map((d) => d.challenge),
     ).size;
   }
   return [...map.values()].sort(
     (a, b) => b.latestAt - a.latestAt || a.title.localeCompare(b.title),
   );
+}
+
+const isPending = (d: DeliveryView) => !d.owner && !d.played && d.available;
+
+/** Positions sent to you that still need your move, oldest first. */
+export function waitingPositions(chats: Conversation[]) {
+  const seen = new Set<string>();
+  return chats
+    .flatMap((c) => c.positions.filter(isPending))
+    .sort((a, b) => a.at - b.at)
+    .filter((d) => !seen.has(d.challenge) && !!seen.add(d.challenge));
 }

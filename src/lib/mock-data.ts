@@ -1,9 +1,16 @@
+import type { TimeCategory } from "./time-control";
+
 export type GameResult = "WON" | "LOST" | "DRAW";
 
 export type Game = {
   id: string;
   opponent: string;
+  /** Short display label, e.g. "3+2", "10 min", "1 day". */
   timeControl: string;
+  timeCategory?: TimeCategory;
+  opponentElo?: number;
+  /** PGN Termination header, e.g. "hikaru won by checkmate". */
+  termination?: string;
   playedAgo: string;
   result: GameResult;
   side: "white" | "black";
@@ -137,6 +144,7 @@ export const mockGames: Game[] = [
     id: "nightowl",
     opponent: "nightowl",
     timeControl: "5 min",
+    timeCategory: "blitz",
     playedAgo: "12 min ago",
     result: "WON",
     side: "white",
@@ -147,6 +155,7 @@ export const mockGames: Game[] = [
     id: "rookie88",
     opponent: "rookie88",
     timeControl: "3 min",
+    timeCategory: "blitz",
     playedAgo: "1 hr ago",
     result: "LOST",
     side: "white",
@@ -157,6 +166,7 @@ export const mockGames: Game[] = [
     id: "chesscat",
     opponent: "chesscat",
     timeControl: "10 min",
+    timeCategory: "rapid",
     playedAgo: "Yesterday",
     result: "DRAW",
     side: "black",

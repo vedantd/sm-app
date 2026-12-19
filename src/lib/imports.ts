@@ -1,6 +1,7 @@
 import { v1Mode, importV1 } from "./api/compat";
 import { readGame } from "./chess-utils";
 import type { Game } from "./mock-data";
+import { parseTimeControl } from "./time-control";
 
 export type Provider = "chesscom" | "lichess";
 export const providerName = { chesscom: "Chess.com", lichess: "Lichess" };
@@ -67,20 +68,15 @@ export function parseGame(
     gameLink(headers.Link || "") ||
     gameLink(headers.Site || "")
   )?.url;
-  const control = headers.TimeControl?.match(/^(\d+)(?:\+(\d+))?$/);
-  const timeControl = control
-    ? (Number(control[1]) % 60
-        ? control[1] + " sec"
-        : Number(control[1]) / 60 + " min") +
-      (Number(control[2]) ? " + " + control[2] + " sec" : "")
-    : "Standard";
+  const control = parseTimeControl(headers.TimeControl);
   return asPlayer(
     {
       pgn,
       source,
       id: crypto.randomUUID(),
       url,
-      timeControl,
+      timeControl: control.label,
+      timeCategory: control.category,
       playedAgo: headers.Date || "Imported",
       side: "white",
       result: "DRAW",

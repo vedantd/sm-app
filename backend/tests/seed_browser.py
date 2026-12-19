@@ -22,7 +22,7 @@ async def main():
     records=[]
     try:
         async with sessions() as db:
-            for handle in ("sender_"+suffix,None,"guest_"+suffix,"groupa_"+suffix,"groupb_"+suffix,"groupc_"+suffix):
+            for handle in ("sender_"+suffix,None,"guest_"+suffix,"groupa_"+suffix,"groupb_"+suffix,"groupc_"+suffix,"directa_"+suffix,"directb_"+suffix):
                 user=User(handle=handle)
                 db.add(user);await db.flush()
                 token=secrets.token_urlsafe(32)

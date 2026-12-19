@@ -207,6 +207,8 @@ export type SocialView = {
   preferences: Preferences;
   unread: number;
   profile?: Person;
+  /** VAPID application server key; absent when web push is not configured. */
+  pushKey?: string;
 };
 export const emptyView: SocialView = {
   needsName: false,

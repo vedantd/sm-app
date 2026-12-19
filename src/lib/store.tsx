@@ -19,6 +19,7 @@ import { emptyView, type SocialView } from "./social-types";
 import { inboxUnread, responsesUnread } from "./conversations";
 import { signInHref } from "./navigation";
 import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, ApiError, type Bootstrap } from "./api/compat";
+import { disablePush, syncPush } from "./push";
 
 const ACTIVE = "samemove-demo-session";
 type Workspace = { draft?: Draft; games: Game[] };
@@ -170,6 +171,18 @@ function useSocialApp() {
       document.removeEventListener("visibilitychange",focus);
     };
   }, [path, refresh, data.hostedDemo]);
+  const userId = data.user?.id, pushKey = data.pushKey;
+  useEffect(() => {
+    if (userId && pushKey) void syncPush(pushKey);
+  }, [userId, pushKey]);
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === "samemove-refresh") void refresh(false);
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, [refresh]);
   const act = useCallback(
     async <T = unknown,>(
       action: string,
@@ -178,6 +191,7 @@ function useSocialApp() {
       ++seq.current;
       const requestPath = pathRef.current;
       if(v1Mode){
+        if(action==="logout"||action==="logoutAll")await disablePush().catch(()=>undefined);
         writes.current++;
         pollController.current?.abort();
         try{

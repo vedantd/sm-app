@@ -324,6 +324,16 @@ class Reaction(Base, Timestamped):
     __table_args__ = (UniqueConstraint("thread_id","user_id","emoji"),)
 
 
+class PushSubscription(Base, Timestamped):
+    __tablename__ = "push_subscriptions"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1024), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ThreadMute(Base, Timestamped):
     __tablename__ = "thread_mutes"
     thread_id: Mapped[UUID] = mapped_column(ForeignKey("position_threads.id", ondelete="CASCADE"), primary_key=True)

@@ -13,7 +13,7 @@ export type MoveResponse = { id: string; playerId: string; player: string; uci: 
 export type Reveal = Original & Omit<Preview, "state" | "alreadyPlayed"> & { state: "reveal"; alreadyPlayed: true; attemptId: string; replies: MoveResponse[] };
 export type Owner = Original & { state: "owner" };
 export type ShareView = Preview | Reveal | Owner;
-export type Game = { id: string; provider: "chesscom" | "lichess" | "pgn"; white: string; black: string; side: "w" | "b"; result: string; timeControl: string | null; finishedAt: number | null; sourceVerified: boolean; username: string; url: string | null; pgn?: string };
+export type Game = { id: string; provider: "chesscom" | "lichess" | "pgn"; white: string; black: string; side: "w" | "b"; result: string; timeControl: string | null; finishedAt: number | null; sourceVerified: boolean; username: string; url: string | null; pgn?: string; whiteElo?: number; blackElo?: number; termination?: string };
 export type Publish = { gameId: string; plyIndex: number; question: string; note: string; includeLink: boolean; draftRevision?: number };
 
 export class ApiError extends Error {

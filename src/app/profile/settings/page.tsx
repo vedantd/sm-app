@@ -1,5 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  disablePush,
+  enablePush,
+  isSubscribed,
+  pushState,
+  type PushState,
+} from "@/lib/push";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Flow } from "@/components/Flow";
@@ -13,6 +20,66 @@ const labels = {
   activity: "Challenge replies",
   discussions: "Discussion and reactions",
 } as const;
+
+function PushSetting() {
+  const { pushKey } = useApp();
+  const [state, setState] = useState<PushState | null>(null),
+    [on, setOn] = useState(false),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const s = pushState();
+    setState(s);
+    void isSubscribed().then(setOn);
+  }, []);
+  if (!state) return null;
+  const hint = !pushKey
+    ? "Push notifications aren’t available right now."
+    : state === "install"
+      ? "On iPhone, tap Share then Add to Home Screen, and open SameMove from there to turn this on."
+      : state === "unsupported"
+        ? "This browser doesn’t support push notifications."
+        : state === "denied"
+          ? "Notifications are blocked for SameMove. Allow them in your browser’s site settings (or iPhone Settings → Notifications → SameMove), then come back."
+          : on
+            ? "This device gets a ping when friends send or answer positions."
+            : "Get a ping on this device when friends send or answer positions.";
+  return (
+    <label className="account-row">
+      <div>
+        <strong>Push on this device</strong>
+        <small>{hint}</small>
+      </div>
+      <input
+        className="account-toggle"
+        type="checkbox"
+        role="switch"
+        checked={on}
+        disabled={
+          busy ||
+          !pushKey ||
+          state === "install" ||
+          state === "unsupported" ||
+          (state === "denied" && !on)
+        }
+        onChange={async (e) => {
+          setBusy(true);
+          try {
+            if (e.target.checked) setOn(await enablePush(pushKey!));
+            else {
+              await disablePush();
+              setOn(false);
+            }
+          } catch {
+            setOn(await isSubscribed());
+          } finally {
+            setState(pushState());
+            setBusy(false);
+          }
+        }}
+      />
+    </label>
+  );
+}
 
 export default function Settings() {
   const {
@@ -61,6 +128,7 @@ export default function Settings() {
       <section className="account-section">
         <h2>Notifications</h2>
         <div className="account-list">
+          {v1Mode && <PushSetting />}
           {(Object.keys(labels) as Array<keyof typeof labels>).map((k) => (
             <label className="account-row" key={k}>
               <strong>{labels[k]}</strong>
@@ -83,8 +151,8 @@ export default function Settings() {
           ))}
         </div>
         <p className="sub">
-          In-app activity only. Pending requests and positions you haven’t
-          played remain accessible.
+          These choices apply in the app and to push notifications. Pending
+          requests and positions you haven’t played remain accessible.
         </p>
       </section>
       <section className="account-section">

@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     provider_user_agent: str
     max_inflight: int = Field(default=24, ge=4, le=100)
     max_imports: int = Field(default=3, ge=1, le=8)
+    # Web push is disabled unless all three are configured.
+    vapid_public_key: str = ""
+    vapid_private_key: SecretStr = SecretStr("")
+    vapid_subject: str = ""
 
     @model_validator(mode="after")
     def validate_configuration(self):
@@ -51,6 +55,10 @@ class Settings(BaseSettings):
         if not self.provider_user_agent.strip():
             raise ValueError("Configure an identifiable provider User-Agent")
         return self
+
+    @property
+    def push_enabled(self):
+        return bool(self.vapid_public_key and self.vapid_private_key.get_secret_value() and self.vapid_subject)
 
     @property
     def secure(self):

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError, TimeoutError as PoolTimeout
 
+from . import push
 from .auth import router as auth
 from .config import Settings, settings
 from .db import make_database
@@ -26,9 +27,15 @@ def create_app(config: Settings):
         engine, app.state.sessions = make_database(config.database_url)
         app.state.inflight = 0
         app.state.imports = 0
+        push.configure(config, app.state.sessions)
         try:
             yield
         finally:
+            try:
+                async with asyncio.timeout(5):
+                    await push.drain()
+            except TimeoutError:
+                pass
             await engine.dispose()
 
     app = FastAPI(title="SameMove V1", version="0.1.0", lifespan=lifecycle,
@@ -126,7 +133,7 @@ def create_app(config: Settings):
         try:
             async with asyncio.timeout(3), app.state.sessions() as db:
                 revision = await db.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision != "0003":
+                if revision != "0004":
                     raise ValueError("schema mismatch")
             return {"status": "ready"}
         except Exception:
@@ -143,6 +150,7 @@ def create_app(config: Settings):
     app.include_router(bootstrap, prefix="/api/v1")
     from .account import router as account
     app.include_router(account, prefix="/api/v1")
+    app.include_router(push.router, prefix="/api/v1")
     return app
 
 

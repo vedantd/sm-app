@@ -12,6 +12,7 @@ const routes: [RegExp, string[]][] = [
   [/^auth\/(logout|logout-all)$/, ["POST"]],
   [/^me$/, ["GET", "PATCH", "DELETE"]],
   [/^me\/workspace$/, ["DELETE"]],
+  [/^me\/push-subscriptions$/, ["POST", "DELETE"]],
   [/^bootstrap$/, ["GET"]],
   [/^compat\/actions\/[A-Za-z]+$/, ["POST"]],
   [/^me\/username$/, ["PUT"]],
