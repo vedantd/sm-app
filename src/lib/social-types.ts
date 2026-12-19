@@ -5,9 +5,23 @@ export type Friendship = {
   id: string;
   from: string;
   to: string;
-  status: "pending" | "accepted" | "declined";
+  status: "pending" | "accepted" | "declined" | "cancelled";
   at: number;
 };
+export type SocialRequest = {
+  id: string;
+  kind: "friend" | "groupInvite" | "groupJoin";
+  direction: "incoming" | "outgoing";
+  status: "pending" | "accepted" | "declined" | "cancelled";
+  person: Person;
+  group?: { id: string; name: string; accessible: boolean };
+  at: number;
+};
+export const pendingRequests = (
+  requests: SocialRequest[],
+  direction: SocialRequest["direction"],
+) =>
+  requests.filter((r) => r.status === "pending" && r.direction === direction);
 export type Block = { id: string; from: string; to: string };
 export type Member = {
   id: string;
@@ -15,6 +29,10 @@ export type Member = {
   status: "invited" | "requested" | "active" | "left";
   joinedAt?: number;
   invitedBy: string;
+  requestedAt?: number;
+  requestKind?: "groupInvite" | "groupJoin";
+  resolvedAt?: number;
+  resolution?: "accepted" | "declined" | "cancelled";
   muted?: boolean;
 };
 export type Circle = {
@@ -130,6 +148,7 @@ export type SocialView = {
   challenges: ChallengeView[];
   current?: ChallengeView;
   friends: Friendship[];
+  requests: SocialRequest[];
   blocks: Block[];
   circles: CircleView[];
   circleInvite?: {
@@ -153,6 +172,7 @@ export const emptyView: SocialView = {
   players: [],
   challenges: [],
   friends: [],
+  requests: [],
   blocks: [],
   circles: [],
   deliveries: [],

@@ -401,3 +401,159 @@ test("public-link chat histories remain per respondent and batched reads are pri
   assert.equal(next.find((x) => x.id === personChat(b))?.unread, 0);
   assert.ok(next.find((x) => x.id === personChat(c))!.unread > 0);
 });
+
+test("friend request center is directional, handles cancellation, decline and stale actions", () => {
+  const { db, a, b, c } = setup();
+  const requests = (p: string) => view(db, p, {}, config).requests;
+  action(db, a, "friend", { target: b });
+  const id = requests(a)[0].id;
+  assert.equal(requests(a)[0].direction, "outgoing");
+  assert.equal(requests(b)[0].direction, "incoming");
+  assert.equal(requests(c).length, 0);
+  assert.equal(requests("").length, 0);
+  assert.throws(() =>
+    action(db, b, "friendRemove", { target: a, requestId: id }),
+  );
+  assert.throws(() =>
+    action(db, a, "friendAccept", { target: b, requestId: id }),
+  );
+  action(db, a, "friendRemove", { target: b, requestId: id });
+  assert.equal(requests(a)[0].status, "cancelled");
+  assert.equal(requests(b)[0].status, "cancelled");
+  assert.ok(view(db, b, {}, config).activity.every((n) => n.read));
+  action(db, a, "friend", { target: b });
+  assert.notEqual(requests(a)[0].id, id);
+  assert.throws(() =>
+    action(db, b, "friendAccept", { target: a, requestId: id }),
+  );
+  action(db, b, "friendDecline", { target: a, requestId: requests(b)[0].id });
+  assert.equal(requests(a)[0].status, "declined");
+  assert.equal(requests(b)[0].status, "declined");
+  assert.ok(
+    view(db, a, {}, config).activity.some(
+      (n) => !n.read && n.href === "/requests/sent",
+    ),
+  );
+  assert.throws(() => action(db, a, "friend", { target: b }));
+  action(db, b, "friend", { target: a });
+  action(db, a, "friendAccept", { target: b, requestId: requests(a)[0].id });
+  assert.equal(requests(a)[0].status, "accepted");
+  assert.equal(requests(b)[0].status, "accepted");
+  action(db, a, "block", { target: b });
+  assert.equal(requests(a).length, 0);
+  assert.equal(requests(b).length, 0);
+});
+
+test("group invitations and join requests expose only their parties and track both sides", () => {
+  const { db, a, b, c, d } = setup();
+  connect(db, a, b);
+  const circle = action(db, a, "circleCreate", { name: "Club", targets: [b] });
+  const invite = db.circles[0].invite;
+  const req = (p: string) =>
+    view(db, p, {}, config).requests.filter((r) => r.group?.id === circle);
+  assert.equal(req(b)[0].direction, "incoming");
+  assert.equal(req(a)[0].direction, "outgoing");
+  assert.deepEqual(req(b)[0].group, {
+    id: circle,
+    name: "Club",
+    accessible: true,
+  });
+  assert.ok(!JSON.stringify(req(b)).includes(invite));
+  assert.equal(req(c).length, 0);
+  assert.equal(view(db, b, {}, config).circles[0].members.length, 0);
+  action(db, a, "circleRemove", { circle, target: b, requestId: req(a)[0].id });
+  assert.equal(req(b)[0].status, "cancelled");
+  assert.equal(req(b)[0].group?.accessible, false);
+  assert.equal(view(db, b, {}, config).circles.length, 0);
+  assert.ok(
+    view(db, b, {}, config)
+      .activity.filter((n) => n.kind === "circle")
+      .every((n) => n.read),
+  );
+  action(db, a, "circleInvite", { circle, targets: [b] });
+  action(db, b, "circleAnswer", {
+    circle,
+    accept: false,
+    requestId: req(b)[0].id,
+  });
+  assert.equal(req(a)[0].status, "declined");
+  action(db, c, "circleRequest", { invite });
+  assert.equal(req(c)[0].direction, "outgoing");
+  assert.equal(req(a).find((r) => r.person.id === c)?.direction, "incoming");
+  const first = req(c)[0].id;
+  action(db, c, "circleLeave", { circle, requestId: first });
+  assert.equal(req(c)[0].status, "cancelled");
+  assert.ok(
+    view(db, a, {}, config)
+      .activity.filter((n) => n.actor === c && n.kind === "circle")
+      .every((n) => n.read),
+  );
+  action(db, c, "circleRequest", { invite });
+  assert.throws(() =>
+    action(db, a, "circleApprove", {
+      circle,
+      target: c,
+      requestId: first,
+      accept: true,
+    }),
+  );
+  action(db, a, "circleApprove", {
+    circle,
+    target: c,
+    requestId: req(c)[0].id,
+    accept: true,
+  });
+  assert.equal(req(c)[0].status, "accepted");
+  assert.equal(view(db, c, {}, config).circles[0].myStatus, "active");
+  assert.throws(() =>
+    action(db, c, "circleLeave", {
+      circle,
+      requestId: req(c)[0].id,
+      requestOnly: true,
+    }),
+  );
+  action(db, d, "circleRequest", { invite });
+  action(db, a, "circleApprove", {
+    circle,
+    target: d,
+    accept: false,
+    requestId: req(d)[0].id,
+  });
+  assert.equal(req(d)[0].status, "declined");
+  assert.throws(() => action(db, d, "circleRequest", { invite }));
+  assert.equal(req(d)[0].group?.accessible, false);
+});
+
+test("blocking, archiving and transfer resolve or reroute pending group requests", () => {
+  const { db, a, b, c, d } = setup();
+  connect(db, a, b);
+  connect(db, a, c);
+  const circle = action(db, a, "circleCreate", {
+    name: "Club",
+    targets: [b, c],
+  });
+  action(db, b, "circleAnswer", { circle, accept: true });
+  action(db, d, "circleRequest", { invite: db.circles[0].invite });
+  action(db, a, "circleTransfer", { circle, target: b });
+  const req = (p: string) =>
+    view(db, p, {}, config).requests.filter(
+      (r) => r.group?.id === circle && r.status === "pending",
+    );
+  assert.equal(req(a).length, 0);
+  assert.equal(req(b).length, 2);
+  assert.ok(
+    view(db, b, {}, config).activity.some((n) => !n.read && n.actor === d),
+  );
+  action(db, b, "block", { target: d });
+  assert.equal(req(d).length, 0);
+  assert.equal(req(b).length, 1);
+  assert.equal(view(db, d, {}, config).circles.length, 0);
+  action(db, b, "circleArchive", { circle });
+  assert.equal(req(c).length, 0);
+  assert.equal(view(db, c, {}, config).circles.length, 0);
+  assert.equal(
+    view(db, c, {}, config).requests.find((r) => r.group?.id === circle)
+      ?.status,
+    "cancelled",
+  );
+});

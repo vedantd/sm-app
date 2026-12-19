@@ -33,8 +33,8 @@ export default function Profile({
           Player <em>search.</em>
         </h1>
         <p className="sub">
-          Looking for @{id}… If this player does not appear, check their name or
-          ask for their profile link.
+          Player not found or unavailable. Check their username or ask for their
+          profile link.
         </p>
         <Button href="/people">Find another player</Button>
       </Flow>

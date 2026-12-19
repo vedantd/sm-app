@@ -7,7 +7,8 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/Button";
-import { FriendButton, CopyField } from "@/components/social/Controls";
+import { CopyField } from "@/components/social/Controls";
+import { RequestLinks } from "@/components/social/RequestCenter";
 import { ChatAvatar } from "@/components/social/ChatInbox";
 import { normalizeName } from "@/lib/challenges";
 import { personChat, chatUrl } from "@/lib/conversations";
@@ -24,7 +25,6 @@ export default function People() {
     .filter((f) => f.status === "accepted")
     .map((f) => get(f.from === me ? f.to : f.from))
     .sort((a, b) => a.handle.localeCompare(b.handle));
-  const requests = friends.filter((f) => f.status === "pending");
   const matched = peers.filter((p) =>
     p.handle.toLowerCase().includes(normalizeName(query)),
   );
@@ -58,6 +58,7 @@ export default function People() {
             />
           </label>
         </header>
+        <RequestLinks />
         {(adding || !peers.length) && (
           <form
             className="friends-add panel space-y-3"
@@ -91,25 +92,6 @@ export default function People() {
               value={location.origin + "/people/" + me}
             />
           </form>
-        )}
-        {requests.length > 0 && (
-          <section className="friends-section">
-            <h2>
-              Friend requests <span>{requests.length}</span>
-            </h2>
-            {requests.map((f) => {
-              const p = get(f.from === me ? f.to : f.from);
-              return (
-                <div key={f.id} className="friends-row">
-                  <Link className="friends-person" href={"/people/" + p.id}>
-                    <ChatAvatar title={p.handle} />
-                    <strong>@{p.handle}</strong>
-                  </Link>
-                  <FriendButton person={p} />
-                </div>
-              );
-            })}
-          </section>
         )}
         <section className="friends-section">
           <h2>

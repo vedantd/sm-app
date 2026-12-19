@@ -189,7 +189,7 @@ function PositionBubble({
 }
 
 function ConversationPane({ c }: { c: Conversation }) {
-  const { act } = useApp();
+  const { act, requests } = useApp();
   const router = useRouter();
   const { run, busy, error, notice } = useSocialAction();
   const feed = useRef<HTMLDivElement>(null);
@@ -225,6 +225,13 @@ function ConversationPane({ c }: { c: Conversation }) {
     previous.current = c.id;
   }, [c.id, c.positions.length, c.latestAt]);
   const group = c.group;
+  const myRequest = requests.find(
+    (r) =>
+      r.group?.id === group?.id &&
+      r.status === "pending" &&
+      ((r.kind === "groupInvite" && r.direction === "incoming") ||
+        (r.kind === "groupJoin" && r.direction === "outgoing")),
+  );
   const isInvited = group?.myStatus === "invited";
   const pending = group?.myStatus === "requested";
   const memberCount =
@@ -279,6 +286,24 @@ function ConversationPane({ c }: { c: Conversation }) {
                 ? "You've been invited to this private group."
                 : "Waiting for the group owner to approve your request."}
             </p>
+            {pending && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    await run<boolean>("circleLeave", {
+                      circle: group!.id,
+                      requestId: myRequest?.id,
+                      requestOnly: true,
+                    })
+                  )
+                    router.replace("/requests/sent");
+                }}
+              >
+                Cancel request
+              </Button>
+            )}
             {isInvited && (
               <>
                 <Button
@@ -286,6 +311,7 @@ function ConversationPane({ c }: { c: Conversation }) {
                   onClick={() =>
                     void run("circleAnswer", {
                       circle: group!.id,
+                      requestId: myRequest?.id,
                       accept: true,
                     })
                   }
@@ -299,6 +325,7 @@ function ConversationPane({ c }: { c: Conversation }) {
                     if (
                       await run("circleAnswer", {
                         circle: group!.id,
+                        requestId: myRequest?.id,
                         accept: false,
                       })
                     )
@@ -444,11 +471,17 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
     ["groups", "Groups"],
     ["turn", "Your turn"],
   ];
+  const groupRequests = app.requests.filter(
+    (r) =>
+      r.direction === "incoming" &&
+      r.status === "pending" &&
+      r.kind !== "friend",
+  ).length;
   const updates = app.activity.filter(
     (n) =>
       !n.read &&
       !chats.some((c) => c.unreadIds.includes(n.id)) &&
-      n.kind !== "friend",
+      (n.kind !== "friend" || n.text !== "sent a friend request"),
   ).length;
   return (
     <PhoneShell
@@ -506,6 +539,13 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   </div>
                 </Link>
               </div>
+            )}
+            {groupRequests > 0 && (
+              <Link className="request-inbox-shortcut" href="/requests">
+                {groupRequests} group{" "}
+                {groupRequests === 1 ? "request" : "requests"} to review{" "}
+                <span>↗</span>
+              </Link>
             )}
             <label className="chat-search">
               <span aria-hidden>⌕</span>

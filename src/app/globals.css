@@ -443,3 +443,50 @@ body {
  .chat-open .chat-feed {overflow-y:auto;}
  .chat-open .chat-pane-header,.chat-open .chat-composer {position:static;flex-shrink:0;}
 }
+
+/* Request management — same compact editorial language as the inbox. */
+.request-links {display:grid;gap:1px;border:1px solid #d9d0bf;border-radius:16px;overflow:hidden;background:#e1d9cb;margin:18px 0 24px;}
+.request-links>a {display:flex;align-items:center;gap:12px;padding:14px;background:#fffdf7;}
+.request-links>a:hover {background:#f8f2ff;}
+.request-links strong,.request-links small {display:block;}
+.request-links strong {font-size:14px;font-weight:800;}
+.request-links small {font-size:12px;color:#6e665a;margin-top:2px;}
+.request-shortcut-icon {display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--ink);border-radius:12px;font-size:22px;font-weight:700;flex-shrink:0;}
+.request-shortcut-icon.incoming {background:var(--lime);}
+.request-shortcut-icon.outgoing {background:var(--violet-soft);}
+.request-shortcut-count {margin-left:auto;font-weight:800;font-size:14px;white-space:nowrap;}
+.request-shortcut-count span {margin-left:6px;color:#766f62;font-size:19px;}
+.request-back {display:inline-block;font-size:13px;font-weight:700;margin:0 0 10px;color:#666053;}
+.request-tabs {display:grid;grid-template-columns:1fr 1fr;gap:4px;border:1px solid #ded5c6;background:#eae3d6;border-radius:14px;padding:4px;margin-top:20px;}
+.request-tabs a {display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;padding:10px 6px;border-radius:10px;font-weight:700;color:#645d52;font-size:14px;}
+.request-tabs a[aria-current=page] {background:var(--ink);color:var(--cream);border-color:var(--ink);}
+.request-tabs a span {font-variant-numeric:tabular-nums;font-size:12px;background:#d9cebc;color:var(--ink);border-radius:999px;padding:1px 7px;}
+.request-tabs a[aria-current=page] span {background:var(--lime);}
+.request-section {margin-bottom:24px;}
+.request-section h2 {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin:0 2px 10px;}
+.request-section h2 span {color:#71695c;font-size:12px;font-weight:600;}
+.request-card {border:1px solid #d9d0bf;border-radius:16px;background:#fffdf7;overflow:hidden;}
+.request-row {padding:14px;}
+.request-row+.request-row {border-top:1px solid #e7dfd1;}
+.request-row-top {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.request-person {display:flex;gap:12px;align-items:center;min-width:0;flex:1;}
+.request-identity {display:grid;gap:2px;min-width:0;}
+.request-identity strong {font-size:15px;font-weight:800;overflow-wrap:anywhere;}
+.request-identity small {font-size:12px;color:#6a6255;overflow-wrap:anywhere;}
+.request-identity .request-date {color:#857d70;font-size:11px;}
+.request-actions {display:flex;align-items:center;gap:8px;margin:12px 0 0 0;}
+.request-primary,.request-secondary {border:1px solid var(--ink);border-radius:9px;padding:8px 14px;font-size:13px;font-weight:800;min-height:39px;}
+.request-primary {background:var(--lime);}
+.request-secondary {background:transparent;}
+.request-primary:hover,.request-secondary:hover {box-shadow:0 2px 0 var(--ink);}
+.request-primary:disabled,.request-secondary:disabled {opacity:.55;cursor:wait;}
+.request-status {font-size:11px;font-weight:800;padding:5px 9px;border-radius:99px;color:#625b51;background:#ece6da;white-space:nowrap;flex-shrink:0;}
+.request-status.pending {background:var(--violet-soft);color:var(--ink);}
+.request-status.accepted {background:var(--lime);color:var(--ink);}
+.request-status.declined {background:#f7dfd9;color:#7b3730;}
+.request-empty {border:1px dashed #d6cdbd;border-radius:12px;padding:15px;font-size:13px;color:#756c60;}
+.request-history {margin-top:30px;}
+.request-history h2 {justify-content:space-between;}
+.request-result-link {display:inline-block;font-size:12px;font-weight:700;text-decoration:underline;margin:10px 0 0;}
+.request-inbox-shortcut {display:flex;justify-content:space-between;gap:8px;background:var(--violet-soft);border:1px solid var(--ink);border-radius:10px;margin:10px 0;padding:9px 12px;font-size:12px;font-weight:800;}
+@media(min-width:620px){.request-row {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}.request-row-top {flex:1;min-width:220px;}.request-actions {margin:0;}.request-row .request-result-link {margin:0;}}

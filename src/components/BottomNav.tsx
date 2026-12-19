@@ -87,14 +87,18 @@ const tabs = [
 ];
 
 export function BottomNav() {
-  const { activity, friends, user } = useApp();
+  const { activity, requests: allRequests } = useApp();
   const unread = new Set(
     activity
-      .filter((n) => n.kind !== "friend" && !n.read)
+      .filter(
+        (n) =>
+          (n.kind !== "friend" || n.text !== "sent a friend request") &&
+          !n.read,
+      )
       .map((n) => n.thread || n.share || n.id),
   ).size;
-  const requests = friends.filter(
-    (f) => f.status === "pending" && f.to === user?.id,
+  const requests = allRequests.filter(
+    (r) => r.status === "pending" && r.direction === "incoming",
   ).length;
   const pathname = usePathname();
   return (
@@ -103,7 +107,9 @@ export function BottomNav() {
         {tabs.map((tab) => {
           const active =
             pathname.startsWith(tab.href) ||
-            (tab.href === "/inbox" && /^\/(chat|talk|circles)/.test(pathname));
+            (tab.href === "/inbox" &&
+              /^\/(chat|talk|circles)/.test(pathname)) ||
+            (tab.href === "/people" && pathname.startsWith("/requests"));
           return (
             <Link
               key={tab.href}
@@ -116,7 +122,7 @@ export function BottomNav() {
               {tab.href === "/people" && requests > 0 && (
                 <span
                   className="absolute right-3 top-0 rounded-full border-2 border-ink bg-violet-soft px-1.5 font-mono text-ink"
-                  aria-label={requests + " friend requests"}
+                  aria-label={requests + " incoming requests"}
                 >
                   {requests}
                 </span>

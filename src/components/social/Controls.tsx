@@ -92,40 +92,59 @@ export function FriendButton({ person }: { person: Person }) {
       ) : f?.status === "accepted" ? (
         <span className="eyebrow">Friends ✓</span>
       ) : f?.status === "pending" && f.to === user.id ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            className="chip !bg-lime"
-            disabled={busy}
-            onClick={() => void run("friendAccept", { target: person.id })}
-          >
-            Accept
-          </button>
+        <div className="space-y-2">
+          <p className="text-sm font-bold">Incoming friend request</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="chip !bg-lime"
+              disabled={busy}
+              onClick={() =>
+                void run("friendAccept", { target: person.id, requestId: f.id })
+              }
+            >
+              Accept
+            </button>
+            <button
+              className="chip"
+              disabled={busy}
+              onClick={() =>
+                void run("friendDecline", {
+                  target: person.id,
+                  requestId: f.id,
+                })
+              }
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : f?.status === "pending" ? (
+        <div className="space-y-2">
+          <p className="text-sm font-bold">Request sent · Awaiting response</p>
           <button
             className="chip"
             disabled={busy}
-            onClick={() => void run("friendDecline", { target: person.id })}
+            onClick={() =>
+              void run("friendRemove", { target: person.id, requestId: f.id })
+            }
           >
-            Decline
+            Cancel request
           </button>
         </div>
-      ) : f?.status === "pending" ? (
-        <button
-          className="chip"
-          disabled={busy}
-          onClick={() => void run("friendRemove", { target: person.id })}
-        >
-          Cancel request
-        </button>
       ) : (
         <button
           className="chip !bg-lime"
           disabled={
             busy ||
-            (f?.status === "declined" && Date.now() - f.at < 7 * 86400000)
+            (f?.status === "declined" &&
+              f.from === user.id &&
+              Date.now() - f.at < 7 * 86400000)
           }
           onClick={() => void run("friend", { target: person.id })}
         >
-          {f?.status === "declined" && Date.now() - f.at < 7 * 86400000
+          {f?.status === "declined" &&
+          f.from === user.id &&
+          Date.now() - f.at < 7 * 86400000
             ? "Request declined"
             : "Add friend +"}
         </button>

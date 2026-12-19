@@ -36,6 +36,16 @@ The demo at [/c/maya32](http://localhost:3000/c/maya32) remains available. The b
 
 Inbox displays personal and group conversations together. The filters are All, Unread, Personal, Groups and Your turn. Friends has search, friend requests and profile management. Opening a group header reveals group info and invitations. My positions and Activity remain accessible from the Inbox header. The timeline groups replies under the position they refer to; the inline reply composer requires access to that position’s discussion. There is no unrestricted chat channel in this version.
 
+### Request center QA
+
+Open **Friends → Incoming requests** or **Sent requests**. With two or more demo users:
+
+- Send a friend request. The receiving account can accept or decline; the sending account can cancel before acceptance. Accepted friends can open a personal chat.
+- Create a group and invite a friend. The friend can join or decline; the owner can cancel an invitation. Sharing a group's join link instead creates an owner-approved join request. The applicant can withdraw it before approval.
+- Confirm the counts and statuses update on both accounts; recent resolved requests are visible for 30 days (the latest relationship or membership request per pair/group, not an immutable audit log). Blocking hides requests and revokes pending access; archiving cancels pending group requests. The owner sees group requests after ownership transfer.
+- Pending invitations never grant historic positions, and request previews never expose the membership roster or invite secret. Old pending requests continue to work without a DB migration. In-app updates follow the existing polling interval.
+
+
 ## Game imports
 
 - Paste a public Lichess or Chess.com game link, find by player, or paste PGN. Chess.com imports match public game URLs against archived games.

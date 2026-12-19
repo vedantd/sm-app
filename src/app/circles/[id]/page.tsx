@@ -1,6 +1,7 @@
 "use client";
 import { use, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { Button } from "@/components/Button";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
@@ -15,14 +16,22 @@ import {
 import { Rook } from "@/components/Rook";
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params),
-    { user, circles, players, friends } = useApp();
+    { user, circles, players, friends, requests } = useApp();
   const { run, busy, error, notice } = useSocialAction();
+  const router = useRouter();
   const [pick, setPick] = useState<string[]>([]),
     [archive, setArchive] = useState(false),
     [transfer, setTransfer] = useState("");
   const c = circles.find((c) => c.id === id);
   if (!c)
     return <Notice title="Group unavailable" href="/inbox" action="Inbox" />;
+  const myRequest = requests.find(
+    (r) =>
+      r.group?.id === id &&
+      r.status === "pending" &&
+      ((r.kind === "groupInvite" && r.direction === "incoming") ||
+        (r.kind === "groupJoin" && r.direction === "outgoing")),
+  );
   const owner = c.owner === user!.id,
     active = c.myStatus === "active";
   const get = (p: string) =>
@@ -53,7 +62,11 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
             <Button
               disabled={busy}
               onClick={() =>
-                void run("circleAnswer", { circle: id, accept: true })
+                void run("circleAnswer", {
+                  circle: id,
+                  accept: true,
+                  requestId: myRequest?.id,
+                })
               }
             >
               Join group
@@ -61,9 +74,16 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() =>
-                void run("circleAnswer", { circle: id, accept: false })
-              }
+              onClick={async () => {
+                if (
+                  await run<boolean>("circleAnswer", {
+                    circle: id,
+                    accept: false,
+                    requestId: myRequest?.id,
+                  })
+                )
+                  router.replace("/requests");
+              }}
             >
               Decline
             </Button>
@@ -72,7 +92,16 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
           <Button
             variant="secondary"
             disabled={busy}
-            onClick={() => void run("circleLeave", { circle: id })}
+            onClick={async () => {
+              if (
+                await run<boolean>("circleLeave", {
+                  circle: id,
+                  requestId: myRequest?.id,
+                  requestOnly: true,
+                })
+              )
+                router.replace("/requests/sent");
+            }}
           >
             Cancel request
           </Button>
@@ -110,7 +139,12 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
         </section>
         <section className="space-y-4">
           <div className="panel divide-y divide-ink/15">
-            <h2 className="eyebrow pb-2">Members</h2>
+            <h2 className="eyebrow pb-2">Members & invitations</h2>
+            {owner && !c.archived && (
+              <Link href="/requests" className="text-sm font-bold block py-3">
+                Manage incoming requests ↗
+              </Link>
+            )}
             {c.members.map((m) => (
               <PersonRow key={m.id} person={get(m.player)}>
                 {m.status === "requested" && owner ? (
@@ -122,6 +156,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         void run("circleApprove", {
                           circle: id,
                           target: m.player,
+                          requestId: m.id,
                           accept: true,
                         })
                       }
@@ -135,6 +170,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         void run("circleApprove", {
                           circle: id,
                           target: m.player,
+                          requestId: m.id,
                           accept: false,
                         })
                       }
@@ -149,7 +185,9 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         ? "Owner"
                         : m.status === "active"
                           ? "Member"
-                          : m.status}
+                          : m.status === "invited"
+                            ? "Invite pending"
+                            : m.status}
                     </span>
                     {owner && m.player !== user!.id && !c.archived && (
                       <button
@@ -158,12 +196,20 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         onClick={() =>
                           void run(
                             "circleRemove",
-                            { circle: id, target: m.player },
-                            "Member removed.",
+                            {
+                              circle: id,
+                              target: m.player,
+                              ...(m.status === "invited"
+                                ? { requestId: m.id }
+                                : {}),
+                            },
+                            m.status === "invited"
+                              ? "Invitation canceled."
+                              : "Member removed.",
                           )
                         }
                       >
-                        Remove
+                        {m.status === "invited" ? "Cancel invite" : "Remove"}
                       </button>
                     )}
                   </div>

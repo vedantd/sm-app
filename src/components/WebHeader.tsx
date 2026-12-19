@@ -23,7 +23,9 @@ export function WebHeader({
     ? "/games"
     : /^\/(circles|talk|chat)/.test(path)
       ? "/inbox"
-      : path;
+      : path.startsWith("/requests")
+        ? "/people"
+        : path;
   return (
     <header className="web-header">
       <div>
@@ -40,7 +42,7 @@ export function WebHeader({
                 {href === "/people" && friendRequests > 0 && (
                   <span
                     className="ml-2 rounded-full bg-violet-soft px-2 font-mono text-sm"
-                    aria-label={friendRequests + " friend requests"}
+                    aria-label={friendRequests + " incoming requests"}
                   >
                     {friendRequests}
                   </span>

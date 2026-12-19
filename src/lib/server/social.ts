@@ -25,6 +25,8 @@ import {
   type Share,
   type SentDelivery,
   type SocialView,
+  type SocialRequest,
+  type Member,
   type Thread,
   type ThreadView,
 } from "../social-types";
@@ -314,6 +316,114 @@ function replyView(db: DB, c: Challenge, p: string, share?: Share) {
   }
   return out;
 }
+// A request is visible only to the two parties responsible for it. Group
+// previews contain no invite secret, roster, or positions.
+function requestView(db: DB, p: string): SocialRequest[] {
+  const recent = now() - 30 * 86400000;
+  const requests: SocialRequest[] = [];
+  for (const f of db.friendships) {
+    if (f.from !== p && f.to !== p) continue;
+    const other = f.from === p ? f.to : f.from;
+    if (blocked(db, p, other) || (f.status !== "pending" && f.at < recent))
+      continue;
+    requests.push({
+      id: f.id,
+      kind: "friend",
+      direction: f.from === p ? "outgoing" : "incoming",
+      status: f.status,
+      person: person(db, other),
+      at: f.at,
+    });
+  }
+  for (const c of db.circles) {
+    // Only the most recent membership record for each player is relevant.
+    const latest = new Map(c.members.map((m) => [m.player, m]));
+    for (const m of latest.values()) {
+      if (m.player === c.owner || (p !== c.owner && m.player !== p)) continue;
+      const other = p === c.owner ? m.player : c.owner;
+      if (
+        blocked(db, p, other) ||
+        !db.accounts.some((a) => a.id === other && a.handle)
+      )
+        continue;
+      const kind =
+        m.requestKind ??
+        (m.status === "invited"
+          ? "groupInvite"
+          : m.status === "requested"
+            ? "groupJoin"
+            : undefined);
+      if (!kind) continue;
+      const pending = m.status === "invited" || m.status === "requested";
+      const status = pending ? "pending" : m.resolution;
+      const at = pending
+        ? (m.requestedAt ??
+          m.joinedAt ??
+          db.activity.find(
+            (n) =>
+              n.kind === "circle" &&
+              n.href === "/circles/" + c.id &&
+              n.player === m.player,
+          )?.at ??
+          0)
+        : (m.resolvedAt ?? 0);
+      if (!status || (pending && c.archived) || (!pending && at < recent))
+        continue;
+      requests.push({
+        id: m.id,
+        kind,
+        direction:
+          (kind === "groupInvite") === (p === c.owner)
+            ? "outgoing"
+            : "incoming",
+        status,
+        person: person(db, other),
+        at,
+        group: {
+          id: c.id,
+          name: c.name,
+          accessible: !!member(c, p) || (pending && m.player === p),
+        },
+      });
+    }
+  }
+  return requests.sort((a, b) => b.at - a.at);
+}
+function clearFriendNotice(db: DB, a: string, b: string) {
+  for (const n of db.activity)
+    if (
+      n.kind === "friend" &&
+      ((n.player === a && n.actor === b) || (n.player === b && n.actor === a))
+    )
+      n.read = true;
+}
+function clearCircleNotice(db: DB, c: Circle, m: Member) {
+  for (const n of db.activity)
+    if (
+      n.kind === "circle" &&
+      (n.circle === c.id || n.href === "/circles/" + c.id) &&
+      (n.player === m.player || n.actor === m.player) &&
+      (n.text.startsWith("invited you to ") ||
+        n.text.startsWith("asked to join "))
+    ) {
+      n.read = true;
+      // Resolved invitations must never link to an inaccessible group.
+      n.href = "/requests";
+    }
+}
+function resolveMembership(
+  db: DB,
+  c: Circle,
+  m: Member,
+  resolution: NonNullable<Member["resolution"]>,
+) {
+  m.requestKind ??= m.status === "invited" ? "groupInvite" : "groupJoin";
+  m.resolution = resolution;
+  m.resolvedAt = now();
+  clearCircleNotice(db, c, m);
+  m.status = resolution === "accepted" ? "active" : "left";
+  if (resolution === "accepted") m.joinedAt = now();
+}
 export function view(
   db: DB,
   p: string,
@@ -345,7 +455,14 @@ export function view(
   const circles = signed
     ? db.circles
         .filter((c) =>
-          c.members.some((m) => m.player === p && m.status !== "left"),
+          c.members.some(
+            (m) =>
+              m.player === p &&
+              (m.status === "active" ||
+                (!c.archived &&
+                  !blocked(db, p, c.owner) &&
+                  m.status !== "left")),
+          ),
         )
         .map((c) => ({
           id: c.id,
@@ -555,6 +672,7 @@ export function view(
     current,
     profile: safeProfile,
     friends,
+    requests: signed ? requestView(db, p) : [],
     blocks,
     circles,
     deliveries: [...ds, ...myPosts],
@@ -679,8 +797,17 @@ export function mutate(
     if (c.members.filter((m) => m.status !== "left").length >= 25)
       fail("Circles can have up to 25 people.");
     assertLimit(db, p, "circle");
-    c.members.push({ id: id(), player: u, status: "invited", invitedBy: p });
-    notify(db, u, p, "circle", "invited you to " + c.name, "/circles/" + c.id);
+    c.members.push({
+      id: id(),
+      player: u,
+      status: "invited",
+      invitedBy: p,
+      requestKind: "groupInvite",
+      requestedAt: now(),
+    });
+    notify(db, u, p, "circle", "invited you to " + c.name, "/circles/" + c.id, {
+      circle: c.id,
+    });
   };
   const shareFromInput = () =>
     requireIt(
@@ -738,7 +865,12 @@ export function mutate(
         if (c.owner === p) {
           const successor = c.members.find((m) => m.status === "active");
           if (successor) c.owner = successor.player;
-          else c.archived = true;
+          else {
+            c.archived = true;
+            for (const m of c.members)
+              if (m.status === "invited" || m.status === "requested")
+                resolveMembership(db, c, m, "cancelled");
+          }
           c.invite = id();
         }
       }
@@ -751,18 +883,29 @@ export function mutate(
       const f = relationship(db.friendships, p, u);
       if (f?.status === "accepted" || (f?.status === "pending" && f.from === p))
         return {};
-      if (f?.status === "declined" && f.at > now() - 7 * 86400000)
+      if (
+        f?.status === "declined" &&
+        f.from === p &&
+        f.at > now() - 7 * 86400000
+      )
         fail("This request was recently declined.");
       if (f?.status === "pending") {
-        for (const n of db.activity)
-          if (n.player === p && n.actor === u && n.kind === "friend")
-            n.read = true;
+        clearFriendNotice(db, p, u);
         f.status = "accepted";
-        notify(db, u, p, "friend", "accepted your friend request", "/people");
+        f.at = now();
+        notify(
+          db,
+          u,
+          p,
+          "friend",
+          "accepted your friend request",
+          "/requests/sent",
+        );
         return {};
       }
       assertLimit(db, p, "friend", 20);
       if (f) {
+        f.id = id();
         f.from = p;
         f.to = u;
         f.status = "pending";
@@ -775,7 +918,7 @@ export function mutate(
           status: "pending",
           at: now(),
         });
-      notify(db, u, p, "friend", "sent a friend request", "/people");
+      notify(db, u, p, "friend", "sent a friend request", "/requests");
       return {};
     }
     case "friendAccept":
@@ -783,17 +926,30 @@ export function mutate(
     case "friendRemove": {
       const u = target(),
         f = requireIt(relationship(db.friendships, p, u), "No request found.");
+      if (input.requestId && input.requestId !== f.id)
+        fail("This request has changed. Refresh and try again.");
+      clearFriendNotice(db, p, u);
       if (action === "friendAccept" || action === "friendDecline") {
         if (f.to !== p || f.status !== "pending" || blocked(db, p, u))
           fail("Request unavailable.");
-        for (const n of db.activity)
-          if (n.player === p && n.actor === u && n.kind === "friend")
-            n.read = true;
         f.status = action === "friendAccept" ? "accepted" : "declined";
         f.at = now();
-        if (f.status === "accepted")
-          notify(db, u, p, "friend", "accepted your friend request", "/people");
-      } else db.friendships = db.friendships.filter((x) => x.id !== f.id);
+        notify(
+          db,
+          u,
+          p,
+          "friend",
+          f.status === "accepted"
+            ? "accepted your friend request"
+            : "declined your friend request",
+          "/requests/sent",
+        );
+      } else if (f.status === "pending" && f.from === p) {
+        f.status = "cancelled";
+        f.at = now();
+      } else if (f.status === "accepted" && !input.requestId) {
+        db.friendships = db.friendships.filter((x) => x.id !== f.id);
+      } else fail("Request unavailable.");
       return {};
     }
     case "block":
@@ -802,6 +958,17 @@ export function mutate(
       if (action === "block") {
         if (!db.blocks.some((b) => b.from === p && b.to === u))
           db.blocks.push({ id: id(), from: p, to: u });
+        clearFriendNotice(db, p, u);
+        for (const c of db.circles) {
+          const other = c.owner === p ? u : c.owner === u ? p : "";
+          if (!other) continue;
+          for (const m of c.members)
+            if (
+              m.player === other &&
+              (m.status === "invited" || m.status === "requested")
+            )
+              resolveMembership(db, c, m, "cancelled");
+        }
         db.friendships = db.friendships.filter(
           (f) =>
             !((f.from === p && f.to === u) || (f.from === u && f.to === p)),
@@ -870,8 +1037,8 @@ export function mutate(
             m.player === p &&
             m.status === "left" &&
             m.invitedBy === p &&
-            m.joinedAt &&
-            m.joinedAt > now() - 86400000,
+            m.resolution !== "cancelled" &&
+            (m.resolvedAt ?? m.joinedAt ?? 0) > now() - 86400000,
         )
       )
         fail("Try requesting again tomorrow.");
@@ -883,6 +1050,8 @@ export function mutate(
         player: p,
         status: "requested",
         invitedBy: p,
+        requestKind: "groupJoin",
+        requestedAt: now(),
         joinedAt: now(),
       });
       notify(
@@ -892,6 +1061,7 @@ export function mutate(
         "circle",
         "asked to join " + c.name,
         "/circles/" + c.id,
+        { circle: c.id },
       );
       return { value: c.id };
     }
@@ -901,26 +1071,25 @@ export function mutate(
         c.members.find((m) => m.player === p && m.status === "invited"),
       );
       if (c.archived || blocked(db, p, c.owner)) fail("Circle unavailable.");
-      for (const n of db.activity)
-        if (
-          n.player === p &&
-          n.kind === "circle" &&
-          n.href === "/circles/" + c.id
-        )
-          n.read = true;
-      m.status = input.accept === true ? "active" : "left";
-      if (m.status === "active") {
-        m.joinedAt = now();
-        notify(
-          db,
-          c.owner,
-          p,
-          "circle",
-          "joined " + c.name,
-          "/circles/" + c.id,
-        );
-      }
-      return {};
+      if (input.requestId && input.requestId !== m.id)
+        fail("This invitation has changed.");
+      resolveMembership(
+        db,
+        c,
+        m,
+        input.accept === true ? "accepted" : "declined",
+      );
+      notify(
+        db,
+        c.owner,
+        p,
+        "circle",
+        input.accept === true
+          ? "joined " + c.name
+          : "declined your invitation to " + c.name,
+        "/requests/sent",
+      );
+      return { value: true };
     }
     case "circleApprove": {
       const c = ownCircle();
@@ -930,25 +1099,24 @@ export function mutate(
         ),
       );
       if (blocked(db, p, m.player)) fail("Player unavailable.");
-      for (const n of db.activity)
-        if (
-          n.player === p &&
-          n.actor === m.player &&
-          n.kind === "circle" &&
-          n.href === "/circles/" + c.id
-        )
-          n.read = true;
-      m.status = input.accept === true ? "active" : "left";
-      if (m.status === "active")
-        notify(
-          db,
-          m.player,
-          p,
-          "circle",
-          "approved your request to join " + c.name,
-          "/circles/" + c.id,
-        );
-      if (m.status === "active") m.joinedAt = now();
+      if (input.requestId && input.requestId !== m.id)
+        fail("This join request has changed.");
+      resolveMembership(
+        db,
+        c,
+        m,
+        input.accept === true ? "accepted" : "declined",
+      );
+      notify(
+        db,
+        m.player,
+        p,
+        "circle",
+        input.accept === true
+          ? "approved your request to join " + c.name
+          : "declined your request to join " + c.name,
+        "/requests/sent",
+      );
       return {};
     }
     case "circleLeave": {
@@ -958,8 +1126,21 @@ export function mutate(
       );
       if (c.owner === p && !c.archived)
         fail("Transfer ownership or archive the circle first.");
-      m.status = "left";
-      return {};
+      if (
+        (input.requestOnly && m.status !== "requested") ||
+        (input.requestId &&
+          (input.requestId !== m.id || m.status !== "requested"))
+      )
+        fail("This request has changed.");
+      if (m.status === "requested" || m.status === "invited")
+        resolveMembership(
+          db,
+          c,
+          m,
+          m.status === "requested" ? "cancelled" : "declined",
+        );
+      else m.status = "left";
+      return { value: true };
     }
     case "circleRemove": {
       const c = ownCircle();
@@ -969,13 +1150,43 @@ export function mutate(
             m.player === input.target && m.player !== p && m.status !== "left",
         ),
       );
-      m.status = "left";
+      if (
+        input.requestId &&
+        (input.requestId !== m.id || m.status !== "invited")
+      )
+        fail("This invitation has changed.");
+      if (m.status === "invited" || m.status === "requested")
+        resolveMembership(
+          db,
+          c,
+          m,
+          m.status === "invited" ? "cancelled" : "declined",
+        );
+      else m.status = "left";
       return {};
     }
     case "circleTransfer": {
       const c = ownCircle();
       const u = target();
       if (!member(c, u) || blocked(db, p, u)) fail("Choose an active member.");
+      for (const m of c.members) {
+        if (m.status === "requested") {
+          clearCircleNotice(db, c, m);
+          if (blocked(db, u, m.player))
+            resolveMembership(db, c, m, "cancelled");
+          else
+            notify(
+              db,
+              u,
+              m.player,
+              "circle",
+              "asked to join " + c.name,
+              "/circles/" + c.id,
+              { circle: c.id },
+            );
+        } else if (m.status === "invited" && blocked(db, u, m.player))
+          resolveMembership(db, c, m, "cancelled");
+      }
       c.owner = u;
       c.invite = id();
       return {};
@@ -983,9 +1194,14 @@ export function mutate(
     case "circleRotate":
       ownCircle().invite = id();
       return {};
-    case "circleArchive":
-      ownCircle().archived = true;
+    case "circleArchive": {
+      const c = ownCircle();
+      c.archived = true;
+      for (const m of c.members)
+        if (m.status === "invited" || m.status === "requested")
+          resolveMembership(db, c, m, "cancelled");
       return {};
+    }
     case "circleMute": {
       const c = requireIt(findCircle(db, str(input.circle)));
       const m = requireIt(member(c, p));
