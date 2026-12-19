@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
+    BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
     Integer, String, Text, UniqueConstraint, Uuid, func, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -46,6 +46,8 @@ class AuthFlow(Base, Timestamped):
     nonce: Mapped[str] = mapped_column(String(64))
     pkce_verifier: Mapped[str] = mapped_column(String(128))
     next_path: Mapped[str] = mapped_column(String(500))
+    purpose: Mapped[str] = mapped_column(String(12), default="signin", server_default="signin")
+    bound_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id",ondelete="CASCADE"))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -107,7 +109,7 @@ class Draft(Base):
     question: Mapped[str] = mapped_column(String(80))
     note: Mapped[str] = mapped_column(String(240))
     include_link: Mapped[bool] = mapped_column(Boolean)
-    revision: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     __table_args__ = (ForeignKeyConstraint(["game_id", "user_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),)
 
@@ -132,15 +134,18 @@ class Challenge(Base, Timestamped):
 
 
 class Share(Base, Timestamped):
-    # This tranche only creates link shares. Migration for direct/group adds audience keys.
     __tablename__ = "challenge_shares"
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(8), default="link")
+    target_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         UniqueConstraint("id", "challenge_id"),
-        CheckConstraint("kind = 'link'", name="link_only_initial"),
+        CheckConstraint("(kind = 'link' AND target_user_id IS NULL AND group_id IS NULL) OR (kind = 'direct' AND target_user_id IS NOT NULL AND group_id IS NULL) OR (kind = 'group' AND target_user_id IS NULL AND group_id IS NOT NULL)", name="share_audience"),
+        Index("active_direct_share", "challenge_id", "target_user_id", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'direct'")),
+        Index("active_group_share", "challenge_id", "group_id", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'group'")),
         Index("active_public_link", "challenge_id", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'link'")),
     )
 
@@ -163,6 +168,7 @@ class Delivery(Base, Timestamped):
     challenge_id: Mapped[UUID] = mapped_column(Uuid)
     recipient_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     attempt_id: Mapped[UUID | None] = mapped_column(Uuid)
+    thread_id: Mapped[UUID | None] = mapped_column(ForeignKey("position_threads.id", ondelete="CASCADE"))
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -191,9 +197,152 @@ class Activity(Base, Timestamped):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     recipient_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"))
-    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("attempts.id", ondelete="CASCADE"), unique=True)
+    challenge_id: Mapped[UUID | None] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"))
+    attempt_id: Mapped[UUID | None] = mapped_column(ForeignKey("attempts.id", ondelete="CASCADE"), unique=True)
+    share_id: Mapped[UUID | None] = mapped_column(ForeignKey("challenge_shares.id", ondelete="CASCADE"))
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
+    thread_id: Mapped[UUID | None] = mapped_column(ForeignKey("position_threads.id", ondelete="CASCADE"))
+    request_id: Mapped[UUID | None] = mapped_column(Uuid)
+    conversation_id: Mapped[UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
     kind: Mapped[str] = mapped_column(String(24), default="move")
     event_key: Mapped[str] = mapped_column(String(100))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("recipient_id", "event_key"),)
+
+
+class Preference(Base):
+    __tablename__ = "user_preferences"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    activity: Mapped[bool] = mapped_column(Boolean, default=True)
+    invites: Mapped[bool] = mapped_column(Boolean, default=True)
+    discussions: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Friendship(Base, Timestamped):
+    __tablename__ = "friendships"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    requester_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    addressee_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    user_low: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    user_high: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(String(12))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    __table_args__ = (UniqueConstraint("user_low", "user_high"), CheckConstraint("user_low < user_high AND ((requester_id = user_low AND addressee_id = user_high) OR (requester_id = user_high AND addressee_id = user_low))", name="friend_pair"),
+                      CheckConstraint("status IN ('pending','accepted','declined','cancelled')", name="friend_state"))
+
+
+class Block(Base, Timestamped):
+    __tablename__ = "blocks"
+    blocker_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    blocked_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    __table_args__ = (CheckConstraint("blocker_id <> blocked_id", name="no_self_block"),)
+
+
+class Group(Base, Timestamped):
+    __tablename__ = "groups"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(48))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Membership(Base, Timestamped):
+    __tablename__ = "group_memberships"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    state: Mapped[str] = mapped_column(String(12))
+    request_kind: Mapped[str | None] = mapped_column(String(12))
+    invited_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution: Mapped[str | None] = mapped_column(String(12))
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    muted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("active_group_membership", "group_id", "user_id", unique=True, postgresql_where=text("state <> 'left'")),
+                      UniqueConstraint("id", "group_id", "user_id"),
+                      CheckConstraint("state IN ('invited','requested','active','left')", name="membership_state"))
+
+
+class GroupInvite(Base, Timestamped):
+    __tablename__ = "group_invites"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    group_id: Mapped[UUID] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), index=True)
+    created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("active_group_invite", "group_id", unique=True, postgresql_where=text("revoked_at IS NULL")),)
+
+
+class Eligibility(Base):
+    __tablename__ = "share_eligibility"
+    share_id: Mapped[UUID] = mapped_column(ForeignKey("challenge_shares.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    membership_id: Mapped[UUID | None] = mapped_column(ForeignKey("group_memberships.id", ondelete="CASCADE"))
+
+
+class Conversation(Base, Timestamped):
+    __tablename__ = "conversations"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    kind: Mapped[str] = mapped_column(String(8))
+    user_low: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    user_high: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), unique=True)
+    __table_args__ = (UniqueConstraint("user_low","user_high"), CheckConstraint(
+        "(kind='group' AND group_id IS NOT NULL AND user_low IS NULL AND user_high IS NULL) OR (kind='personal' AND group_id IS NULL AND user_low IS NOT NULL AND user_high IS NOT NULL AND user_low < user_high)", name="conversation_kind"),)
+
+
+class PositionThread(Base, Timestamped):
+    __tablename__ = "position_threads"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    share_id: Mapped[UUID] = mapped_column(ForeignKey("challenge_shares.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    recipient_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    __table_args__ = (
+        Index("group_share_thread", "share_id", unique=True, postgresql_where=text("recipient_id IS NULL")),
+        Index("personal_share_thread", "share_id", "recipient_id", unique=True, postgresql_where=text("recipient_id IS NOT NULL")),
+        UniqueConstraint("id","conversation_id"),
+    )
+
+
+class Message(Base, Timestamped):
+    __tablename__ = "messages"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    conversation_id: Mapped[UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    thread_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    body: Mapped[str] = mapped_column(String(500))
+    __table_args__ = (ForeignKeyConstraint(["thread_id","conversation_id"], ["position_threads.id","position_threads.conversation_id"], ondelete="CASCADE"),)
+
+
+class Reaction(Base, Timestamped):
+    __tablename__ = "thread_reactions"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    thread_id: Mapped[UUID] = mapped_column(ForeignKey("position_threads.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    emoji: Mapped[str] = mapped_column(String(12))
+    __table_args__ = (UniqueConstraint("thread_id","user_id","emoji"),)
+
+
+class ThreadMute(Base, Timestamped):
+    __tablename__ = "thread_mutes"
+    thread_id: Mapped[UUID] = mapped_column(ForeignKey("position_threads.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+
+
+class Report(Base, Timestamped):
+    __tablename__ = "reports"
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    reporter_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    subject_type: Mapped[str] = mapped_column(String(30))
+    subject_id: Mapped[UUID] = mapped_column(Uuid)
+    reason: Mapped[str] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(String(12), default="open")
+
+
+class RateBucket(Base):
+    __tablename__ = "rate_limit_buckets"
+    principal: Mapped[str] = mapped_column(String(64), primary_key=True)
+    action: Mapped[str] = mapped_column(String(32), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=1)

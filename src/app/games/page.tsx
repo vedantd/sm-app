@@ -9,6 +9,7 @@ import { Logo } from "@/components/Logo";
 import { PhoneShell } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { mockGames } from "@/lib/mock-data";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { importGames } from "@/lib/imports";
 import { Feedback, message } from "@/components/Flow";
@@ -132,7 +133,7 @@ export default function GamesPage() {
               <p className="sub">Enter your Chess.com username to load actual games, then pick a move to share with friends.</p>
             </div>
           )}
-          {!games.length && (
+          {!v1Mode && !games.length && (
             <details className="mt-5">
               <summary className="cursor-pointer text-sm font-bold underline">Try a sample game instead</summary>
               <GameList games={mockGames} sample />

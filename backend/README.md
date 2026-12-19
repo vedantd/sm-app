@@ -1,57 +1,70 @@
-# SameMove FastAPI V1 — first implementation tranche
+# SameMove V1 backend
 
-Based on the locked [backend spec](../docs/backend-v1-spec.md). This directory is independent of the legacy Next.js SQLite/Blob demo. **Not a production cutover.** The existing screens are not yet wired to these endpoints; do not enable the old demo flags in the future production deployment. Do not migrate demo credentials into Google identities.
+FastAPI + PostgreSQL, with a Next.js same-origin BFF. The legacy demo remains isolated; no migration of demo identities or demo data is attempted. See [the product/backend contract](../docs/backend-v1-spec.md).
 
-## What works
-- PostgreSQL 16 schema and frozen Alembic migration (identity, sessions, OAuth flow, chess handles, imported games, drafts, challenges, link shares, canonical attempts, deliveries, move activity, publish idempotency).
-- Google web OIDC code + PKCE, one-use state and nonce, signed ID token validation, stable subject, username, HTTP-only opaque session, CSRF and logout/all. No production test login route.
-- Chess.com archive/player/exact-game import, pasted single finished PGN, validated participant and selected side, private durable game library, resumable draft and server-derived original move/FEN.
-- Publish (idempotency required), public link creation/revocation, accept, one legal move, reveal and owner tracking. One canonical attempt across link rotations; only already-associated recipients can see previous closed/revoked history. Actual games and answers remain hidden from preplay DTOs.
-- Same-origin opt-in Next BFF and initial typed browser client. These don't replace the existing app store in this tranche.
+## Local setup
 
-## Local start (Docker)
-
-Copy `backend/env.example` to `backend/.env` and fill random independent BFF/CSRF secrets, Google web OAuth credentials, and your provider User-Agent/contact. The Google OAuth client's redirect URI must be exactly `http://localhost:3000/api/v1/auth/google/callback`. Copy API proxy variables from root `.env.example` to frontend `.env.local`, with the **same BFF secret**. These must never use NEXT_PUBLIC_.
+Use Node 22.13+ or 24, Python 3.12 + uv, PostgreSQL 16. Copy `backend/env.example` to `backend/.env` and root `.env.example` to `.env.local`. Set `NEXT_PUBLIC_SAMEMOVE_V1=1`, configure the local API URL, and set matching BFF secrets. Generate two independent random secrets with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Configure Google web application credentials and a provider User-Agent identifying SameMove with your contact. The local Google redirect URI is exactly `http://localhost:3000/api/v1/auth/google/callback`.
 
 ```sh
 docker compose up --build
-# in another terminal at repo root
+# separate terminal in the repository root
 npm ci
 npm run dev
 ```
 
-Development Compose runs migration before backend boot. For deployed environments run Alembic once in a separate migration job with a migration role, not on every app start. Use managed PostgreSQL with persistent disk, TLS/least-privilege and backups, independent staging and production OAuth credentials. Compose credentials and local HTTP are for local development only.
-
-## Local start without Docker for API development
-
-Install Python 3.12 and uv, and start a PostgreSQL 16 database. From `backend/`:
-
+Without Docker: start a disposable Postgres database and export the backend environment, then run these commands from backend/:
 ```sh
 uv sync --locked
-# export variables from your backend/.env into the shell first
-uv run alembic upgrade head
-uv run alembic check
-uv run uvicorn app.main:application --factory --port 8000 --no-access-log
+uv run --locked alembic upgrade head
+uv run --locked uvicorn app.main:application --factory --port 8000 --no-access-log
 ```
 
-`GET /healthz` is liveness; `GET /readyz` requires the expected migration. All `/api/v1/*` endpoints require the server-held BFF secret; direct browser traffic must use Next's proxy. OAuth sign-in via the proxy starts at `/api/v1/auth/google/start?next=/games`. Existing page login/store integration is next, so signing in here alone does not make the legacy UI authenticated.
+## Railway and Vercel (no deployment performed)
 
-## Verification
+1. Create a Railway project with a managed PostgreSQL service and a backend service linked to this repository/branch. Set backend root directory to `/backend`, config file to `/backend/railway.toml` if the service does not detect it automatically. Use the Dockerfile; Railway pre-deploy runs `alembic upgrade head`; use `/readyz` for health checks. The container listens on Railway's injected PORT. Generate a public HTTPS backend domain for Vercel.
+2. Create the Vercel frontend project from the same branch, root directory of the repository, Next.js preset, Node 24. Set the final HTTPS public frontend origin, without a trailing slash, in both services. Use one stable testing/production domain; OAuth does not support arbitrary preview domains.
+3. Set the following variables in the respective dashboards (do not commit secrets):
 
-Run tests against a **disposable PostgreSQL database**, not production (the tests persist synthetic users and challenges).
+| Railway backend | Value |
+| --- | --- |
+| SAMEMOVE_ENVIRONMENT | production |
+| SAMEMOVE_DATABASE_URL | ${{Postgres.DATABASE_URL}} (adjust service name) |
+| SAMEMOVE_PUBLIC_ORIGIN | https://your-frontend-domain |
+| SAMEMOVE_BFF_SECRET | random secret, identical on Vercel |
+| SAMEMOVE_CSRF_SECRET | separate random secret |
+| SAMEMOVE_GOOGLE_CLIENT_ID | Google web OAuth client ID |
+| SAMEMOVE_GOOGLE_CLIENT_SECRET | Google web OAuth client secret |
+| SAMEMOVE_PROVIDER_USER_AGENT | SameMove plus real contact |
+
+| Vercel frontend | Value |
+| --- | --- |
+| NEXT_PUBLIC_SAMEMOVE_V1 | 1 (build-time switch) |
+| NEXT_PUBLIC_APP_URL | https://your-frontend-domain |
+| SAMEMOVE_PUBLIC_ORIGIN | same frontend origin |
+| SAMEMOVE_API_ORIGIN | https://your-railway-backend-domain |
+| SAMEMOVE_BFF_SECRET | same secret as Railway |
+
+Do not enable legacy demo, SQLite or Blob flags on this V1 project. The browser only calls the Next.js BFF; the backend refuses API requests without its secret. Public health endpoints disclose only readiness. Configure Google OAuth consent screen for the intended audience and register `https://your-frontend-domain/api/v1/auth/google/callback`. For testing consent mode, add the actual Google test accounts.
+
+4. Confirm health/readiness after migration; configure managed database backups and a daily Railway maintenance job `python -m app.maintenance` using the same image and environment. The maintenance command removes expired auth flows, sessions, idempotency records and rate counters, never games or responses. Use platform logging/alerting without logging cookies, OAuth codes, private PGN or link IDs. Review python-chess licensing before distribution.
+
+## Acceptance test
 
 ```sh
-export SAMEMOVE_DATABASE_URL=postgresql+asyncpg://.../samemove_test
-uv run alembic upgrade head
-uv run pytest -q
-uv run alembic check
+# disposable database only; synthetic users and positions are persisted
+uv run --locked alembic upgrade head
+uv run --locked alembic check
+uv run --locked pytest -q
+# frontend
+npm test
+npm run lint
+npm run typecheck
+NEXT_PUBLIC_SAMEMOVE_V1=1 npm run build
 ```
 
-Tests stub Google's external exchange and Chess.com HTTP responses, exercise real database transactions and real FastAPI HTTP handlers, and verify OAuth flow replay, CSRF, origin/BFF checks, game isolation, import/publish deduplication, no preplay solution, simultaneous legal moves through the same share, unique event, rotation and close, and identity persistence. No external real Google credential test or mobile test has been performed.
+After credentials/domain setup: two independent Google accounts, finish onboarding, enter an actual Chess.com username, import an own completed game, select own turn, publish, send the external link through WhatsApp. Recipient signs in, sees position without the original move, makes one legal move, sees actual replay. Refresh and sign back in, verify response persists and sender sees it. Repeat via friend/group: group invitation from a member requires owner approval; no moves are shown to unplayed participants; same recipient only makes one canonical attempt. Test on real iOS/Android browsers.
 
-## Remaining before beta
-- Wire the existing frontend store and routes to V1 (including auth return path, server draft and real games). No dual writes.
-- Add Lichess fetch, complete game pagination/draft deletion/workspace controls, profile and OpenAPI coverage, provider retry/limit/cache handling, and validate live provider access.
-- Add friends/blocks, groups and member approval/membership snapshots, direct/group shares, conversations/position threads/reactions, notifications reads, Responses/filter/read models and group cross-audience automatic association. Currently schema constrains shares to link only; a subsequent migration must extend it before enabling social features. Link discussions are not implemented yet.
-- Add account reauthentication/deletion, expiry cleanup, rate limits, authorization/locking across relationship changes, production monitoring and backup/restore. Verify real OAuth, browser/mobile and a complete two-user live link flow. Review python-chess licensing before distribution.
-- Never route beta users to the legacy demo accidentally. Use a staging hostname and cut over only once parity and security tests pass.
+## Implementation boundaries
+
+The existing UI is wired to V1 when the build flag is enabled, using a scoped compatibility projection and social-action adapter. Core auth, game, draft, share, attempt and response endpoints are native typed routes. This is intentionally a small-beta architecture: projection sizes are bounded, not cursor-paginated throughout; graph mutations serialize through a PostgreSQL advisory transaction lock to avoid relationship races; rate limiting is shared for anonymous traffic and per authenticated session. No offline private-data caching, push/email notifications, verified ownership of chess accounts, or production-scale observability. The manifest provides home-screen metadata; install behavior depends on browser support. Real Google credentials, live provider access, backups/restore and physical device tests need deployment validation.

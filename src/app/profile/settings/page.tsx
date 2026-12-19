@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Flow } from "@/components/Flow";
 import { Button } from "@/components/Button";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { Status, useSocialAction } from "@/components/social/Controls";
 
@@ -144,17 +145,15 @@ export default function Settings() {
           {confirm === "clear" && (
             <div className="account-confirm">
               <p className="sub">
-                Clear local imports and your unfinished draft? Shared challenges
+                Clear {v1Mode?"saved":"local"} imports and your unfinished draft? Shared challenges
                 and replies stay on SameMove.
               </p>
               <Button
-                onClick={() => {
-                  clearWorkspace();
-                  setConfirm(null);
-                  setLocalNotice("Local games and draft cleared.");
+                onClick={async () => {
+                  try{await clearWorkspace();setConfirm(null);setLocalNotice("Games and draft cleared.");}catch(e){setLocalNotice(e instanceof Error?e.message:"Could not clear games.");}
                 }}
               >
-                Clear local data
+                Clear saved data
               </Button>
               <Button variant="ghost" onClick={() => setConfirm(null)}>
                 Cancel

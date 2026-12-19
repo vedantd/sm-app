@@ -10,6 +10,7 @@ import {
 import { destination } from "@/lib/navigation";
 export const runtime = "nodejs";
 export function GET(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1") return new Response("Legacy API disabled", {status:404});
   if (!settings().google)
     return new NextResponse("Google sign-in is not configured.", {
       status: 503,

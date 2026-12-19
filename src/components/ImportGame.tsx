@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { v1Mode, importV1 } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { Button } from "./Button";
 import { Flow, Feedback, message } from "./Flow";
@@ -24,6 +25,7 @@ export function ImportGame({
 }) {
   const { user, save, editProfile, games } = useApp();
   const router = useRouter();
+  const [pgnName,setPgnName]=useState(user?.chesscom||user?.lichess||"");
   const [text, setText] = useState(""),
     [names, setNames] = useState({
       chesscom: user?.chesscom || "",
@@ -46,7 +48,8 @@ export function ImportGame({
     setBusy(true);
     try {
       if (mode === "pgn") {
-        setFound(parseGame(text, "pgn"));
+        if(v1Mode){const records=await importV1("pgn",pgnName.trim(),{pgn:text});setFound(records[0]);}
+        else setFound(parseGame(text, "pgn"));
         return;
       }
       if (!isName && !link)
@@ -143,7 +146,8 @@ export function ImportGame({
                   }}
                 />
               </label>
-              <button
+              {v1Mode && <label className="block"><span className="eyebrow">Your player name in the PGN</span><input className="field" value={pgnName} onChange={e=>{change();setPgnName(e.target.value);}} placeholder="Your chess username"/></label>}
+              {!v1Mode && <button
                 type="button"
                 className="chip"
                 onClick={() => {
@@ -152,7 +156,7 @@ export function ImportGame({
                 }}
               >
                 Load sample PGN
-              </button>
+              </button>}
             </>
           )}
           {isName && (
@@ -173,7 +177,7 @@ export function ImportGame({
               ))}
             </div>
           )}
-          {(isName || link?.source === "chesscom") && (
+          {(isName || (link && (v1Mode || link.source==="chesscom"))) && (
             <label className="block">
               <span className="eyebrow">{providerName[source]} username</span>
               <input
@@ -214,8 +218,8 @@ export function ImportGame({
             <p className="eyebrow">
               Game found · {headers.Result || "Finished"}
             </p>
-            <h2 className="text-xl font-extrabold">Which side did you play?</h2>
-            {(["white", "black"] as const).map((side) => (
+            <h2 className="text-xl font-extrabold">{v1Mode?"Your side: "+found.side:"Which side did you play?"}</h2>
+            {!v1Mode && (["white", "black"] as const).map((side) => (
               <button
                 type="button"
                 className="chip w-full"

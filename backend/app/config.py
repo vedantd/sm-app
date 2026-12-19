@@ -5,6 +5,13 @@ from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def async_database_url(url: str) -> str:
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+asyncpg://" + url[len(prefix):]
+    return url
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAMEMOVE_", extra="ignore")
     environment: str = "production"
@@ -28,6 +35,7 @@ class Settings(BaseSettings):
             self.environment == "production" or origin.hostname not in {"localhost", "127.0.0.1"}
         ):
             raise ValueError("HTTPS is required outside local development/test")
+        self.database_url = async_database_url(self.database_url)
         if not self.database_url.startswith("postgresql+asyncpg://"):
             raise ValueError("Use a PostgreSQL asyncpg connection URL")
         if min(len(self.bff_secret.get_secret_value()), len(self.csrf_secret.get_secret_value())) < 32:

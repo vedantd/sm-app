@@ -15,6 +15,7 @@ export type Game = {
 };
 
 export type Reply = {
+  id?: string;
   playerId: string;
   handle: string;
   san: string;

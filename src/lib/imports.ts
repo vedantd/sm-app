@@ -1,3 +1,4 @@
+import { v1Mode, importV1 } from "./api/compat";
 import { readGame } from "./chess-utils";
 import type { Game } from "./mock-data";
 
@@ -119,6 +120,7 @@ export async function importGames(
   month?: string,
 ): Promise<Game[]> {
   const name = raw.trim().replace(/^@/, "").toLowerCase();
+  if(v1Mode)return importV1(source,name,{...(link?{url:link.url}:{}),...(month?{month}: {})});
   if (!(link && source === "lichess") && !/^[a-z0-9_-]{2,30}$/.test(name))
     throw Error("Enter a valid player username.");
   if (source === "chesscom") {

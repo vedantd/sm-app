@@ -7,6 +7,7 @@ import { Feedback, Flow, Notice, message } from "@/components/Flow";
 import { Timeline } from "@/components/Timeline";
 import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { tagStyle } from "@/lib/moments";
 import { useMoments } from "@/lib/use-moments";
@@ -18,13 +19,13 @@ export default function Page({
 }) {
   const { gameId } = use(params);
   const { games, draft } = useApp();
-  const game = [...games, ...mockGames, draft?.game].find(
+  const game = [...games, ...(v1Mode ? [] : mockGames), draft?.game].find(
     (g) => g?.id === gameId,
   );
   if (!game)
     return (
       <Notice title="Game unavailable" action="Find another game" href="/games">
-        Imports are saved in the tab where you opened the game.
+        {v1Mode ? "Try opening a game from your library." : "Imports are saved in the tab where you opened the game."}
       </Notice>
     );
   return <Picker key={game.id} game={game} />;

@@ -12,6 +12,7 @@ from .chess_logic import legal_move, position
 from .db import database
 from .errors import fail
 from .games import PositionInput, own_game
+from .social_policy import active_share, attach_delivery, eligible, visible_attempts
 from .schemas import AcceptResult, OwnerView, PublishResult, ShareView, SubmitResult
 from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User
 
@@ -72,9 +73,10 @@ def attempt_view(attempt, handle, challenge):
 
 
 async def reveal(db, challenge, share, owner_handle, delivery, attempt, viewer_handle):
+    visible = await visible_attempts(db, challenge, attempt.respondent_id, share)
     return {**preview(challenge, share, owner_handle, delivery), **await original(db, challenge),
             "state": "reveal", "alreadyPlayed": True, "available": not closed(challenge) and not share.revoked_at,
-            "attemptId": attempt.id, "replies": [attempt_view(attempt, viewer_handle, challenge)]}
+            "attemptId": attempt.id, "replies": [attempt_view(a, h, challenge) for a,h in visible]}
 
 
 async def view_owner(db, challenge):
@@ -128,7 +130,7 @@ async def create_link(cid: UUID, request: Request, db: AsyncSession = Depends(da
     challenge = await own_challenge(db, user.id, cid, True)
     if closed(challenge):
         fail(409, "CHALLENGE_CLOSED")
-    share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.revoked_at.is_(None)))
+    share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)))
     if not share:
         share = Share(challenge_id=cid)
         db.add(share)
@@ -141,7 +143,7 @@ async def create_link(cid: UUID, request: Request, db: AsyncSession = Depends(da
 async def revoke_link(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
     await own_challenge(db, user.id, cid, True)
-    await db.execute(update(Share).where(Share.challenge_id == cid, Share.revoked_at.is_(None)).values(revoked_at=now()))
+    await db.execute(update(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)).values(revoked_at=now()))
     await db.commit()
     return Response(status_code=204)
 
@@ -182,13 +184,15 @@ async def get_delivery(db, share, user):
 async def share_view(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db, required=False, named=False)
     challenge, share, owner = await load_share(db, sid)
-    if user and user.id == owner.id:
+    if user and user.id == owner.id and await eligible(db,share,challenge,user.id):
         return await view_owner(db, challenge)
+    if not await eligible(db,share,challenge,user.id if user else None,public=True):
+        fail(404,"NOT_FOUND")
     delivery = await get_delivery(db, share, user)
     if delivery and delivery.attempt_id:
         attempt = await db.get(Attempt, delivery.attempt_id)
         return await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)
-    if closed(challenge) or share.revoked_at:
+    if not await active_share(db,share,challenge,user.id if user else None):
         fail(404, "NOT_FOUND")
     return preview(challenge, share, owner.handle, delivery)
 
@@ -204,23 +208,22 @@ async def accept(sid: UUID, request: Request, db: AsyncSession = Depends(databas
     challenge, share, owner = await load_share(db, sid, True)
     if user.id == owner.id:
         fail(409, "OWNER_CANNOT_PLAY")
+    if not await eligible(db,share,challenge,user.id):
+        fail(404,"NOT_FOUND")
     delivery = await get_delivery(db, share, user)
     if delivery and delivery.attempt_id:
         return {"deliveryId": delivery.id, "share": await reveal(db, challenge, share, owner.handle, delivery,
                                                                  await db.get(Attempt, delivery.attempt_id), user.handle)}
-    if closed(challenge) or share.revoked_at:
-        fail(404, "NOT_FOUND")
-    if not delivery:
-        delivery = Delivery(share_id=sid, challenge_id=challenge.id, recipient_id=user.id)
-        db.add(delivery)
-        await db.flush()
+    if not await active_share(db,share,challenge,user.id):
+        fail(404,"NOT_FOUND")
+    delivery = await attach_delivery(db,share,challenge,user.id)
+    if delivery.revoked_at:
+        fail(404,"NOT_FOUND")
     delivery.read_at, delivery.dismissed_at = now(), None
-    attempt = await db.scalar(select(Attempt).where(Attempt.challenge_id == challenge.id, Attempt.respondent_id == user.id))
-    if attempt:
-        associate(delivery, attempt)
-        dto = await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)
+    if delivery.attempt_id:
+        dto = await reveal(db,challenge,share,owner.handle,delivery,await db.get(Attempt,delivery.attempt_id),user.handle)
     else:
-        dto = preview(challenge, share, owner.handle, delivery)
+        dto = preview(challenge,share,owner.handle,delivery)
     await db.commit()
     return {"deliveryId": delivery.id, "share": dto}
 
@@ -231,6 +234,8 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
     challenge, share, owner = await load_share(db, sid, True)
     if owner.id == user.id:
         fail(409, "OWNER_CANNOT_PLAY")
+    if not await eligible(db,share,challenge,user.id):
+        fail(404,"NOT_FOUND")
     delivery = await get_delivery(db, share, user)
     if not delivery:
         fail(409, "ACCEPT_REQUIRED")
@@ -241,18 +246,19 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
         if attempt.uci != body.uci:
             fail(409, "ALREADY_PLAYED")
         return {"attemptId": attempt.id, "share": await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)}
-    if closed(challenge) or share.revoked_at:
-        fail(404, "NOT_FOUND")
+    if not await active_share(db,share,challenge,user.id):
+        fail(404,"NOT_FOUND")
     uci, san = legal_move(challenge.fen, body.uci)
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san)
     db.add(attempt)
     await db.flush()
-    # Link-only tranche. Once direct/group shares exist, add membership snapshot policy here.
-    eligible = (await db.scalars(select(Delivery).join(Share, Share.id == Delivery.share_id)
+    candidates = (await db.scalars(select(Delivery).join(Share, Share.id == Delivery.share_id)
         .where(Delivery.challenge_id == challenge.id, Delivery.recipient_id == user.id,
                Delivery.revoked_at.is_(None), Share.revoked_at.is_(None)))).all()
-    for item in eligible:
-        associate(item, attempt)
+    for item in candidates:
+        audience_share=await db.get(Share,item.share_id)
+        if await active_share(db,audience_share,challenge,user.id):
+            associate(item, attempt)
     delivery.read_at, delivery.dismissed_at = now(), None
     db.add(Activity(recipient_id=owner.id, actor_id=user.id, challenge_id=challenge.id, attempt_id=attempt.id,
                     kind="move", event_key=f"move:{attempt.id}"))
@@ -267,6 +273,8 @@ async def responses_for(db, challenge):
     deliveries = (await db.execute(select(Delivery, User.handle).join(User, User.id == Delivery.recipient_id)
         .where(Delivery.challenge_id == challenge.id, User.status == "active"))).all()
     shares = (await db.scalars(select(Share).where(Share.challenge_id == challenge.id))).all()
+    attempts = await visible_attempts(db,challenge,challenge.owner_id)
+    deliveries = [(d,h) for d,h in deliveries if await eligible(db,await db.get(Share,d.share_id),challenge,challenge.owner_id) and await eligible(db,await db.get(Share,d.share_id),challenge,d.recipient_id)]
     return attempts, deliveries, shares
 
 
@@ -303,10 +311,12 @@ async def response_detail(cid: UUID, request: Request, db: AsyncSession = Depend
 @router.post("/responses/{cid}/read", status_code=204)
 async def read_responses(cid: UUID, body: ReadBody, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
-    await own_challenge(db, user.id, cid)
-    await db.execute(update(Attempt).where(Attempt.challenge_id == cid, Attempt.id.in_(body.attemptIds),
+    challenge = await own_challenge(db, user.id, cid)
+    visible = {a.id for a, _ in await visible_attempts(db, challenge, user.id)}
+    ids = list(visible.intersection(body.attemptIds))
+    await db.execute(update(Attempt).where(Attempt.challenge_id == cid, Attempt.id.in_(ids),
                                            Attempt.author_read_at.is_(None)).values(author_read_at=now()))
     await db.execute(update(Activity).where(Activity.recipient_id == user.id, Activity.challenge_id == cid,
-                                            Activity.attempt_id.in_(body.attemptIds), Activity.read_at.is_(None)).values(read_at=now()))
+                                            Activity.attempt_id.in_(ids), Activity.read_at.is_(None)).values(read_at=now()))
     await db.commit()
     return Response(status_code=204)

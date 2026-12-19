@@ -11,6 +11,7 @@ import { socialTransaction } from "@/lib/server/persistence";
 import { destination } from "@/lib/navigation";
 export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1") return new Response("Legacy API disabled", {status:404});
   const error = () => {
     const r = NextResponse.redirect(origin() + "/sign-in?error=google");
     r.cookies.delete(GOOGLE_STATE);

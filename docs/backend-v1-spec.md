@@ -603,3 +603,6 @@ All product and API/authentication scope questions have been resolved. Native OA
 - [Chess.com PubAPI](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it); [Lichess API tips](https://lichess.org/page/api-tips); [python-chess PGN parser](https://python-chess.readthedocs.io/en/latest/pgn.html).
 
 **Source of record:** the audited Git commit; no backend or frontend runtime changes were made as part of this spec.
+
+### Implementation update (V1 beta)
+The existing frontend has an explicit V1 build-time switch and a same-origin BFF. Migration 0002 adds the relational social graph and audiences. Core typed routes are implemented; the existing screens use a scoped compatibility projection and command adapter for social interactions while preserving UI. See backend/README.md for Railway/Vercel configuration, acceptance tests, and known beta boundaries. The old demo is not a migration source. Real OAuth and live provider acceptance are deployment-dependent.

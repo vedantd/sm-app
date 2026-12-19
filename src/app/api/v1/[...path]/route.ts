@@ -8,14 +8,18 @@ const routes: [RegExp, string[]][] = [
   [/^session$/, ["GET"]],
   [/^auth\/google\/(start|callback)$/, ["GET"]],
   [/^auth\/(logout|logout-all)$/, ["POST"]],
-  [/^me$/, ["GET", "PATCH"]],
+  [/^me$/, ["GET", "PATCH", "DELETE"]],
+  [/^me\/workspace$/, ["DELETE"]],
+  [/^bootstrap$/, ["GET"]],
+  [/^compat\/actions\/[A-Za-z]+$/, ["POST"]],
   [/^me\/username$/, ["PUT"]],
   [/^games$/, ["GET"]],
   [/^games\/import$/, ["POST"]],
   [new RegExp(`^games/${UUID}$`), ["GET", "DELETE"]],
-  [/^draft$/, ["GET", "PUT"]],
+  [/^draft$/, ["GET", "PUT", "DELETE"]],
   [/^challenges$/, ["POST"]],
   [new RegExp(`^challenges/${UUID}$`), ["GET"]],
+  [new RegExp(`^challenges/${UUID}/shares$`), ["POST"]],
   [new RegExp(`^challenges/${UUID}/shares/link$`), ["POST", "DELETE"]],
   [new RegExp(`^challenges/${UUID}/close$`), ["POST"]],
   [new RegExp(`^shares/${UUID}$`), ["GET"]],
@@ -77,15 +81,16 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
     return error(503, "BACKEND_NOT_CONFIGURED");
   }
   if (req.method !== "GET" && req.headers.get("origin") !== publicOrigin) return error(403, "ORIGIN_INVALID");
-  if (req.method !== "GET" && req.body && !req.headers.get("content-type")?.startsWith("application/json")) {
-    return error(415, "JSON_REQUIRED");
-  }
   let body: Uint8Array<ArrayBuffer> | undefined;
   try {
     body = await readBounded(req);
   } catch {
     return error(413, "BODY_TOO_LARGE");
   }
+  if (body?.byteLength && !req.headers.get("content-type")?.startsWith("application/json")) {
+    return error(415, "JSON_REQUIRED");
+  }
+  if (!body?.byteLength) body = undefined;
   const headers = new Headers({ "x-samemove-bff": secret });
   for (const name of safeHeaders) {
     const value = req.headers.get(name);

@@ -1,0 +1,294 @@
+"""Temporary scoped compatibility projection for the existing mobile-first frontend."""
+from uuid import UUID
+from datetime import timedelta
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy import or_, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+from .auth import actor, csrf_token, now
+from .db import database
+from .models import (Activity, Attempt, Block, Challenge, ChessHandle, Conversation, Delivery, Draft, Eligibility,
+    Friendship, Game, Group, GroupInvite, Membership, Message, PositionThread, Preference, Reaction, Share, ThreadMute, User)
+from .social_policy import active_share, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
+from .games import game_view,draft_view
+
+router=APIRouter()
+
+
+def ms(date):
+    return int(date.timestamp()*1000) if date else None
+
+
+def parse_id(value):
+    try:return UUID(value)
+    except (ValueError,TypeError,AttributeError):return None
+
+
+async def audience(db,s):
+    if s.kind=="group":
+        return (await db.get(Group,s.group_id)).name
+    return "Personal chat" if s.kind=="direct" else "Private link"
+
+
+def reply(a,h):
+    return {"playerId":a.respondent_id,"handle":h,"san":a.san,"uci":a.uci,"read":bool(a.author_read_at),"at":ms(a.created_at),"id":a.id}
+
+
+async def challenge_view(db,c,uid,s=None,d=None):
+    owner=await db.get(User,c.owner_id)
+    if not owner or owner.status!="active":return None
+    own=uid==c.owner_id
+    if s and not await eligible(db,s,c,uid,public=True):return None
+    if not s and not own:return None
+    if not own and (not d or not d.attempt_id) and not await active_share(db,s,c,uid):return None
+    visible=own or bool(d and d.attempt_id)
+    rs=await visible_attempts(db,c,uid,s) if visible else []
+    result={"token":s.id if s else c.id,"owner":c.owner_id,"creator":owner.handle,"question":c.question,
+        "fen":c.fen,"sideToMove":c.side_to_move,"moveNumber":c.move_number,"plyIndex":c.ply_index if visible else 0,
+        "answerSan":c.answer_san if visible else "","answerUci":c.answer_uci if visible else "",
+        "gamePgn":"","replies":[reply(a,h) for a,h in rs],"sourceUnverified":True,"graded":False}
+    if visible:
+        game=await db.get(Game,c.game_id)
+        result.update(gamePgn=game.replay_pgn,note=c.private_note)
+        if c.include_source_link and game.canonical_url:result["sourceUrl"]=game.canonical_url
+    if s:
+        result.update(audience=await audience(db,s),canonicalId=c.id,shareId=s.id,accepted=bool(d or own),
+            alreadyPlayed=bool(d and d.attempt_id))
+        if visible and d and d.thread_id:result["threadId"]=d.thread_id
+        if s.kind=="group":
+            ds=(await db.scalars(select(Delivery).where(Delivery.share_id==s.id,Delivery.revoked_at.is_(None)))).all()
+            ds=[r for r in ds if await eligible(db,s,c,r.recipient_id) and (not uid or not await blocked(db,uid,r.recipient_id))]
+            result["progress"]=f"{sum(bool(r.attempt_id) for r in ds)} of {len(ds)} played"
+    if own:
+        result.update(canonicalId=c.id,revoked=bool(c.closed_at),createdAt=ms(c.created_at))
+        if c.expires_at:result["expiresAt"]=ms(c.expires_at)
+        shares=(await db.scalars(select(Share).where(Share.challenge_id==c.id))).all()
+        link=next((s for s in shares if s.kind=="link" and not s.revoked_at),None)
+        if link:result["linkId"]=link.id
+        if not s:
+            destinations=[]
+            for sh in shares:
+                if not await eligible(db,sh,c,uid):continue
+                recipients=[]
+                ds=(await db.scalars(select(Delivery).where(Delivery.share_id==sh.id))).all()
+                for dd in ds:
+                    if not await eligible(db,sh,c,dd.recipient_id):continue
+                    p=await db.get(User,dd.recipient_id)
+                    if not p or not p.handle:continue
+                    open_=await active_share(db,sh,c,p.id) and not dd.revoked_at
+                    recipients.append({"person":{"id":p.id,"handle":p.handle},"at":ms(dd.created_at),
+                        "status":"responded" if dd.attempt_id and not dd.revoked_at else "unavailable" if not open_ else "opened" if dd.read_at else "waiting"})
+                dest={"id":sh.id,"name":await audience(db,sh),"kind":"circle" if sh.kind=="group" else sh.kind,
+                    "at":ms(sh.created_at),"open":await active_share(db,sh,c,uid),"recipients":recipients}
+                if sh.group_id or sh.target_user_id:dest["target"]=sh.group_id or sh.target_user_id
+                if sh.target_user_id:
+                    target=await db.get(User,sh.target_user_id);dest["name"]="@"+target.handle
+                thread=await db.scalar(select(PositionThread).where(PositionThread.share_id==sh.id).limit(1))
+                if thread and sh.kind!="link":dest["threadId"]=thread.id
+                destinations.append(dest)
+            result["tracking"]={"everShared":bool(shares),"destinations":destinations}
+    return result
+
+
+def base_view():
+    return {"needsName":False,"demo":False,"hostedDemo":False,"google":True,"players":[],"challenges":[],
+        "friends":[],"requests":[],"blocks":[],"circles":[],"deliveries":[],"sentDeliveries":[],"threads":[],
+        "messages":[],"activity":[],"preferences":{"activity":True,"invites":True,"discussions":True},"unread":0}
+
+
+def member_dto(m):
+    return {k:v for k,v in {"id":m.id,"player":m.user_id,"status":m.state,"invitedBy":m.invited_by,
+        "joinedAt":ms(m.joined_at),"requestedAt":ms(m.requested_at),"requestKind":m.request_kind,
+        "resolvedAt":ms(m.resolved_at),"resolution":m.resolution,"muted":bool(m.muted_at)}.items() if v is not None}
+
+
+@router.get("/bootstrap")
+async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",db:AsyncSession=Depends(database)):
+    # One consistent small-beta projection; all writes share the same transactional graph lock.
+    await db.execute(text("SELECT pg_advisory_xact_lock_shared(72419701)"))
+    session,user=await actor(request,db,required=False,named=False)
+    uid=user.id if user and user.handle else None
+    v=base_view();v["needsName"]=bool(user and not user.handle)
+    people={}
+    async def person(pid,allow_blocked=False):
+        if not pid or (uid and not allow_blocked and await blocked(db,uid,pid)):return None
+        p=await db.get(User,pid)
+        if p and p.handle and p.status=="active":
+            dto={"id":p.id,"handle":p.handle};people[pid]=dto;return dto
+        return None
+    if session:
+        v["csrfToken"]=csrf_token(request.app.state.config.csrf_secret.get_secret_value(),request.cookies[request.app.state.config.cookie_name])
+    if uid:
+        handles=(await db.scalars(select(ChessHandle).where(ChessHandle.user_id==uid))).all()
+        v["user"]={**await person(uid),**{h.provider:h.username for h in handles}}
+        pref=await db.get(Preference,uid)
+        if pref:v["preferences"]={k:getattr(pref,k) for k in ("activity","invites","discussions")}
+        fs=(await db.scalars(select(Friendship).where(or_(Friendship.requester_id==uid,Friendship.addressee_id==uid)))).all()
+        for f in fs:
+            incoming=f.addressee_id==uid;p=await person(f.requester_id if incoming else f.addressee_id)
+            if not p:continue
+            v["friends"].append({"id":f.id,"from":f.requester_id,"to":f.addressee_id,"status":f.status,"at":ms(f.updated_at)})
+            v["requests"].append({"id":f.id,"kind":"friend","direction":"incoming" if incoming else "outgoing",
+                "status":f.status,"person":p,"at":ms(f.updated_at)})
+        for b in (await db.scalars(select(Block).where(Block.blocker_id==uid))).all():
+            await person(b.blocked_id,True);v["blocks"].append({"id":str(b.blocker_id)+":"+str(b.blocked_id),"from":uid,"to":b.blocked_id})
+        own_members=(await db.scalars(select(Membership).where(Membership.user_id==uid))).all()
+        active_groups={}
+        # Scoped current/past membership records plus groups where caller is current owner.
+        gs=(await db.scalars(select(Group).where(or_(Group.owner_id==uid,Group.id.in_([m.group_id for m in own_members]))))).all()
+        for g in gs:
+            mine=next((m for m in own_members if m.group_id==g.id and m.state!="left"),None)
+            owner=await person(g.owner_id)
+            if mine and (mine.state=="active" or (not g.archived_at and owner)):
+                members=[]
+                if mine.state=="active":
+                    active_groups[g.id]=mine
+                    roster=(await db.scalars(select(Membership).where(Membership.group_id==g.id,Membership.state!="left"))).all()
+                    for m in roster:
+                        if (m.state=="active" or g.owner_id==uid or m.invited_by==uid) and await person(m.user_id):
+                            members.append(member_dto(m))
+                dto={"id":g.id,"name":g.name,"owner":g.owner_id,"archived":bool(g.archived_at),"myStatus":mine.state,
+                    "muted":bool(mine.muted_at),"members":members}
+                if mine.state=="active" and not g.archived_at:
+                    link=await db.scalar(select(GroupInvite.id).where(GroupInvite.group_id==g.id,GroupInvite.revoked_at.is_(None)))
+                    if link:dto["invite"]=link
+                v["circles"].append(dto)
+            rows=(await db.scalars(select(Membership).where(Membership.group_id==g.id,Membership.request_kind.is_not(None)))).all()
+            for m in rows:
+                kind=m.request_kind
+                if m.user_id==uid:
+                    incoming=kind=="groupInvite"
+                    peer=m.invited_by if incoming else g.owner_id
+                elif kind=="groupInvite" and m.invited_by==uid:
+                    incoming=False;peer=m.user_id
+                elif kind=="groupJoin" and g.owner_id==uid:
+                    incoming=True;peer=m.user_id
+                else:continue
+                p=await person(peer)
+                if not p:continue
+                status="pending" if m.state in {"invited","requested"} else m.resolution or "cancelled"
+                v["requests"].append({"id":m.id,"kind":kind,"direction":"incoming" if incoming else "outgoing","status":status,
+                    "person":p,"group":{"id":g.id,"name":g.name,"accessible":bool(mine and mine.state=="active")},"at":ms(m.resolved_at or m.requested_at or m.created_at)})
+        cs=(await db.scalars(select(Challenge).where(Challenge.owner_id==uid).order_by(Challenge.created_at.desc()).limit(100))).all()
+        for c in cs:
+            v["challenges"].append(await challenge_view(db,c,uid))
+        # Owner and recipient deliveries are scoped in SQL, never anonymous visitors.
+        deliveries=(await db.scalars(select(Delivery).join(Challenge,Challenge.id==Delivery.challenge_id).where(
+            or_(Delivery.recipient_id==uid,Challenge.owner_id==uid),Delivery.revoked_at.is_(None)).order_by(Delivery.created_at.desc()).limit(500))).all()
+        thread_ids=set()
+        for d in deliveries:
+            s=await db.get(Share,d.share_id);c=await db.get(Challenge,d.challenge_id)
+            if not await eligible(db,s,c,uid) or not await eligible(db,s,c,d.recipient_id):continue
+            creator=await person(c.owner_id);peer=await person(d.recipient_id)
+            if not creator or not peer:continue
+            cv=await challenge_view(db,c,uid,s,d if uid==d.recipient_id else None)
+            open_=await active_share(db,s,c,d.recipient_id)
+            dto={"id":d.id,"share":s.id,"player":d.recipient_id,"thread":str(d.thread_id or ""),"read":bool(d.read_at),
+                "dismissed":bool(d.dismissed_at),"posted":bool(d.attempt_id),"at":ms(d.created_at),"challenge":c.id,
+                "question":c.question,"creator":creator,"audience":await audience(db,s),"played":bool(d.attempt_id),
+                "shared":bool(d.attempt_id),"available":open_}
+            if s.group_id:dto["circleId"]=s.group_id
+            if cv and cv.get("progress"):dto["progress"]=cv["progress"]
+            if d.recipient_id==uid and not d.dismissed_at and cv:
+                v["deliveries"].append(dto);v["challenges"].append(cv)
+            if c.owner_id==uid and s.kind!="group":
+                v["sentDeliveries"].append({**dto,"id":"out-"+str(d.id),"player":uid,"peer":peer,"owner":True,"read":True,"played":True})
+            if d.thread_id:thread_ids.add(d.thread_id)
+        # Owner group cards, including zero recipients.
+        posts=(await db.scalars(select(Share).join(Challenge,Challenge.id==Share.challenge_id).where(Challenge.owner_id==uid,Share.kind=="group"))).all()
+        for s in posts:
+            c=await db.get(Challenge,s.challenge_id)
+            if not await eligible(db,s,c,uid):continue
+            t=await db.scalar(select(PositionThread).where(PositionThread.share_id==s.id))
+            if t:thread_ids.add(t.id)
+            cv=await challenge_view(db,c,uid,s)
+            v["deliveries"].append({"id":"own-"+str(s.id),"share":s.id,"player":uid,"thread":str(t.id) if t else "",
+                "read":True,"at":ms(s.created_at),"challenge":c.id,"question":c.question,"creator":await person(uid),
+                "audience":await audience(db,s),"circleId":s.group_id,"played":True,"shared":True,"owner":True,
+                "available":await active_share(db,s,c,uid),"progress":cv.get("progress")})
+        for tid in thread_ids:
+            t=await db.get(PositionThread,tid)
+            if not t or not await thread_allowed(db,t,uid):continue
+            s=await db.get(Share,t.share_id);c=await db.get(Challenge,s.challenge_id)
+            members=[c.owner_id,t.recipient_id] if t.recipient_id else (await db.scalars(select(Eligibility.user_id).where(Eligibility.share_id==s.id))).all()
+            peers=[]
+            for pid in members:
+                if pid and await eligible(db,s,c,pid):
+                    p=await person(pid)
+                    if p:peers.append(p)
+            pids={p["id"] for p in peers}
+            messages=[{"id":m.id,"author":m.author_id,"text":m.body,"kind":"comment","at":ms(m.created_at)}
+                for m in (await db.scalars(select(Message).where(Message.thread_id==tid).order_by(Message.created_at.desc()).limit(150))).all() if m.author_id in pids]
+            messages.extend({"id":r.id,"author":r.user_id,"text":r.emoji,"kind":"reaction","at":ms(r.created_at)}
+                for r in (await db.scalars(select(Reaction).where(Reaction.thread_id==tid))).all() if r.user_id in pids)
+            moves=[reply(a,h) for a,h in await visible_attempts(db,c,uid,s) if a.respondent_id in pids and (not t.recipient_id or a.respondent_id==t.recipient_id)]
+            v["threads"].append({"id":tid,"share":s.id,"recipient":t.recipient_id,"messages":messages,"mutedBy":[uid] if await db.get(ThreadMute,(tid,uid)) else [],
+                "title":c.question,"audience":await audience(db,s),"challenge":c.id,"members":peers,"moves":moves,"mine":c.owner_id==uid})
+        convs=(await db.scalars(select(Conversation).where(or_(Conversation.user_low==uid,Conversation.user_high==uid,Conversation.group_id.in_(list(active_groups)))))).all()
+        for conv in convs:
+            if not conv.group_id and await blocked(db,uid,conv.user_high if conv.user_low==uid else conv.user_low):continue
+            query=select(Message).where(Message.conversation_id==conv.id,Message.thread_id.is_(None))
+            if conv.group_id:query=query.where(Message.created_at>=active_groups[conv.group_id].joined_at)
+            for msg in (await db.scalars(query.order_by(Message.created_at.desc()).limit(150))).all():
+                if await person(msg.author_id):
+                    v["messages"].append({"id":msg.id,"conversation":chat_key(conv,uid),"author":msg.author_id,"text":msg.body,"at":ms(msg.created_at)})
+        thread_map={t["id"]:t for t in v["threads"]}
+        for n in (await db.scalars(select(Activity).where(Activity.recipient_id==uid).order_by(Activity.created_at.desc()).limit(250))).all():
+            if not await person(n.actor_id):continue
+            if n.group_id and n.group_id in active_groups and active_groups[n.group_id].muted_at:continue
+            if n.share_id:
+                s=await db.get(Share,n.share_id);c=await db.get(Challenge,s.challenge_id)
+                if not await eligible(db,s,c,uid):continue
+            if n.thread_id and (n.thread_id not in thread_map or thread_map[n.thread_id]["mutedBy"]):continue
+            if n.kind=="move" and n.challenge_id:
+                c=await db.get(Challenge,n.challenge_id)
+                if not any(a.id==n.attempt_id for a,_ in await visible_attempts(db,c,uid)):continue
+            if n.kind in {"friend","circle","invite"} and not v["preferences"]["invites"]:continue
+            if n.kind in {"comment","reaction","message"} and not v["preferences"]["discussions"]:continue
+            if n.kind=="move" and not v["preferences"]["activity"]:continue
+            kind=n.kind if n.kind!="message" else "comment"
+            label={"move":"played your challenge","friend":"updated a friend request","circle":"updated a group request","invite":"sent you a position","comment":"replied to a position","reaction":"reacted to a position","message":"sent a message"}.get(n.kind,"updated")
+            href="/inbox"
+            if n.kind=="friend":
+                f=await db.get(Friendship,n.request_id) if n.request_id else None
+                if f and f.status=="pending":label="sent a friend request"
+                href="/requests"
+            elif n.kind=="circle":href="/requests"
+            elif n.kind=="move":href="/responses/"+str(n.challenge_id)+"?player="+str(n.actor_id)
+            elif n.share_id:href="/c/"+str(n.share_id)
+            chat=None
+            if n.conversation_id:
+                conv=await db.get(Conversation,n.conversation_id);chat=chat_key(conv,uid);href="/chat/"+chat
+            v["activity"].append({k:value for k,value in {"id":n.id,"player":uid,"actor":n.actor_id,"kind":kind,"text":label,"href":href,
+                "share":n.share_id,"thread":n.thread_id,"circle":n.group_id,"chat":chat,"read":bool(n.read_at),"at":ms(n.created_at)}.items() if value is not None})
+        v["unread"]=sum(not a["read"] for a in v["activity"])
+        # Private workspace, same API response to avoid per-game requests on the legacy UI.
+        games=(await db.scalars(select(Game).where(Game.owner_id==uid,Game.hidden_at.is_(None)).order_by(Game.created_at.desc()).limit(100))).all()
+        v["workspace"]={"games":[game_view(g,True) for g in games],**draft_view(await db.get(Draft,uid))}
+    if profile and uid:
+        target=await db.get(User,parse_id(profile)) if parse_id(profile) else await db.scalar(select(User).where(User.handle==profile.lower()))
+        if target:
+            p=await person(target.id)
+            if p:v["profile"]=p
+    if invite and parse_id(invite):
+        inv=await db.get(GroupInvite,parse_id(invite))
+        if inv and not inv.revoked_at:
+            g=await db.get(Group,inv.group_id);owner=await person(g.owner_id)
+            if not g.archived_at and owner:
+                m=await member(db,g.id,uid,False) if uid else None
+                v["circleInvite"]={"id":inv.id,"name":g.name,"owner":owner,**({"status":m.state} if m else {})}
+    if token and parse_id(token):
+        s=await db.get(Share,parse_id(token))
+        if s:
+            c=await db.get(Challenge,s.challenge_id)
+            d=await db.scalar(select(Delivery).where(Delivery.share_id==s.id,Delivery.recipient_id==uid,Delivery.revoked_at.is_(None))) if uid else None
+            cv=await challenge_view(db,c,uid,s,d)
+            if cv:
+                v["current"]=cv;await person(c.owner_id)
+        elif uid:
+            c=await db.get(Challenge,parse_id(token))
+            if c and c.owner_id==uid:v["current"]=await challenge_view(db,c,uid)
+    v["players"]=list(people.values())
+    if session and session.last_seen_at < now() - timedelta(hours=1):
+        session.last_seen_at = now()
+        await db.commit()
+    return v

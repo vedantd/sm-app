@@ -17,6 +17,7 @@ import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
 import { inboxUnread, responsesUnread } from "./conversations";
+import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, type Bootstrap } from "./api/compat";
 
 const ACTIVE = "samemove-demo-session";
 type Workspace = { draft?: Draft; games: Game[] };
@@ -83,10 +84,12 @@ function useSocialApp() {
   const pathRef = useRef(path);
   pathRef.current = path;
   const [data, setData] = useState<SocialView>(emptyView);
+  const dataRef=useRef(data);dataRef.current=data;
   const [workspace, setWorkspace] = useState<Workspace>({ games: [] });
   const [ready, setReady] = useState(false),
     [error, setError] = useState(""),
     [loaded, setLoaded] = useState("");
+  const revision = useRef(0), draftPending = useRef(0), draftQueue = useRef<Promise<void>>(Promise.resolve()), publishReceipt = useRef<{fingerprint:string;key:string}|null>(null);
   const currentId = useRef(""),
     seq = useRef(0);
   const apply = useCallback((v: SocialView, requestPath: string) => {
@@ -95,6 +98,14 @@ function useSocialApp() {
     setReady(true);
     setError("");
     const id = v.user?.id || "";
+    if (v1Mode) {
+      applySession(v as Bootstrap);
+      const w=(v as Bootstrap).workspace;
+      if(currentId.current!==id){ currentId.current=id; draftQueue.current=Promise.resolve(); draftPending.current=0; publishReceipt.current=null; revision.current=0; }
+      if(w && !draftPending.current){revision.current=w.revision;setWorkspace(convertWorkspace(w));}
+      if(!w)setWorkspace({games:[]});
+      return;
+    }
     pruneLocal(id);
     if (currentId.current !== id) {
       // Drafts are tab-local; never retain private workspace data after
@@ -108,6 +119,7 @@ function useSocialApp() {
     const n = ++seq.current,
       requestPath = pathRef.current;
     try {
+      if(v1Mode){ const v=await bootstrap(endpoint(requestPath).split("?")[1]||"");if(n===seq.current) apply(v,requestPath);return;}
       const res = await fetch(endpoint(requestPath), {
         headers: headers(),
         cache: "no-store",
@@ -122,7 +134,7 @@ function useSocialApp() {
   }, [apply]);
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, data.hostedDemo ? 10000 : 3500);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, v1Mode ? 7000 : data.hostedDemo ? 10000 : 3500);
     window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
@@ -136,6 +148,13 @@ function useSocialApp() {
     ): Promise<T> => {
       ++seq.current;
       const requestPath = pathRef.current;
+      if(v1Mode){
+        let key:string|undefined;
+        if(action==="publish"){await draftQueue.current; input={...input,draftRevision:revision.current}; const fingerprint=JSON.stringify(input); if(publishReceipt.current?.fingerprint!==fingerprint)publishReceipt.current={fingerprint,key:crypto.randomUUID()};key=publishReceipt.current.key;}
+        const result=await actionV1(action,input,dataRef.current.challenges.find(c=>c.token===input.challenge)?.replies||[],key);
+        if(action==="publish")publishReceipt.current=null;
+        await refresh();return (result ?? true) as T;
+      }
       const res = await fetch(endpoint(requestPath), {
         method: "POST",
         headers: headers(),
@@ -167,12 +186,27 @@ function useSocialApp() {
       Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? null])),
     );
   const deleteProfile = (confirm: string) => act("delete", { confirm });
-  function clearWorkspace() {
+  async function clearWorkspace() {
+    if(v1Mode){await draftQueue.current;await v1Request("/me/workspace","DELETE");await refresh();return;}
     clearLocal(currentId.current);
     setWorkspace({ games: [] });
   }
   function save(patch: Partial<Workspace>) {
     const next = { ...workspace, ...patch };
+    if(v1Mode){
+      setWorkspace(next);
+      if("draft" in patch){
+        draftPending.current++; const draft=patch.draft; const owner=currentId.current;
+        const command=draftQueue.current.catch(()=>{}).then(async()=>{
+          if(owner!==currentId.current) return;
+          if(draft){const d=await v1Request<{revision:number}>("/draft","PUT",{...positionBody(draft),expectedRevision:revision.current});if(owner===currentId.current)revision.current=d.revision;}
+          else{await v1Request("/draft?expectedRevision="+revision.current,"DELETE");if(owner===currentId.current)revision.current=0;}
+        });
+        draftQueue.current=command;
+        void command.then(()=>{},e=>setError(e instanceof Error?e.message:"Draft could not be saved.")).finally(()=>{if(owner===currentId.current)draftPending.current=Math.max(0,draftPending.current-1);});
+      }
+      return;
+    }
     try {
       sessionStorage.setItem(
         workspaceKey(currentId.current),

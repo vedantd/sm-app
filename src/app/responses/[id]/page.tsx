@@ -11,6 +11,7 @@ import { Timeline } from "@/components/Timeline";
 import { ChatAvatar } from "@/components/social/ChatInbox";
 import { CopyField, FriendButton } from "@/components/social/Controls";
 import { sampleReplies } from "@/lib/sample-replies";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { readGame, tryMove } from "@/lib/chess-utils";
 import { analyzePosition } from "@/lib/engine";
@@ -46,7 +47,7 @@ export default function RepliesPage({
   const { id } = use(params),
     { player } = use(searchParams);
   const { sent } = useApp();
-  const sample = id === "inbox-risk";
+  const sample = !v1Mode && id === "inbox-risk";
   const c = sample ? sampleReplies : sent.find((c) => c.token === id);
   if (!c)
     return (
@@ -254,7 +255,7 @@ function Results({
             </div>
           )}
         </section>
-        {!sample && !ev && (
+        {!v1Mode && !sample && !ev && (
           <div className="panel flex flex-wrap items-center gap-3">
             <p className="sub flex-1">
               Grade every move with Stockfish. It runs in your browser.

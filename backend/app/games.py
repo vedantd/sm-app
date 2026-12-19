@@ -13,7 +13,7 @@ from .chess_logic import parse_game, position
 from .db import database
 from .errors import fail
 from .models import ChessHandle, Draft, Game, User
-from .providers import chesscom_import
+from .providers import chesscom_import,lichess_import
 
 router = APIRouter()
 
@@ -73,7 +73,7 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
         rows, checked = await chesscom_import(body.username, request.app.state.config.provider_user_agent,
                                              body.limit, body.url, body.month)
     else:
-        fail(501, "PROVIDER_NOT_IMPLEMENTED", "Lichess live import will be added next; PGN import is available.")
+        rows, checked=await lichess_import(body.username,request.app.state.config.provider_user_agent,body.limit,body.url)
     _, user = await actor(request, db)
     if user.id != uid:
         fail(401, "AUTH_REQUIRED")
@@ -170,3 +170,23 @@ async def save_draft(body: DraftInput, request: Request, db: AsyncSession = Depe
     draft.revision = secrets.randbelow(2**52 - 1) + 1  # safe JS integer, no revision reuse after publish
     await db.commit()
     return draft_view(draft)
+
+
+@router.delete("/draft",status_code=204)
+async def clear_draft(request:Request,expectedRevision:int,db:AsyncSession=Depends(database)):
+    _,user=await actor(request,db)
+    draft=await db.get(Draft,user.id)
+    if (draft.revision if draft else 0)!=expectedRevision:
+        fail(409,"DRAFT_CHANGED")
+    if draft:await db.delete(draft)
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/me/workspace",status_code=204)
+async def clear_workspace(request:Request,db:AsyncSession=Depends(database)):
+    _,user=await actor(request,db)
+    await db.execute(update(Game).where(Game.owner_id==user.id,Game.hidden_at.is_(None)).values(hidden_at=now()))
+    await db.execute(delete(Draft).where(Draft.user_id==user.id))
+    await db.commit()
+    return Response(status_code=204)

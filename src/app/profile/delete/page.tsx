@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Flow, Feedback, message } from "@/components/Flow";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 
 export default function DeleteAccount() {
@@ -63,6 +64,7 @@ export default function DeleteAccount() {
           />
         </label>
         <Feedback error={error} />
+        {v1Mode && error.includes("Sign in again") && <Button href="/api/v1/auth/google/start?purpose=reauth&next=/profile/delete">Confirm your Google account</Button>}
         <div className="foot">
           <button
             className="account-danger-button"

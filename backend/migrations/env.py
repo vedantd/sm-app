@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.models import Base
 
-url = os.environ["SAMEMOVE_DATABASE_URL"]
+from app.config import async_database_url
+
+url = async_database_url(os.environ["SAMEMOVE_DATABASE_URL"])
 target_metadata = Base.metadata
 
 

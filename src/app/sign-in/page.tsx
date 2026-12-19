@@ -7,6 +7,7 @@ import { Logo } from "@/components/Logo";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
+import { v1Mode } from "@/lib/api/compat";
 import { destination } from "@/lib/navigation";
 
 function SignInInner() {
@@ -17,9 +18,10 @@ function SignInInner() {
 
   function continueGoogle() {
     if (user) return router.push(next);
+    if (needsName) return router.push(`/username?next=${encodeURIComponent(next)}`);
     if (google) {
       window.location.assign(
-        "/api/auth/google?next=" + encodeURIComponent(next),
+        (v1Mode ? "/api/v1/auth/google/start?next=" : "/api/auth/google?next=") + encodeURIComponent(next),
       );
       return;
     }

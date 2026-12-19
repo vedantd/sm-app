@@ -71,6 +71,8 @@ def clear_cookie(response: Response, name: str, secure: bool):
 
 async def actor(request: Request, db: AsyncSession, *, required=True, named=True):
     cfg = request.app.state.config
+    if request.method not in {"GET", "HEAD"}:
+        await db.execute(text("SELECT pg_advisory_xact_lock(72419701)"))
     raw = request.cookies.get(cfg.cookie_name)
     pair = None
     if raw and len(raw) <= 128:
@@ -117,17 +119,22 @@ async def get_session(request: Request, db: AsyncSession = Depends(database)):
 
 
 @router.get("/auth/google/start")
-async def start(request: Request, next: str = "/games", db: AsyncSession = Depends(database)):
+async def start(request: Request, next: str = "/games", purpose: str = "signin", db: AsyncSession = Depends(database)):
     cfg = request.app.state.config
+    bound=None
+    if purpose=="reauth":
+        _,bound=await actor(request,db,named=False)
+    elif purpose!="signin":fail(422,"INVALID_PURPOSE")
     flow_token, state, nonce, verifier = [secrets.token_urlsafe(32) for _ in range(4)]
     db.add(AuthFlow(flow_token_hash=digest(flow_token), state_hash=digest(state), nonce=nonce,
-                    pkce_verifier=verifier, next_path=safe_next(next), expires_at=now() + timedelta(minutes=10)))
+                    pkce_verifier=verifier, next_path=safe_next(next), purpose=purpose,bound_user_id=bound.id if bound else None, expires_at=now() + timedelta(minutes=10)))
     await db.commit()
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     url = ISSUER + "/o/oauth2/v2/auth?" + urlencode({
         "client_id": cfg.google_client_id, "redirect_uri": cfg.public_origin + "/api/v1/auth/google/callback",
         "response_type": "code", "scope": "openid profile", "state": state, "nonce": nonce,
         "code_challenge": challenge, "code_challenge_method": "S256",
+        **({"prompt":"select_account"} if bound else {}),
     })
     response = RedirectResponse(url, status_code=303)
     set_cookie(response, cfg.flow_cookie, flow_token, cfg.secure, 600)
@@ -180,8 +187,13 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
         clear_cookie(response, cfg.flow_cookie, cfg.secure)
         return response
     # Serialize concurrent first logins for the same provider subject.
+    await db.execute(text("SELECT pg_advisory_xact_lock(72419701)"))
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:value, 0))"), {"value": ISSUER + ":" + subject})
     identity = await db.scalar(select(Identity).where(Identity.issuer == ISSUER, Identity.subject == subject))
+    if flow.purpose=="reauth":
+        _,current=await actor(request,db,required=False,named=False)
+        if not identity or not current or current.id!=flow.bound_user_id or identity.user_id!=flow.bound_user_id:
+            fail(403,"REAUTH_ACCOUNT_MISMATCH")
     if identity:
         user = await db.get(User, identity.user_id)
         if not user or user.status != "active":
@@ -234,6 +246,7 @@ async def me(request: Request, db: AsyncSession = Depends(database)):
 
 class ProfileBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    handle: str | None = None
     chesscom: str | None = None
     lichess: str | None = None
 
@@ -242,7 +255,11 @@ class ProfileBody(BaseModel):
 async def edit_profile(body: ProfileBody, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
     await db.execute(select(User).where(User.id == user.id).with_for_update())
-    for provider in body.model_fields_set:
+    if "handle" in body.model_fields_set:
+        handle=(body.handle or "").strip().lower().removeprefix("@")
+        if not re.fullmatch(r"[a-z0-9_]{3,18}",handle) or handle in RESERVED:fail(422,"INVALID_HANDLE")
+        user.handle=handle
+    for provider in body.model_fields_set - {"handle"}:
         value = getattr(body, provider)
         record = await db.get(ChessHandle, (user.id, provider))
         if value is None:
@@ -256,7 +273,10 @@ async def edit_profile(body: ProfileBody, request: Request, db: AsyncSession = D
                 record.username = value
             else:
                 db.add(ChessHandle(user_id=user.id, provider=provider, username=value))
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback();fail(409,"HANDLE_TAKEN")
     return await me(request, db)
 
 

@@ -1,0 +1,14 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "SameMove",
+    short_name: "SameMove",
+    description: "One position, one move per friend.",
+    start_url: "/games",
+    display: "standalone",
+    background_color: "#FFF8E7",
+    theme_color: "#FFF8E7",
+    icons: [{src: "/favicon.ico", sizes: "any", type: "image/x-icon"}],
+  };
+}

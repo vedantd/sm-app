@@ -2,6 +2,7 @@
 import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { Button } from "@/components/Button";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
@@ -217,7 +218,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               </PersonRow>
             ))}
           </div>
-          {owner && !c.archived && (
+          {(owner || v1Mode) && !c.archived && (
             <>
               <div className="panel space-y-3">
                 <h2 className="text-lg font-bold">Invite friends</h2>
@@ -253,13 +254,12 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                   </Button>
                 )}
                 <p className="sub">
-                  People with this link can request to join. You approve each
-                  request.
+                  People with this link can request to join. The group owner approves membership.
                 </p>
                 {c.invite && (
                   <CopyField value={location.origin + "/join/" + c.invite} />
                 )}
-                <button
+                {owner && <button
                   className="chip"
                   disabled={busy}
                   onClick={() =>
@@ -271,9 +271,9 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                   }
                 >
                   Reset invite link
-                </button>
+                </button>}
               </div>
-              <div className="panel space-y-3">
+              {owner && <div className="panel space-y-3">
                 <h2 className="eyebrow">Manage group</h2>
                 <label className="text-sm font-bold">
                   Transfer ownership
@@ -334,7 +334,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                     Archive group
                   </button>
                 )}
-              </div>
+              </div>}
             </>
           )}
           <Status error={error} notice={notice} />

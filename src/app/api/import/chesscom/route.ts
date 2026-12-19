@@ -4,6 +4,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  if (process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1") return new Response("Legacy API disabled", {status:404});
   const params = new URL(req.url).searchParams;
   const origin = process.env.SAMEMOVE_IMPORT_ORIGIN;
   if (!origin) return chesscomResponse(params);

@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { Feedback, Flow, Notice, message } from "@/components/Flow";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
 import { readGame } from "@/lib/chess-utils";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { analyzePosition } from "@/lib/engine";
 
@@ -43,7 +44,7 @@ export default function QuestionPage() {
       // Real games may take time to analyze. Do not block the social loop.
       const token = await publish(next);
       router.replace("/create/share?token=" + token);
-      void analyzePosition(m.before)
+      if (!v1Mode) void analyzePosition(m.before)
         .then((positionEval) => act("attachEval", { challenge: token, positionEval }))
         .catch(() => {}); // Classic reveal still works if the engine is unavailable.
     } catch (e) {

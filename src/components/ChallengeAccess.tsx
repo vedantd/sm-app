@@ -29,7 +29,7 @@ export function ChallengeAccess({
 }) {
   const { challenge, attempt, owner, problem, user } = useChallenge(id);
   const router = useRouter();
-  const { act, deliveries } = useApp();
+  const { act, deliveries, needsName } = useApp();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = !!challenge && !owner && !!user && !challenge.accepted;
@@ -59,7 +59,7 @@ export function ChallengeAccess({
       : problem
         ? null
         : !user
-          ? "/sign-in?next=" + encodeURIComponent("/play/" + challenge.token)
+          ? (needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent("/play/" + challenge.token)
           : pending || shareExisting
             ? null
             : play && attempt

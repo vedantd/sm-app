@@ -27,6 +27,7 @@ const json = (data: unknown, status = 200) =>
     },
   });
 export async function GET(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1") return new Response("Legacy API disabled", {status:404});
   try {
     return json(
       await socialTransaction(
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest) {
   }
 }
 export async function POST(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1") return new Response("Legacy API disabled", {status:404});
   if (
     req.headers.get("sec-fetch-site") === "cross-site" ||
     !req.headers.get("content-type")?.includes("application/json")
