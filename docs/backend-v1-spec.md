@@ -606,3 +606,6 @@ All product and API/authentication scope questions have been resolved. Native OA
 
 ### Implementation update (V1 beta)
 The existing frontend has an explicit V1 build-time switch and a same-origin BFF. Migration 0002 adds the relational social graph and audiences. Core typed routes are implemented; the existing screens use a scoped compatibility projection and command adapter for social interactions while preserving UI. See backend/README.md for Railway/Vercel configuration, acceptance tests, and known beta boundaries. The old demo is not a migration source. Real OAuth and live provider acceptance are deployment-dependent.
+
+### Pre-production hardening update
+Migration 0003 adds a projection invalidation clock plus ordered access-path indexes. Conditional polling avoids rebuilding unchanged snapshots and MVCC reads no longer serialize with graph writes. Rate limits are account/network based, overload and import concurrency bounded, request errors sanitized/correlated. The frontend can browse older games and authored challenges through cursor endpoints. Existing API contracts remain available; the bounded compatibility projection and commands are intentionally retained for the small V1 beta. Read delivery/discussion history is still a recent window, not full cursor paging of every chat. See the backend README's release gate.

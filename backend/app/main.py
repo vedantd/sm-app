@@ -1,49 +1,120 @@
+import asyncio
 import hmac
+import logging
+import time
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, OperationalError, TimeoutError as PoolTimeout
 
 from .auth import router as auth
 from .config import Settings, settings
 from .db import make_database
+from .limits import take_limit
+
+log = logging.getLogger("uvicorn.error")
+MAX_BODY = 150_000
 
 
 def create_app(config: Settings):
     @asynccontextmanager
     async def lifecycle(app):
         engine, app.state.sessions = make_database(config.database_url)
+        app.state.inflight = 0
+        app.state.imports = 0
         try:
             yield
         finally:
             await engine.dispose()
 
-    app = FastAPI(title="SameMove V1", version="0.1.0", lifespan=lifecycle, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="SameMove V1", version="0.1.0", lifespan=lifecycle,
+                  docs_url=None, redoc_url=None, openapi_url=None)
     app.state.config = config
+
     @app.exception_handler(RequestValidationError)
-    async def validation_error(request,exc):
-        return JSONResponse({"detail":{"code":"INVALID_INPUT","message":"Check the supplied information."}},status_code=422)
+    async def validation_error(request, exc):
+        return JSONResponse({"detail": {"code": "INVALID_INPUT", "message": "Check the supplied information."}}, status_code=422)
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
-        if request.url.path.startswith("/api/v1/"):
+        rid = uuid4().hex
+        start = time.monotonic()
+
+        def problem(status, code, retry=None):
+            return JSONResponse({"detail": {"code": code}}, status_code=status,
+                                headers={"Retry-After": str(retry)} if retry else {})
+
+        async def admitted():
+            if not request.url.path.startswith("/api/v1/"):
+                return await call_next(request)
             supplied = request.headers.get("x-samemove-bff", "")
-            if not hmac.compare_digest(supplied, config.bff_secret.get_secret_value()):
-                return JSONResponse({"detail": {"code": "NOT_FOUND"}}, status_code=404)
+            if not hmac.compare_digest(supplied.encode(), config.bff_secret.get_secret_value().encode()):
+                return problem(404, "NOT_FOUND")
             if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("origin") != config.public_origin:
-                return JSONResponse({"detail": {"code": "ORIGIN_INVALID"}}, status_code=403)
-            from .limits import take_limit
-            if not await take_limit(request.app,request):
-                return JSONResponse({"detail":{"code":"RATE_LIMITED","message":"Slow down and try again shortly."}},status_code=429,headers={"Retry-After":"60","Cache-Control":"no-store"})
+                return problem(403, "ORIGIN_INVALID")
             length = request.headers.get("content-length")
-            if length and (not length.isdigit() or int(length) > 150_000):
-                return JSONResponse({"detail": {"code": "BODY_TOO_LARGE"}}, status_code=413)
-        response = await call_next(request)
+            if (length and (not length.isascii() or not length.isdecimal() or len(length) > 8 or int(length) > MAX_BODY)
+                    or len(request.scope.get("query_string", b"")) > 2048
+                    or len(request.headers.get("cookie", "")) > 8192):
+                return problem(413, "REQUEST_TOO_LARGE")
+            # Reject rather than pile up work behind the 10-connection pool. Imports have a separate
+            # admission budget because they may spend seconds waiting for external providers.
+            importing = request.url.path.endswith("/games/import")
+            if app.state.inflight >= config.max_inflight or (importing and app.state.imports >= config.max_imports):
+                return problem(503, "BUSY", 5)
+            app.state.inflight += 1
+            if importing:
+                app.state.imports += 1
+            try:
+                if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                    # The BFF already bounds streaming bodies. A second independent backend bound
+                    # also handles chunked requests from authorized infrastructure.
+                    chunks = bytearray()
+                    async with asyncio.timeout(5):
+                        async for chunk in request.stream():
+                            if len(chunks) + len(chunk) > MAX_BODY:
+                                return problem(413, "REQUEST_TOO_LARGE")
+                            chunks.extend(chunk)
+                    # Starlette's middleware replays _body when call_next reads it.
+                    request._body = bytes(chunks)
+                    if chunks and not request.headers.get("content-type", "").lower().startswith("application/json"):
+                        return problem(415, "JSON_REQUIRED")
+                retry = await take_limit(app, request)
+                if retry:
+                    return problem(429, "RATE_LIMITED", retry)
+                return await call_next(request)
+            finally:
+                app.state.inflight -= 1
+                if importing:
+                    app.state.imports -= 1
+
+        try:
+            response = await admitted()
+        except (OperationalError, PoolTimeout, TimeoutError):
+            response = problem(503, "TEMPORARILY_UNAVAILABLE", 5)
+        except DBAPIError as exc:
+            sqlstate=getattr(exc.orig,"sqlstate","")
+            if sqlstate in {"55P03","40001","57014","40P01"} or (sqlstate and sqlstate.startswith("08")):
+                response=problem(503,"TEMPORARILY_UNAVAILABLE",5)
+            else:
+                log.error("database_request_failed request_id=%s error_type=%s",rid,type(exc).__name__)
+                response=problem(500,"INTERNAL_ERROR")
+        except Exception as exc:
+            # Never emit exception repr/SQL parameters, cookie, URL, OAuth query, or PGN.
+            log.error("request_failed request_id=%s method=%s error_type=%s", rid, request.method, type(exc).__name__)
+            response = problem(500, "INTERNAL_ERROR")
         response.headers["Cache-Control"] = "no-store, private"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Request-ID"] = rid
+        elapsed = time.monotonic() - start
+        if response.status_code >= 500 or elapsed > 2:
+            log.warning("request_summary request_id=%s method=%s status=%d duration_ms=%d",
+                        rid, request.method, response.status_code, round(elapsed * 1000))
         return response
 
     @app.get("/healthz")
@@ -53,9 +124,9 @@ def create_app(config: Settings):
     @app.get("/readyz")
     async def ready():
         try:
-            async with app.state.sessions() as db:
+            async with asyncio.timeout(3), app.state.sessions() as db:
                 revision = await db.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision != "0002":
+                if revision != "0003":
                     raise ValueError("schema mismatch")
             return {"status": "ready"}
         except Exception:
@@ -68,10 +139,10 @@ def create_app(config: Settings):
     app.include_router(challenges, prefix="/api/v1")
     from .social import router as social
     from .bootstrap import router as bootstrap
-    app.include_router(social,prefix="/api/v1")
-    app.include_router(bootstrap,prefix="/api/v1")
+    app.include_router(social, prefix="/api/v1")
+    app.include_router(bootstrap, prefix="/api/v1")
     from .account import router as account
-    app.include_router(account,prefix="/api/v1")
+    app.include_router(account, prefix="/api/v1")
     return app
 
 

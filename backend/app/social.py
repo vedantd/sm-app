@@ -24,7 +24,7 @@ def uid(value):
 
 
 def short(value,limit):
-    if not isinstance(value,str) or not value.strip() or len(value)>limit:
+    if not isinstance(value,str) or not value.strip() or "\x00" in value or len(value)>limit:
         fail(422,"INVALID_TEXT")
     return value.strip()
 
@@ -71,6 +71,12 @@ async def resolve(db,m,accept):
     await clear_request_notices(db,m.id)
 
 
+async def check_user_group_capacity(db,user):
+    count=await db.scalar(select(func.count()).select_from(Membership).join(Group,Group.id==Membership.group_id).where(
+        Membership.user_id==user, Membership.state!="left", Group.archived_at.is_(None)))
+    if count>=30:fail(409,"GROUP_MEMBERSHIP_LIMIT")
+
+
 async def check_capacity(db,g):
     count=await db.scalar(select(func.count()).select_from(Membership).where(Membership.group_id==g.id,Membership.state!="left"))
     if count>=25:
@@ -87,6 +93,7 @@ async def invite_member(db,g,who,target):
     if not (await friends(db,who,target) or respondent) or await blocked(db,g.owner_id,target) or await blocked(db,who,target):
         fail(403,"INVITE_NOT_ALLOWED")
     await check_capacity(db,g)
+    await check_user_group_capacity(db,target)
     m=Membership(group_id=g.id,user_id=target,state="invited",request_kind="groupInvite",invited_by=who,requested_at=now())
     db.add(m)
     await db.flush()
@@ -105,12 +112,21 @@ async def send(db,who,cid,user_ids,group_ids):
     c=await db.scalar(select(Challenge).where(Challenge.id==cid,Challenge.owner_id==who))
     if not c or c.closed_at or (c.expires_at and c.expires_at<=now()):
         fail(404,"CHALLENGE_UNAVAILABLE")
+    if len(user_ids)+len(group_ids)>25:fail(422,"TOO_MANY_AUDIENCES")
     if not user_ids and not group_ids:
         fail(422,"CHOOSE_AUDIENCE")
+    # Check access before computing fanout so private group rosters cannot be probed.
+    for gid in group_ids:
+        await group_for(db,gid,who)
     for target in user_ids:
         if not await friends(db,who,target):
             fail(403,"FRIENDS_ONLY")
-        if await db.scalar(select(Share.id).where(Share.challenge_id==cid,Share.target_user_id==target,Share.revoked_at.is_(None))):
+    # Enforce total fanout before writing, not just the number of groups.
+    group_roster_count=await db.scalar(select(func.count()).select_from(Membership).where(
+        Membership.group_id.in_(group_ids),Membership.state=="active",Membership.user_id!=who))
+    if len(user_ids)+group_roster_count>100:fail(422,"TOO_MANY_RECIPIENTS","Share with at most 100 recipients at once.")
+    for target in user_ids:
+        if await db.scalar(select(Share.id).join(Delivery, Delivery.share_id==Share.id).where(Share.challenge_id==cid,Share.target_user_id==target,Share.revoked_at.is_(None),Delivery.revoked_at.is_(None))):
             continue
         s=Share(challenge_id=cid,kind="direct",target_user_id=target)
         db.add(s);await db.flush()
@@ -154,6 +170,12 @@ async def command(db,who,action,x):
             if f.status=="declined" and f.requester_id==who and f.updated_at>now()-timedelta(days=7):
                 fail(409,"RECENTLY_DECLINED")
             await db.delete(f);await db.flush()
+        for participant in (who,other):
+            count=await db.scalar(select(func.count()).select_from(Friendship).where(
+                or_(Friendship.requester_id==participant,Friendship.addressee_id==participant),Friendship.status.in_(["pending","accepted"])))
+            if count>=250:fail(409,"FRIEND_LIMIT")
+        pending=await db.scalar(select(func.count()).select_from(Friendship).where(Friendship.requester_id==who,Friendship.status=="pending"))
+        if pending>=50:fail(409,"PENDING_REQUEST_LIMIT")
         low,high=sorted((who,other))
         f=Friendship(requester_id=who,addressee_id=other,user_low=low,user_high=high,status="pending")
         db.add(f);await db.flush()
@@ -186,7 +208,10 @@ async def command(db,who,action,x):
             ss=(await db.scalars(select(Share).join(Challenge,Challenge.id==Share.challenge_id).where(Share.kind=="direct",or_(
                 (Share.target_user_id==other)&(Challenge.owner_id==who),(Share.target_user_id==who)&(Challenge.owner_id==other))))).all()
             for s in ss:
-                await db.execute(update(Delivery).where(Delivery.share_id==s.id,Delivery.attempt_id.is_(None)).values(revoked_at=now()))
+                pending=await db.scalar(select(Delivery.id).where(Delivery.share_id==s.id,Delivery.attempt_id.is_(None)))
+                if pending:
+                    s.revoked_at=now()
+                    await db.execute(update(Delivery).where(Delivery.share_id==s.id,Delivery.attempt_id.is_(None)).values(revoked_at=now()))
             ms=(await db.scalars(select(Membership).join(Group,Group.id==Membership.group_id).where(Membership.state.in_(["invited","requested"]),or_(
                 (Group.owner_id==who)&(Membership.user_id==other),(Group.owner_id==other)&(Membership.user_id==who),
                 (Membership.invited_by==who)&(Membership.user_id==other),(Membership.invited_by==other)&(Membership.user_id==who))))).all()
@@ -203,6 +228,7 @@ async def command(db,who,action,x):
     elif action=="circleCreate":
         if await db.scalar(select(func.count()).select_from(Group).where(Group.owner_id==who,Group.archived_at.is_(None)))>=20:
             fail(409,"GROUP_LIMIT")
+        await check_user_group_capacity(db,who)
         g=Group(owner_id=who,name=short(x.get("name"),48))
         db.add(g);await db.flush()
         db.add(Membership(group_id=g.id,user_id=who,state="active",invited_by=who,joined_at=now()))
@@ -220,12 +246,14 @@ async def command(db,who,action,x):
         if not g or g.archived_at or await blocked(db,who,g.owner_id):fail(404,"GROUP_UNAVAILABLE")
         if not await member(db,g.id,who,active=False):
             await check_capacity(db,g)
+            await check_user_group_capacity(db,who)
             m=Membership(group_id=g.id,user_id=who,invited_by=who,state="requested",request_kind="groupJoin",requested_at=now())
             db.add(m);await db.flush();await notice(db,g.owner_id,who,"circle",group_id=g.id,request_id=m.id)
         return g.id
     elif action in {"circleAnswer","circleApprove","circleLeave","circleRemove","circleTransfer","circleRotate","circleArchive","circleMute"}:
         g,mine=await group_for(db,gid(),who,owner=action in {"circleApprove","circleTransfer","circleRotate","circleArchive"},
             active=action not in {"circleAnswer","circleLeave"},allow_archived=action in {"circleLeave","circleMute"})
+        if action in {"circleAnswer","circleApprove"} and not isinstance(x.get("accept"),bool):fail(422,"INVALID_DECISION")
         if action=="circleAnswer":
             m=mine
             if m.state!="invited" or await blocked(db,who,g.owner_id):fail(409,"REQUEST_CHANGED")

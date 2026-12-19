@@ -17,7 +17,7 @@ import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
 import { inboxUnread, responsesUnread } from "./conversations";
-import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, type Bootstrap } from "./api/compat";
+import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, ApiError, type Bootstrap } from "./api/compat";
 
 const ACTIVE = "samemove-demo-session";
 type Workspace = { draft?: Draft; games: Game[] };
@@ -33,7 +33,7 @@ function work(id: string): Workspace {
 }
 function endpoint(path: string) {
   const match = path.match(
-    /^\/(c|play|reveal|ending|inbox|responses|people|join)\/([\w-]+)$/,
+    /^\/(c|play|reveal|ending|inbox|responses|people|join|create\/moment)\/([\w-]+)$/,
   );
   const params = new URLSearchParams();
   if (match)
@@ -42,7 +42,7 @@ function endpoint(path: string) {
         ? "profile"
         : match[1] === "join"
           ? "invite"
-          : "token",
+          : match[1] === "create/moment" ? "game" : "token",
       match[2],
     );
   return "/api/social?" + params;
@@ -92,6 +92,11 @@ function useSocialApp() {
   const revision = useRef(0), draftPending = useRef(0), draftQueue = useRef<Promise<void>>(Promise.resolve()), publishReceipt = useRef<{fingerprint:string;key:string}|null>(null);
   const currentId = useRef(""),
     seq = useRef(0);
+  const lastPoll = useRef<{query:string;version:string}|null>(null);
+  const pollController = useRef<AbortController|null>(null);
+  const writes = useRef(0);
+  const retryAt = useRef(0);
+  const pollFailures = useRef(0);
   const apply = useCallback((v: SocialView, requestPath: string) => {
     setLoaded(requestPath);
     setData(v);
@@ -115,11 +120,26 @@ function useSocialApp() {
       setWorkspace(work(id));
     }
   }, []);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force=true) => {
+    if(v1Mode && !force && (pollController.current || writes.current || draftPending.current || Date.now()<retryAt.current))return;
     const n = ++seq.current,
       requestPath = pathRef.current;
     try {
-      if(v1Mode){ const v=await bootstrap(endpoint(requestPath).split("?")[1]||"");if(n===seq.current) apply(v,requestPath);return;}
+      if(v1Mode){
+        pollController.current?.abort();
+        const controller=new AbortController();pollController.current=controller;
+        const query=endpoint(requestPath).split("?")[1]||"";
+        try{
+          const known=!force&&lastPoll.current?.query===query?lastPoll.current.version:undefined;
+          const v=await bootstrap(query,known,controller.signal);
+          if(n===seq.current){
+            if("unchanged" in v){setError("");}
+            else {apply(v,requestPath);lastPoll.current=v.version?{query,version:v.version}:null;}
+            pollFailures.current=0;retryAt.current=0;
+          }
+        }finally{if(pollController.current===controller)pollController.current=null;}
+        return;
+      }
       const res = await fetch(endpoint(requestPath), {
         headers: headers(),
         cache: "no-store",
@@ -128,17 +148,25 @@ function useSocialApp() {
       if (!res.ok) throw Error(v.error || "Couldn’t load SameMove.");
       if (n === seq.current) apply(v, requestPath);
     } catch (e) {
-      if (n === seq.current)
+      if (n === seq.current){
+        if(v1Mode){
+          pollFailures.current++;
+          retryAt.current=Date.now()+Math.max(e instanceof ApiError?e.retryAfter*1000:0,Math.min(60000,2000*2**Math.min(5,pollFailures.current)));
+        }
         setError(e instanceof Error ? e.message : "Connection problem.");
+      }
     }
   }, [apply]);
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, v1Mode ? 7000 : data.hostedDemo ? 10000 : 3500);
-    window.addEventListener("focus", refresh);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(false); }, v1Mode ? 7000+Math.floor(Math.random()*2000) : data.hostedDemo ? 10000 : 3500);
+    const focus=()=>{if(!v1Mode || Date.now()>=retryAt.current)void refresh(false);};
+    window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange",focus);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange",focus);
     };
   }, [path, refresh, data.hostedDemo]);
   const act = useCallback(
@@ -149,11 +177,24 @@ function useSocialApp() {
       ++seq.current;
       const requestPath = pathRef.current;
       if(v1Mode){
-        let key:string|undefined;
-        if(action==="publish"){await draftQueue.current; input={...input,draftRevision:revision.current}; const fingerprint=JSON.stringify(input); if(publishReceipt.current?.fingerprint!==fingerprint)publishReceipt.current={fingerprint,key:crypto.randomUUID()};key=publishReceipt.current.key;}
-        const result=await actionV1(action,input,dataRef.current.challenges.find(c=>c.token===input.challenge)?.replies||[],key);
-        if(action==="publish")publishReceipt.current=null;
-        await refresh();return (result ?? true) as T;
+        writes.current++;
+        pollController.current?.abort();
+        try{
+          let key:string|undefined;
+          if(action==="publish"){
+            await draftQueue.current;
+            const fingerprint=JSON.stringify(positionBody(input.draft as Draft));
+            if(publishReceipt.current?.fingerprint!==fingerprint)publishReceipt.current={fingerprint,key:crypto.randomUUID()};
+            key=publishReceipt.current.key;
+            input={...input,draftRevision:revision.current};
+          }
+          const result=await actionV1(action,input,dataRef.current.challenges.find(c=>c.token===input.challenge)?.replies||[],key);
+          if(action==="publish")publishReceipt.current=null;
+          await refresh();return (result ?? true) as T;
+        }catch(e){
+          if(e instanceof ApiError && (e.status===401 || e.code==="DRAFT_CHANGED" || e.code==="CSRF_INVALID"))await refresh();
+          throw e;
+        }finally{writes.current--;}
       }
       const res = await fetch(endpoint(requestPath), {
         method: "POST",
@@ -279,6 +320,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ).length
         }
       />
+      {v1Mode && app.error && <div role="status" className="fixed z-50 bottom-20 right-4 max-w-[18rem] rounded-xl border-2 border-ink bg-cream px-3 py-2 text-xs font-semibold shadow-hard-sm">{app.error} <button className="underline" onClick={()=>void app.refresh()}>Retry</button></div>}
       {!app.user && privatePage ? (
         <PhoneShell>
           <div className="m-auto max-w-md space-y-6 p-6">

@@ -9,7 +9,8 @@ import { Logo } from "@/components/Logo";
 import { PhoneShell } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { mockGames } from "@/lib/mock-data";
-import { v1Mode } from "@/lib/api/compat";
+import { v1Mode, v1Request, gameDto } from "@/lib/api/compat";
+import type { Game as ApiGame } from "@/lib/api/v1";
 import { useApp } from "@/lib/store";
 import { importGames } from "@/lib/imports";
 import { Feedback, message } from "@/components/Flow";
@@ -22,11 +23,24 @@ const resultTone = {
 } as const;
 
 export default function GamesPage() {
-  const { games, user, sent, save, editProfile } = useApp();
+  const { games, user, sent, save, editProfile, refresh } = useApp();
   const [username, setUsername] = useState(user?.chesscom || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [history,setHistory]=useState<{owner?:string;games:Game[];cursor:string|null}|null>(null);
+  const [historyBusy,setHistoryBusy]=useState(false);
+  const older=history?.owner===user?.id?history:null;
+  const allGames=[...games,...(older?.games||[]).filter(g=>!games.some(x=>x.id===g.id))];
+  const cursor=older?older.cursor:games.length===100?games.at(-1)?.id:null;
+  async function loadOlder(){
+    if(!cursor||historyBusy)return;
+    setHistoryBusy(true);setError("");
+    try{
+      const page=await v1Request<{games:ApiGame[];nextCursor:string|null}>("/games?limit=30&before="+encodeURIComponent(cursor));
+      setHistory({owner:user?.id,games:[...(older?.games||[]),...page.games.map(gameDto)],cursor:page.nextCursor});
+    }catch(e){setError(message(e));}finally{setHistoryBusy(false);}
+  }
   async function importRecent() {
     if (busy) return;
     setBusy(true);
@@ -35,8 +49,9 @@ export default function GamesPage() {
     const name = username.trim().replace(/^@/, "").toLowerCase();
     try {
       const records = await importGames("chesscom", name);
-      await editProfile({ chesscom: name });
-      save({ games: [...records, ...games.filter((g) => g.source !== "chesscom")].slice(0, 30), draft: undefined });
+      if(v1Mode){setHistory(null);await refresh();}
+      else {await editProfile({ chesscom: name });
+      save({ games: [...records, ...games.filter((g) => g.source !== "chesscom")].slice(0, 30), draft: undefined });}
       setUsername(name);
       setNotice(records.length + " finished games imported from @" + name + ".");
     } catch (e) {
@@ -123,16 +138,17 @@ export default function GamesPage() {
         <section className="game-list">
           <div className="flex items-center justify-between">
             <p className="eyebrow">{games.length ? "Imported games" : "Your imported games"}</p>
-            {!!games.length && <span className="text-xs font-bold text-ink/55">{games.length} games</span>}
+            {!!games.length && <span className="text-xs font-bold text-ink/55">{allGames.length} games</span>}
           </div>
           {games.length ? (
-            <GameList games={games} />
+            <GameList games={allGames} />
           ) : (
             <div className="panel mt-3 space-y-2">
               <h2 className="text-lg font-extrabold">Find your first position.</h2>
               <p className="sub">Enter your Chess.com username to load actual games, then pick a move to share with friends.</p>
             </div>
           )}
+          {v1Mode && cursor && <Button variant="secondary" disabled={historyBusy} onClick={()=>void loadOlder()}>{historyBusy?"Loading…":"Load older games"}</Button>}
           {!v1Mode && !games.length && (
             <details className="mt-5">
               <summary className="cursor-pointer text-sm font-bold underline">Try a sample game instead</summary>

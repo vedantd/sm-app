@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
+import { isIP } from "node:net";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 75;
 
 const UUID = "[0-9a-fA-F-]{36}";
 const routes: [RegExp, string[]][] = [
@@ -25,6 +27,7 @@ const routes: [RegExp, string[]][] = [
   [new RegExp(`^shares/${UUID}$`), ["GET"]],
   [new RegExp(`^shares/${UUID}/(accept|attempts)$`), ["POST"]],
   [/^responses$/, ["GET"]],
+  [/^history\/responses$/, ["GET"]],
   [new RegExp(`^responses/${UUID}$`), ["GET"]],
   [new RegExp(`^responses/${UUID}/read$`), ["POST"]],
 ];
@@ -61,6 +64,8 @@ async function readBounded(req: Request): Promise<Uint8Array<ArrayBuffer> | unde
 }
 
 async function proxy(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  if (process.env.NEXT_PUBLIC_SAMEMOVE_V1 !== "1") return error(404, "NOT_FOUND");
+  if (req.nextUrl.search.length > 2048 || (req.headers.get("cookie")?.length || 0) > 8192) return error(413, "REQUEST_TOO_LARGE");
   const { path } = await context.params;
   const route = path.join("/");
   if (!routes.some(([pattern, methods]) => pattern.test(route) && methods.includes(req.method)) ||
@@ -96,6 +101,11 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
     const value = req.headers.get(name);
     if (value) headers.set(name, value);
   }
+  // Vercel supplies the client IP at its trusted ingress; never forward a user-provided custom header.
+  if (process.env.VERCEL === "1") {
+    const ip = req.headers.get("x-vercel-forwarded-for")?.trim();
+    if (ip && isIP(ip)) headers.set("x-samemove-client-ip", ip);
+  }
   const cookies = req.headers.get("cookie")?.split(";").map((s) => s.trim())
     .filter((s) => /^(?:__Host-)?samemove_(?:session|flow)=/.test(s)).join("; ");
   if (cookies) headers.set("cookie", cookies);
@@ -105,7 +115,7 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
       signal: AbortSignal.timeout(70_000),
     });
     const out = new Headers({ "Cache-Control": "no-store, private", "Referrer-Policy": "no-referrer" });
-    for (const name of ["content-type", "retry-after"]) {
+    for (const name of ["content-type", "retry-after", "x-request-id"]) {
       const value = response.headers.get(name);
       if (value) out.set(name, value);
     }

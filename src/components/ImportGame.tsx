@@ -23,7 +23,7 @@ export function ImportGame({
   mode: "link" | "pgn" | "player";
   initial?: Provider;
 }) {
-  const { user, save, editProfile, games } = useApp();
+  const { user, save, editProfile, games, refresh } = useApp();
   const router = useRouter();
   const [pgnName,setPgnName]=useState(user?.chesscom||user?.lichess||"");
   const [text, setText] = useState(""),
@@ -59,13 +59,14 @@ export function ImportGame({
       const name = names[source].trim().replace(/^@/, "").toLowerCase();
       const records = await importGames(source, name, link || undefined, month);
       if (isName) {
-        await editProfile({ [source]: name });
+        if(v1Mode)await refresh();
+        else {await editProfile({ [source]: name });
         save({
           games: [
             ...records,
             ...games.filter((g) => g.source !== source),
           ].slice(0, 30),
-        });
+        });}
         router.push("/games");
       } else setFound(records[0]);
     } catch (e) {
@@ -76,7 +77,7 @@ export function ImportGame({
   }
   function pick(game: Game) {
     try {
-      save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, 30), draft: undefined });
+      save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode?100:30), ...(!v1Mode ? {draft:undefined} : {}) });
       router.push("/create/moment/" + game.id);
     } catch (e) {
       setError(message(e));

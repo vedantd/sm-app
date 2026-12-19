@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { v1Mode } from "@/lib/api/compat";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/Button";
@@ -52,6 +53,8 @@ export default function Home() {
                 <Button variant="secondary" href="/inbox">
                   Inbox{unread ? " · " + unread + " new" : ""}
                 </Button>
+              ) : v1Mode ? (
+                <Button variant="secondary" href="#how-it-works">How it works</Button>
               ) : (
                 <Button variant="secondary" href="/c/maya32">
                   Try Maya’s challenge
@@ -84,12 +87,12 @@ export default function Home() {
               </li>
             ))}
           </ol>
-          <Link
+          {!v1Mode && <Link
             className="mobile-only block pb-8 text-center font-bold underline"
             href="/map"
           >
             Explore demo screens
-          </Link>
+          </Link>}
         </section>
       </main>
     </PhoneShell>

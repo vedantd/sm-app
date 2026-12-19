@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+import time
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -11,6 +12,7 @@ from .chess_logic import parse_game
 from .errors import fail
 
 _chesscom_lock = asyncio.Lock()
+_chesscom_blocked_until = 0.0
 ARCHIVE = re.compile(r"https://api\.chess\.com/pub/player/([a-zA-Z0-9_-]+)/games/(\d{4})/(0[1-9]|1[0-2])")
 
 
@@ -38,12 +40,15 @@ async def json_response(client, url):
                 body.extend(chunk)
                 if len(body) > 12_000_000:
                     fail(502, "PROVIDER_RESPONSE_TOO_LARGE")
-            return json.loads(body)
+            parsed = json.loads(body)
+            if not isinstance(parsed, dict):fail(502, "PROVIDER_INVALID_RESPONSE")
+            return parsed
     except (httpx.HTTPError, ValueError):
         fail(502, "PROVIDER_UNAVAILABLE")
 
 
 async def chesscom_import(username: str, user_agent: str, limit: int, url: str | None = None, month: str | None = None):
+    global _chesscom_blocked_until
     target = chesscom_game_url(url)[0] if url else None
     checked = []
     rows = []
@@ -51,13 +56,17 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
         async with asyncio.timeout(60):
             async with _chesscom_lock, httpx.AsyncClient(timeout=10, follow_redirects=False,
                     headers={"User-Agent": user_agent, "Accept": "application/json"}) as client:
+                if time.monotonic() < _chesscom_blocked_until:fail(429,"PROVIDER_RATE_LIMITED")
                 base = f"https://api.chess.com/pub/player/{username}/games"
                 if month:
                     periods = [month.replace("-", "/")]
                 else:
                     data = await json_response(client, base + "/archives")
                     periods = []
-                    for item in data.get("archives", []):
+                    archives=data.get("archives")
+                    if not isinstance(archives,list):fail(502,"PROVIDER_INVALID_RESPONSE")
+                    for item in archives:
+                        if not isinstance(item,str):continue
                         match = ARCHIVE.fullmatch(item)
                         if match and match[1].lower() == username:
                             periods.append(f"{match[2]}/{match[3]}")
@@ -65,7 +74,10 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
                 for period in periods:
                     checked.append(period.replace("/", "-"))
                     data = await json_response(client, base + "/" + period)
-                    for record in sorted(data.get("games", []), key=lambda g: g.get("end_time", 0), reverse=True):
+                    games=data.get("games")
+                    if not isinstance(games,list):fail(502,"PROVIDER_INVALID_RESPONSE")
+                    candidates=[g for g in games if isinstance(g,dict) and isinstance(g.get("end_time"),(int,float)) and 0<g["end_time"]<4102444800 and isinstance(g.get("pgn"),str)]
+                    for record in sorted(candidates, key=lambda g: g["end_time"], reverse=True):
                         if record.get("rules") != "chess" or not record.get("end_time") or not record.get("pgn"):
                             continue
                         try:
@@ -75,10 +87,10 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
                         if target and canonical != target:
                             continue
                         # Provider player metadata and PGN must agree.
-                        if username not in {str(record.get(side, {}).get("username", "")).lower() for side in ("white", "black")}:
+                        if username not in {str((record.get(side) if isinstance(record.get(side),dict) else {}).get("username", "")).lower() for side in ("white", "black")}:
                             continue
                         try:
-                            parsed = parse_game(record["pgn"], username)
+                            parsed = await asyncio.to_thread(parse_game,record["pgn"], username)
                         except Exception:
                             if target:
                                 raise
@@ -90,6 +102,12 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
                             return rows, checked
     except TimeoutError:
         fail(504, "PROVIDER_TIMEOUT")
+    except Exception as exc:
+        from fastapi import HTTPException
+        if isinstance(exc,HTTPException):
+            if exc.status_code==429:_chesscom_blocked_until=time.monotonic()+60
+            raise
+        fail(502,"PROVIDER_INVALID_RESPONSE")
     if target and not rows:
         fail(404, "GAME_NOT_FOUND")
     return rows, checked
@@ -136,9 +154,10 @@ async def lichess_import(username,user_agent,limit,url=None):
             if not pgn.strip():continue
             try:
                 game=chess.pgn.read_game(io.StringIO(pgn))
+                if game is None:fail(502,"PROVIDER_INVALID_RESPONSE")
                 site,game_key=lichess_game_url(game.headers.get("Site",""))
                 if key and game_key!=key:fail(404,"GAME_NOT_FOUND")
-                parsed=parse_game(pgn,username)
+                parsed=await asyncio.to_thread(parse_game,pgn,username)
             except Exception:
                 if key:raise
                 continue
@@ -146,5 +165,7 @@ async def lichess_import(username,user_agent,limit,url=None):
             if len(results)>=limit:break
         if key and not results:fail(404,"GAME_NOT_FOUND")
         return results,[]
-    except (httpx.HTTPError,UnicodeError,TimeoutError):
+    except TimeoutError:
+        fail(504,"PROVIDER_TIMEOUT")
+    except (httpx.HTTPError,UnicodeError):
         fail(502,"PROVIDER_UNAVAILABLE")

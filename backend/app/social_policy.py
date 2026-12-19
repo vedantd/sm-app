@@ -1,6 +1,7 @@
 """Authorization primitives shared by social commands, projections and position endpoints."""
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from .auth import now
+from .errors import fail
 from .models import (Attempt, Block, Challenge, Conversation, Delivery, Eligibility, Friendship,
                      Group, Membership, PositionThread, Share, User)
 
@@ -8,9 +9,14 @@ from .models import (Attempt, Block, Challenge, Conversation, Delivery, Eligibil
 async def blocked(db, a, b):
     if a == b:
         return False
-    return bool(await db.scalar(select(Block.blocker_id).where(or_(
+    cache = db.info.get("projection_cache")
+    key = ("blocked", frozenset((a, b)))
+    if cache is not None and key in cache:return cache[key]
+    result = bool(await db.scalar(select(Block.blocker_id).where(or_(
         (Block.blocker_id == a) & (Block.blocked_id == b),
         (Block.blocker_id == b) & (Block.blocked_id == a)))))
+    if cache is not None:cache[key]=result
+    return result
 
 
 async def friendship(db, a, b):
@@ -24,8 +30,13 @@ async def friends(db, a, b):
 
 
 async def member(db, gid, uid, active=True):
-    return await db.scalar(select(Membership).where(Membership.group_id == gid, Membership.user_id == uid,
+    cache = db.info.get("projection_cache")
+    key = ("member",gid,uid,active)
+    if cache is not None and key in cache:return cache[key]
+    result=await db.scalar(select(Membership).where(Membership.group_id == gid, Membership.user_id == uid,
         Membership.state == "active" if active else Membership.state != "left"))
+    if cache is not None:cache[key]=result
+    return result
 
 
 async def eligible(db, share, challenge, uid, *, public=False):
@@ -91,6 +102,8 @@ async def thread_for(db, share, challenge, uid=None):
 async def attach_delivery(db, share, challenge, uid):
     delivery=await db.scalar(select(Delivery).where(Delivery.share_id==share.id,Delivery.recipient_id==uid))
     if not delivery:
+        count=await db.scalar(select(func.count()).select_from(Delivery).where(Delivery.challenge_id==challenge.id))
+        if count>=500:fail(409,"POSITION_AUDIENCE_LIMIT","This position reached its beta audience limit.")
         thread=await thread_for(db,share,challenge,uid)
         delivery=Delivery(share_id=share.id,challenge_id=challenge.id,recipient_id=uid,thread_id=thread.id)
         db.add(delivery)

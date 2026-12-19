@@ -63,8 +63,10 @@ async def app(monkeypatch):
 
 
 def client(app):
+    from uuid import uuid4
+    network="2001:db8:"+uuid4().hex[:4]+":"+uuid4().hex[:4]+"::1"
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=ORIGIN,
-                             headers={"x-samemove-bff": SECRET, "origin": ORIGIN})
+                             headers={"x-samemove-bff": SECRET, "origin": ORIGIN,"x-samemove-client-ip":network})
 
 
 async def login(c, handle, code):

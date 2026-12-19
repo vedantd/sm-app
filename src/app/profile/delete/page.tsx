@@ -64,7 +64,7 @@ export default function DeleteAccount() {
           />
         </label>
         <Feedback error={error} />
-        {v1Mode && error.includes("Sign in again") && <Button href="/api/v1/auth/google/start?purpose=reauth&next=/profile/delete">Confirm your Google account</Button>}
+        {v1Mode && error.includes("Sign in again") && <Button onClick={()=>window.location.assign("/api/v1/auth/google/start?purpose=reauth&next=/profile/delete")}>Confirm your Google account</Button>}
         <div className="foot">
           <button
             className="account-danger-button"

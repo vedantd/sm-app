@@ -1,9 +1,27 @@
 import type { NextConfig } from "next";
 
+// A Vercel production build must be deliberately configured as V1 or an isolated hosted demo.
+if (process.env.VERCEL_ENV === "production" && process.env.NEXT_PUBLIC_SAMEMOVE_V1 !== "1" && process.env.SAMEMOVE_HOSTED_DEMO !== "1") {
+  throw Error("Select SameMove V1 explicitly for production (NEXT_PUBLIC_SAMEMOVE_V1=1).");
+}
+if (process.env.VERCEL_ENV === "production" && process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1") {
+  if (process.env.SAMEMOVE_HOSTED_DEMO === "1" || process.env.SAMEMOVE_DEMO === "1") {
+    throw Error("Do not enable demo authentication in V1 production.");
+  }
+  if (!process.env.SAMEMOVE_API_ORIGIN?.startsWith("https://") || !process.env.SAMEMOVE_PUBLIC_ORIGIN?.startsWith("https://") ||
+      process.env.NEXT_PUBLIC_APP_URL !== process.env.SAMEMOVE_PUBLIC_ORIGIN || (process.env.SAMEMOVE_BFF_SECRET?.length || 0) < 32) {
+    throw Error("Configure V1 HTTPS origins, matching public app URL and BFF secret before building.");
+  }
+}
 const nextConfig: NextConfig = {
   headers() {
-    return [{source: "/:path*", headers: [{key: "Referrer-Policy", value: "no-referrer"}, {key: "X-Content-Type-Options", value: "nosniff"}]}];
+    return [{source: "/:path*", headers: [
+      {key: "Referrer-Policy", value: "no-referrer"},
+      {key: "X-Content-Type-Options", value: "nosniff"},
+      {key: "X-Frame-Options", value: "DENY"},
+      {key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"},
+      {key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()"},
+    ]}];
   },
 };
-
 export default nextConfig;

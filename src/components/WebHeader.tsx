@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { v1Mode } from "@/lib/api/compat";
 import { destination } from "@/lib/navigation";
 import { Logo } from "./Logo";
 
@@ -72,7 +73,7 @@ export function WebHeader({
           ) : (
             <>
               <Link href="/#how-it-works">How it works</Link>
-              <Link href="/map">Demo screens</Link>
+              {!v1Mode && <Link href="/map">Demo screens</Link>}
               {!["/sign-in", "/username"].includes(path) && (
                 <Link
                   className="web-sign-in"

@@ -9,15 +9,20 @@ from .errors import fail
 
 
 def parse_game(pgn: str, username: str):
-    if len(pgn.encode()) > 100_000:
+    if "\x00" in pgn or len(pgn.encode()) > 100_000 or len(re.findall(r"\(", pgn)) > 512:
         fail(422, "INVALID_PGN")
     stream = io.StringIO(pgn)
-    game = chess.pgn.read_game(stream)
-    if game is None or game.errors or chess.pgn.read_game(stream) is not None or not list(game.mainline_moves()):
+    try:
+        game = chess.pgn.read_game(stream)
+        extra = chess.pgn.read_game(stream)
+        moves = list(game.mainline_moves()) if game else []
+    except (ValueError,RecursionError,OverflowError):
+        fail(422,"INVALID_PGN")
+    if game is None or game.errors or extra is not None or not moves or len(moves)>1024:
         fail(422, "INVALID_PGN")
     if game.headers.get("Variant", "Standard").lower() not in {"standard", "chess"} or game.board().chess960:
         fail(422, "UNSUPPORTED_VARIANT")
-    if not game.board().is_valid() or game.headers.get("Result") not in {"1-0", "0-1", "1/2-1/2"}:
+    if len(game.board().fen())>128 or game.board().fullmove_number>10000 or not game.board().is_valid() or game.headers.get("Result") not in {"1-0", "0-1", "1/2-1/2"}:
         fail(422, "INVALID_PGN")
     # Strip comments, variations and NAGs from the replay; require a final recorded result.
     without_comments = re.sub(r"\{[^}]*\}|;[^\n]*|(?m:^%[^\n]*)", " ", pgn)
@@ -33,6 +38,7 @@ def parse_game(pgn: str, username: str):
         token = match.group(0)
         if token == "(":
             variation_depth += 1
+            if variation_depth > 32:fail(422,"INVALID_PGN")
         if token == ")":
             variation_depth -= 1
             if variation_depth < 0:

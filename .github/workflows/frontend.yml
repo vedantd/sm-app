@@ -1,0 +1,44 @@
+name: Frontend and browser contracts
+on:
+  push:
+    paths: ["src/**", "e2e/**", "backend/**", "scripts/**", "tests/**", "package*.json", "playwright.config.ts", "next.config.ts", ".github/workflows/frontend.yml"]
+  pull_request:
+    paths: ["src/**", "e2e/**", "backend/**", "scripts/**", "tests/**", "package*.json", "playwright.config.ts", "next.config.ts", ".github/workflows/frontend.yml"]
+permissions:
+  contents: read
+jobs:
+  v1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: samemove_test
+          POSTGRES_USER: samemove
+          POSTGRES_PASSWORD: test-only
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U samemove -d samemove_test" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      SAMEMOVE_DATABASE_URL: postgresql://samemove:test-only@localhost:5432/samemove_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v5
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm test
+      - run: NEXT_PUBLIC_SAMEMOVE_V1=1 npm run build
+      - run: cd backend && uv sync --locked
+      - run: npx playwright install --with-deps chromium
+      - run: bash scripts/v1-browser-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-test-results
+          path: test-results/

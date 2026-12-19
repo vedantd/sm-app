@@ -5,26 +5,34 @@ import type { Game as ApiGame } from "./v1";
 
 export const v1Mode = process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1";
 type Workspace = {games: ApiGame[]; draft: {gameId: string; plyIndex: number; question: string; note: string; includeLink: boolean} | null; revision: number};
-export type Bootstrap = SocialView & {csrfToken?: string; workspace?: Workspace};
+export type Bootstrap = SocialView & {csrfToken?: string; workspace?: Workspace; version?: string};
+export type PollResult = Bootstrap | {unchanged: true; version: string};
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfter: number, readonly code?: string) { super(message); }
+}
 let csrf: string | undefined;
 let identity: string | undefined;
-export async function v1Request<T>(path: string, method="GET", body?: unknown, key?: string): Promise<T> {
+export async function v1Request<T>(path: string, method="GET", body?: unknown, key?: string, signal?: AbortSignal): Promise<T> {
   const headers: Record<string,string> = {};
   if (body!==undefined) headers["Content-Type"]="application/json";
   if (csrf && method!=="GET") headers["X-CSRF-Token"]=csrf;
   if (key) headers["Idempotency-Key"]=key;
-  const response=await fetch("/api/v1"+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:"same-origin",cache:"no-store",signal:AbortSignal.timeout(75_000)});
+  const response=await fetch("/api/v1"+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),credentials:"same-origin",cache:"no-store",signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(75_000)]) : AbortSignal.timeout(75_000)});
   if (response.status===204) return undefined as T;
-  const result=await response.json();
+  const result=await response.json().catch(()=>null);
   if (!response.ok) {
     if(response.status===401){csrf=undefined;identity=undefined;}
-    throw Error(result.detail?.message || result.detail?.code?.replaceAll("_"," ") || "Request failed. Try again.");
+    const code=result?.detail?.code;
+    const friendly:Record<string,string>={RATE_LIMITED:"Too many requests. Try again shortly.", BUSY:"SameMove is busy. Try again in a few seconds.", TEMPORARILY_UNAVAILABLE:"SameMove is temporarily unavailable. Try again.", AUTH_REQUIRED:"Your session expired. Sign in again.", DRAFT_CHANGED:"Your draft changed in another tab. Review it before publishing.", BACKEND_UNAVAILABLE:"Cannot reach SameMove. Try again."};
+    throw new ApiError(friendly[code] || result?.detail?.message || code?.replaceAll("_"," ") || "Request failed. Try again.",response.status,Math.min(600,Math.max(0,Number(response.headers.get("Retry-After"))||0)),code);
   }
+  if(result===null)throw new ApiError("Unexpected response. Try again.",502,5);
   return result as T;
 }
-export async function bootstrap(query:string) {
-  const v=await v1Request<Bootstrap>("/bootstrap?"+query);
-  return v;
+export async function bootstrap(query:string, known?:string, signal?:AbortSignal) {
+  const params=new URLSearchParams(query);
+  if(known)params.set("known",known);
+  return v1Request<PollResult>("/bootstrap?"+params,"GET",undefined,undefined,signal);
 }
 export function applySession(v:Bootstrap){
   const id=v.user?.id; if(identity!==id)csrf=undefined;identity=id;csrf=v.csrfToken;
@@ -63,7 +71,11 @@ export async function actionV1(action:string,input:Record<string,unknown>,replie
     case "lock":return v1Request(`/shares/${id("share")}/attempts`,"POST",{uci:input.uci});
     case "revoke":return v1Request(`/challenges/${id("challenge")}/shares/link`,"DELETE");
     case "close":return v1Request(`/challenges/${id("challenge")}/close`,"POST");
-    case "readChallenge":return v1Request(`/responses/${id("challenge")}/read`,"POST",{attemptIds:replies.filter(r=>!r.read&&r.id).map(r=>r.id)});
+    case "readChallenge":{
+      const ids=replies.filter(r=>!r.read&&r.id).map(r=>r.id);
+      for(let i=0;i<ids.length;i+=100)await v1Request(`/responses/${id("challenge")}/read`,"POST",{attemptIds:ids.slice(i,i+100)});
+      return true;
+    }
     case "attachEval":case "attachGameEval":return undefined; // optional server engine feature disabled; never store browser grades
     case "demoLogin":throw Error("Sign in with Google.");
     default:return (await v1Request<{value:unknown}>("/compat/actions/"+encodeURIComponent(action),"POST",{input})).value ?? true;

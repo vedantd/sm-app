@@ -346,3 +346,24 @@ class RateBucket(Base):
     action: Mapped[str] = mapped_column(String(32), primary_key=True)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
     count: Mapped[int] = mapped_column(Integer, default=1)
+
+class ProjectionRevision(Base):
+    """Single beta invalidation clock (not a data or authorization cache)."""
+    __tablename__ = "projection_revision"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    __table_args__ = (CheckConstraint("id = 1", name="projection_singleton"),)
+
+# Composite access-path indexes for ordered projections and account deletion.
+Index("games_owner_created", Game.owner_id, Game.created_at.desc(), Game.id.desc())
+Index("challenges_owner_created", Challenge.owner_id, Challenge.created_at.desc(), Challenge.id.desc())
+Index("deliveries_recipient_created", Delivery.recipient_id, Delivery.created_at.desc())
+Index("activity_recipient_created", Activity.recipient_id, Activity.created_at.desc())
+Index("activity_request", Activity.request_id)
+Index("messages_conversation_created", Message.conversation_id, Message.created_at.desc())
+Index("messages_thread_created", Message.thread_id, Message.created_at.desc())
+Index("conversations_user_high", Conversation.user_high)
+Index("shares_group", Share.group_id)
+Index("shares_target", Share.target_user_id)
+Index("attempts_respondent", Attempt.respondent_id)
+Index("rate_buckets_window", RateBucket.window_start)

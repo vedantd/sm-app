@@ -1,7 +1,7 @@
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,9 +22,13 @@ class Settings(BaseSettings):
     google_client_id: str
     google_client_secret: SecretStr
     provider_user_agent: str
+    max_inflight: int = Field(default=24, ge=4, le=100)
+    max_imports: int = Field(default=3, ge=1, le=8)
 
     @model_validator(mode="after")
     def validate_configuration(self):
+        if self.max_imports >= self.max_inflight:
+            raise ValueError("Import admission budget must be lower than overall budget")
         origin = urlsplit(self.public_origin)
         if (origin.path or origin.query or origin.fragment or origin.username or origin.password
                 or not origin.hostname or origin.scheme not in {"http", "https"}):

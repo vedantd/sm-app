@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, now
@@ -88,7 +88,7 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
                   idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100)):
     _, user = await actor(request, db)
     await db.execute(select(User).where(User.id == user.id).with_for_update())
-    payload_hash = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+    payload_hash = hashlib.sha256(body.model_dump_json(exclude={"draftRevision"}).encode()).hexdigest()
     receipt = await db.get(Idempotency, (user.id, idempotency_key))
     if receipt and receipt.expires_at <= now():
         await db.delete(receipt)
@@ -98,17 +98,24 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
         if receipt.operation != "publish" or receipt.request_hash != payload_hash:
             fail(409, "IDEMPOTENCY_CONFLICT")
         challenge = await own_challenge(db, user.id, receipt.result_resource_id)
+        draft = await db.get(Draft, user.id)
+        if draft and body.draftRevision == draft.revision and draft.game_id == body.gameId:
+            await db.delete(draft)
+            await db.commit()
         return {"id": challenge.id, "challenge": await view_owner(db, challenge)}
     game = await own_game(db, user.id, body.gameId)
     if game.hidden_at:
         fail(404, "NOT_FOUND")
+    draft = await db.get(Draft, user.id)
+    if body.draftRevision is not None:
+        if not draft or draft.revision != body.draftRevision or (draft.game_id,draft.ply_index,draft.question,draft.note,draft.include_link)!=(body.gameId,body.plyIndex,body.question,body.note,body.includeLink):
+            fail(409,"DRAFT_CHANGED","Your draft changed. Review it before publishing.")
     challenge = Challenge(owner_id=user.id, game_id=game.id, ply_index=body.plyIndex,
                           question=body.question.strip() or "What would you play?", private_note=body.note,
                           include_source_link=body.includeLink,
                           **position(game.replay_pgn, body.plyIndex, game.selected_side))
     db.add(challenge)
     await db.flush()
-    draft = await db.get(Draft, user.id)
     if draft and body.draftRevision == draft.revision and draft.game_id == game.id:
         await db.delete(draft)
     db.add(Idempotency(user_id=user.id, key=idempotency_key, operation="publish", request_hash=payload_hash,
@@ -132,11 +139,13 @@ async def create_link(cid: UUID, request: Request, db: AsyncSession = Depends(da
         fail(409, "CHALLENGE_CLOSED")
     share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)))
     if not share:
+        count=await db.scalar(select(func.count()).select_from(Share).where(Share.challenge_id==cid,Share.kind=="link"))
+        if count>=50:fail(409,"LINK_ROTATION_LIMIT")
         share = Share(challenge_id=cid)
         db.add(share)
         await db.flush()
     await db.commit()
-    return {"shareId": share.id, "url": request.app.state.config.public_origin + "/play/" + str(share.id)}
+    return {"shareId": share.id, "url": request.app.state.config.public_origin + "/c/" + str(share.id)}
 
 
 @router.delete("/challenges/{cid}/shares/link", status_code=204)
@@ -182,6 +191,7 @@ async def get_delivery(db, share, user):
 
 @router.get("/shares/{sid}", response_model=ShareView, response_model_exclude_none=True)
 async def share_view(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     _, user = await actor(request, db, required=False, named=False)
     challenge, share, owner = await load_share(db, sid)
     if user and user.id == owner.id and await eligible(db,share,challenge,user.id):
@@ -280,6 +290,7 @@ async def responses_for(db, challenge):
 
 @router.get("/responses")
 async def responses(request: Request, db: AsyncSession = Depends(database), limit: int = 30, offset: int = 0):
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     _, user = await actor(request, db)
     if not 1 <= limit <= 100 or offset < 0:
         fail(422, "INVALID_PAGE")
@@ -298,6 +309,7 @@ async def responses(request: Request, db: AsyncSession = Depends(database), limi
 
 @router.get("/responses/{cid}")
 async def response_detail(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     _, user = await actor(request, db)
     challenge = await own_challenge(db, user.id, cid)
     attempts, deliveries, shares = await responses_for(db, challenge)

@@ -1,0 +1,166 @@
+import { test, expect, type BrowserContext } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+const origin = "http://localhost:3000";
+const pgn = '[White "alice"]\n[Black "bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0';
+
+test("desktop sender + mobile recipient: sign-up continuation, publish, link, submit, compare, replay", async ({ browser }) => {
+  const file = process.env.SM_TEST_SESSIONS;
+  if (!file) throw Error("Seed disposable browser sessions using backend/tests/seed_browser.py.");
+  const data = JSON.parse(readFileSync(file, "utf8")) as {
+    accounts: {id:string;handle:string|null;token:string}[]; recipientHandle:string
+  };
+  const [sender, recipient] = data.accounts;
+  const desktop = await browser.newContext({viewport:{width:1280,height:900}});
+  const mobile = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const anon = await browser.newContext();
+  const contexts:BrowserContext[]=[desktop,mobile,anon];
+  const failures:string[]=[];
+  try {
+    await desktop.addCookies([{name:"samemove_session",value:sender.token,url:origin,httpOnly:true}]);
+    await mobile.addCookies([{name:"samemove_session",value:recipient.token,url:origin,httpOnly:true}]);
+    const a=await desktop.newPage(), b=await mobile.newPage(), visitor=await anon.newPage();
+    for (const page of [a,b,visitor]) {
+      page.on("pageerror",e=>failures.push(e.message));
+      page.on("response",r=>{if(r.url().includes("/api/v1/") && r.status()>=500)failures.push(`API ${r.status()}`);});
+    }
+    await a.goto(origin+"/create/pgn");
+    await a.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
+    await a.getByPlaceholder("Your chess username").fill("alice");
+    await a.getByRole("button",{name:"Check PGN"}).click();
+    await a.getByRole("button",{name:"Pick a moment"}).click();
+    await a.getByRole("button",{name:"Use this position"}).click();
+    await a.getByPlaceholder("What would you play?").fill("Browser smoke: What would you play?");
+    await a.getByRole("button",{name:"Continue to share"}).click();
+    await a.getByRole("button",{name:"Create share link"}).click();
+    await expect(a.getByRole("textbox",{name:"Challenge link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
+    const link=await a.getByRole("textbox",{name:"Challenge link"}).inputValue();
+    const share=link.split("/").at(-1)!;
+    await expect(a.getByRole("link",{name:"Send on WhatsApp"})).toHaveAttribute("href",/https:\/\/wa.me/);
+
+    // Signed-out visitor sees only invitation and a Google sign-in path.
+    await visitor.goto(link);
+    await expect(visitor.getByRole("link",{name:"Accept challenge"})).toBeVisible();
+    const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
+    expect((await preview.json()).current.answerUci).toBe("");
+    await visitor.getByRole("link",{name:"Accept challenge"}).click();
+    await expect(visitor.getByRole("button",{name:"Continue with Google"})).toBeVisible();
+
+    // This seeded session represents a Google callback before username creation.
+    await b.goto(link);
+    await b.getByRole("link",{name:"Accept challenge"}).click();
+    await b.getByRole("button",{name:"Continue with Google"}).click();
+    await expect(b).toHaveURL(/\/username\?next=/);
+    await b.getByPlaceholder("@username").fill(data.recipientHandle);
+    await b.getByRole("button",{name:"Play the challenge"}).click();
+    await b.getByRole("button",{name:"Accept and play"}).click();
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Lock in move"}).click();
+    await expect(b).toHaveURL(/\/reveal\//);
+    await expect(b.getByRole("heading",{name:"Different ideas.",exact:true})).toBeVisible();
+    await expect(b.getByText(/You played d4/)).toBeVisible();
+    await b.getByRole("link",{name:"See how it ended"}).click();
+    await expect(b).toHaveURL(/\/ending\//);
+    await expect(b.getByRole("button",{name:"e4",exact:true}).first()).toBeVisible();
+
+    await a.goto(origin+"/responses");
+    await a.getByText("Browser smoke: What would you play?",{exact:true}).click();
+    await expect(a).toHaveURL(/\/responses\//);
+    await expect(a.getByText(new RegExp(data.recipientHandle)).first()).toBeVisible();
+    await expect(a.getByText("d4",{exact:true}).first()).toBeVisible();
+
+    // A second visit to the same link can only show the locked move.
+    await b.goto(link);
+    await expect(b.getByRole("link",{name:"View your move"})).toBeVisible();
+    await b.getByRole("link",{name:"View your move"}).click();
+    await expect(b.getByText(/You played d4/)).toBeVisible();
+    expect(failures).toEqual([]);
+  } finally {
+    for(const context of contexts)await context.close().catch(()=>{});
+  }
+});
+
+test("group approval, direct + group inbox, spoiler gate and shared position discussion", async ({browser})=>{
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {
+    accounts:{id:string;handle:string;token:string}[];
+  };
+  const [owner,member,newcomer]=data.accounts.slice(3);
+  const contexts=await Promise.all([0,1,2].map(i=>browser.newContext({viewport:i===2?{width:390,height:844}:{width:1280,height:900}})));
+  try{
+    for(const [i,account] of [owner,member,newcomer].entries()){
+      await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    }
+    async function api(i:number,path:string,body?:unknown,method=body===undefined?"GET":"POST",key?:string){
+      const request=contexts[i].request;
+      const session=await (await request.get(origin+"/api/v1/session")).json();
+      const headers:Record<string,string>={origin,"x-csrf-token":session.csrfToken};
+      if(key)headers["Idempotency-Key"]=key;
+      const r=await request.fetch(origin+"/api/v1"+path,{method,headers,...(body===undefined?{}:{data:body})});
+      expect(r.ok(),path+" "+await r.text()).toBeTruthy();
+      return r.json();
+    }
+    const cmd=(i:number,action:string,input:unknown)=>api(i,"/compat/actions/"+action,{input});
+    await cmd(0,"friend",{target:member.id});
+    await cmd(1,"friendAccept",{target:owner.id});
+    await cmd(1,"friend",{target:newcomer.id});
+    await cmd(2,"friendAccept",{target:member.id});
+    const {value:gid}=await cmd(0,"circleCreate",{name:"Browser chess group",targets:[member.id]});
+    const [a,b,c]=await Promise.all(contexts.map(ctx=>ctx.newPage()));
+    await b.goto(origin+"/chat/group-"+gid);
+    await b.getByRole("button",{name:"Join group"}).click();
+    await expect(b.getByRole("textbox",{name:"Message",exact:true})).toBeVisible();
+    await cmd(1,"circleInvite",{circle:gid,targets:[newcomer.id]});
+    await c.goto(origin+"/chat/group-"+gid);
+    await c.getByRole("button",{name:"Join group"}).click();
+    await expect(c.getByText("Waiting for the group owner to approve your request.")).toBeVisible();
+    await a.goto(origin+"/circles/"+gid);
+    await a.getByRole("button",{name:"Approve",exact:true}).click();
+    await expect(a.getByText(/3 members/)).toBeVisible();
+    await expect(c.getByRole("textbox",{name:"Message",exact:true})).toBeVisible({timeout:15000});
+    // A personal chat and this group coexist in the same inbox.
+    await cmd(0,"chatSend",{conversation:"person-"+member.id,text:"Private hello"});
+    const {games}=await api(0,"/games/import",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
+    const position={gameId:games[0].id,plyIndex:0,question:"Group puzzle",note:""};
+    const draft=await api(0,"/draft",{...position,expectedRevision:0},"PUT");
+    const {id:challenge}=await api(0,"/challenges",{...position,draftRevision:draft.revision},"POST","browser-group-"+gid);
+    await api(0,"/challenges/"+challenge+"/shares",{targetUserIds:[member.id],groupIds:[gid]});
+    await b.goto(origin+"/inbox");
+    const list=b.getByRole("region",{name:"Inbox conversations"});
+    await expect(list.getByRole("link",{name:/Browser chess group/})).toBeVisible();
+    await expect(list.locator('a[href="/chat/person-'+owner.id+'"]')).toBeVisible();
+    await b.getByRole("button",{name:"Groups",exact:true}).click();
+    await expect(list.locator('a[href="/chat/person-'+owner.id+'"]')).toHaveCount(0);
+    await list.getByRole("link",{name:/Browser chess group/}).click();
+    const card=b.getByRole("article").filter({hasText:"Group puzzle"});
+    await expect(card.getByText("Play to reply")).toBeVisible();
+    await card.getByRole("link",{name:"Play position"}).click();
+    await b.getByRole("link",{name:"Accept challenge"}).click();
+    // Group/direct deliveries are already accepted, unlike external links.
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Lock in move"}).click();
+    await expect(b.getByText(/You played d4/)).toBeVisible();
+    await c.reload();
+    const cCard=c.getByRole("article").filter({hasText:"Group puzzle"});
+    await expect(cCard.getByText("Play to reply")).toBeVisible();
+    await expect(cCard.getByText("d4",{exact:true})).toHaveCount(0);
+    const view=await api(2,"/bootstrap");
+    const delivery=view.deliveries.find((d:{circleId:string})=>d.circleId===gid);
+    const locked=await api(2,"/bootstrap?token="+delivery.share);
+    expect(locked.current.answerUci).toBe("");
+    expect(locked.current.replies).toEqual([]);
+    await api(2,"/shares/"+delivery.share+"/attempts",{uci:"e2e4"});
+    await c.reload();
+    await cCard.getByRole("button",{name:"Reply",exact:true}).click();
+    await c.getByRole("textbox",{name:"Reply to position"}).fill("Nice alternative!");
+    await c.getByRole("button",{name:"Send",exact:true}).click();
+    await expect(c.getByText("Nice alternative!",{exact:true})).toBeVisible();
+    await b.goto(origin+"/chat/group-"+gid);
+    await expect(b.getByText("Nice alternative!",{exact:true})).toBeVisible();
+    const ownerView=await api(0,"/bootstrap");
+    expect(ownerView.challenges.find((d:{token:string})=>d.token===challenge).replies).toHaveLength(2);
+  } finally{
+    for(const context of contexts)await context.close().catch(()=>{});
+  }
+});

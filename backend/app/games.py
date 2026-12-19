@@ -1,10 +1,11 @@
+import asyncio
 import re
 import secrets
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import delete, select, update, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -67,7 +68,7 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
         fail(422, "GAME_NOT_YOURS", "Update your saved chess username before importing a different player's games.")
     await db.rollback()  # don't hold a DB transaction during provider network calls
     if body.mode == "pgn":
-        rows, checked = [{**parse_game(body.pgn, body.username), "raw_pgn": body.pgn, "source_verified": False,
+        rows, checked = [{**await asyncio.to_thread(parse_game,body.pgn,body.username), "raw_pgn": body.pgn, "source_verified": False,
                           "finished_at": None, "external_key": None, "canonical_url": None}], []
     elif body.provider == "chesscom":
         rows, checked = await chesscom_import(body.username, request.app.state.config.provider_user_agent,
@@ -101,13 +102,17 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
 
 
 @router.get("/games")
-async def list_games(request: Request, db: AsyncSession = Depends(database), limit: int = 50, offset: int = 0):
+async def list_games(request: Request, db: AsyncSession = Depends(database), limit: int = 50, offset: int = 0, before: UUID | None = None):
     _, user = await actor(request, db)
     if not 1 <= limit <= 100 or offset < 0:
         fail(422, "INVALID_PAGE")
-    games = (await db.scalars(select(Game).where(Game.owner_id == user.id, Game.hidden_at.is_(None))
-            .order_by(Game.created_at.desc(), Game.id.desc()).limit(limit+1).offset(offset))).all()
-    return {"games": [game_view(g) for g in games[:limit]], "nextOffset": offset+limit if len(games)>limit else None}
+    query=select(Game).where(Game.owner_id == user.id, Game.hidden_at.is_(None))
+    if before:
+        cursor=await own_game(db,user.id,before)
+        query=query.where(or_(Game.created_at<cursor.created_at,(Game.created_at==cursor.created_at)&(Game.id<cursor.id)))
+    games=(await db.scalars(query.order_by(Game.created_at.desc(),Game.id.desc()).limit(limit+1).offset(0 if before else offset))).all()
+    return {"games":[game_view(g) for g in games[:limit]],"nextOffset":offset+limit if len(games)>limit and not before else None,
+            "nextCursor":games[limit-1].id if len(games)>limit else None}
 
 
 @router.get("/games/{game_id}")
@@ -133,6 +138,12 @@ class PositionInput(BaseModel):
     question: str = Field(default="", max_length=80)
     note: str = Field(default="", max_length=240)
     includeLink: bool = False
+
+    @field_validator("question","note")
+    @classmethod
+    def no_nul(cls,value):
+        if "\x00" in value:raise ValueError("Invalid text")
+        return value
 
 
 class DraftInput(PositionInput):

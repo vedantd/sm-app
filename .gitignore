@@ -43,3 +43,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /.samemove/
+
+# Playwright browser artifacts
+/test-results/
+/playwright-report/
+/playwright/.cache/

@@ -6,20 +6,35 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
 import { useApp } from "@/lib/store";
+import { v1Mode,v1Request } from "@/lib/api/compat";
+import type { ChallengeView } from "@/lib/social-types";
 import { positionResults, resultDate } from "@/lib/position-results";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 
 type Filter = "all" | "new" | "waiting" | "unshared" | "closed";
 export default function Responses() {
-  const { sent } = useApp();
+  const { sent,user } = useApp();
+  const [history,setHistory]=useState<{owner?:string;positions:ChallengeView[];cursor:string|null}|null>(null);
+  const [historyBusy,setHistoryBusy]=useState(false);
+  const [historyError,setHistoryError]=useState("");
+  const older=history?.owner===user?.id?history:null;
+  const cursor=older?older.cursor:sent.length===100?sent.at(-1)?.token:null;
+  async function loadOlder(){
+    if(!cursor||historyBusy)return;
+    setHistoryBusy(true);setHistoryError("");
+    try{
+      const page=await v1Request<{positions:ChallengeView[];nextCursor:string|null}>("/history/responses?before="+encodeURIComponent(cursor));
+      setHistory({owner:user?.id,positions:[...(older?.positions||[]),...page.positions],cursor:page.nextCursor});
+    }catch(e){setHistoryError(e instanceof Error?e.message:"Could not load older positions.");}finally{setHistoryBusy(false);}
+  }
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const positions = useMemo(
     () =>
-      sent
+      [...sent,...(older?.positions||[]).filter(c=>!sent.some(x=>x.token===c.token))]
         .map((c, i) => ({ c, results: positionResults(c), i }))
         .sort((a, b) => b.results.latest - a.results.latest || a.i - b.i),
-    [sent],
+    [sent,older],
   );
   const newMoves = positions.reduce((n, { results: r }) => n + r.unread, 0);
   const totalReplies = positions.reduce(
@@ -261,6 +276,8 @@ export default function Responses() {
             )}
           </div>
         )}
+        {historyError && <p className="feedback" role="alert">{historyError}</p>}
+        {v1Mode && cursor && <Button variant="secondary" disabled={historyBusy} onClick={()=>void loadOlder()}>{historyBusy?"Loading…":"Load older positions"}</Button>}
       </main>
       <BottomNav />
     </PhoneShell>

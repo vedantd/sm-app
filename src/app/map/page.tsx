@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { MapChip } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { PhoneShell } from "@/components/PhoneShell";
@@ -28,6 +29,7 @@ const createFlow = [
 ];
 
 export default function ScreenMapPage() {
+  if(process.env.NEXT_PUBLIC_SAMEMOVE_V1==="1")notFound();
   return (
     <PhoneShell bg="violet" className="wide">
       <div className="dashboard screen-map flex flex-1 flex-col px-5 pb-8 pt-2">
