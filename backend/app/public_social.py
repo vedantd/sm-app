@@ -1,0 +1,242 @@
+"""Opt-in public social layer. Never serialize private game or attempt data.
+
+The existing link token remains the play destination. Listing/unlisting does not
+change the one-attempt or friend/group permission model. Public engagement is
+attributed on first submission, not by retroactively reclassifying attempts.
+"""
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from .auth import actor, now
+from .challenges import closed, own_challenge
+from .db import database
+from .errors import fail
+from .models import Attempt, Block, Challenge, Follow, Share, User
+from .social_policy import blocked
+
+router = APIRouter()
+PAGE_SIZE = 24
+
+
+class VisibilityBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+def visible_to(uid, owner):
+    """A SQL predicate usable in a feed or a follower directory."""
+    if uid is None:
+        return True
+    return ~exists(select(1).select_from(Block).where(or_(
+        (Block.blocker_id == uid) & (Block.blocked_id == owner),
+        (Block.blocked_id == uid) & (Block.blocker_id == owner),
+    )))
+
+
+def public_conditions():
+    return (
+        Challenge.listed_at.is_not(None), Challenge.closed_at.is_(None),
+        or_(Challenge.expires_at.is_(None), Challenge.expires_at > now()),
+        Share.kind == "link", Share.revoked_at.is_(None),
+        User.public_profile.is_(True), User.status == "active", User.handle.is_not(None),
+    )
+
+
+def public_rows(*columns):
+    return (select(*columns).select_from(Challenge)
+            .join(Share, Share.challenge_id == Challenge.id)
+            .join(User, User.id == Challenge.owner_id).where(*public_conditions()))
+
+
+def played_count():
+    respondent = aliased(User)
+    return (select(func.count(Attempt.id)).select_from(Attempt)
+            .join(respondent, respondent.id == Attempt.respondent_id)
+            .where(Attempt.challenge_id == Challenge.id, Attempt.public_attempt.is_(True),
+                   respondent.status == "active").correlate(Challenge).scalar_subquery())
+
+
+async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
+    count = played_count()
+    # Deliberate projection: no actual move, note, PGN, source link, player IDs of responders or private totals.
+    query = public_rows(Challenge.id, Share.id, User.handle, Challenge.question, Challenge.fen,
+                        Challenge.side_to_move, Challenge.move_number, Challenge.listed_at,
+                        count.label("plays"), Challenge.owner_id).where(visible_to(uid, Challenge.owner_id))
+    if owner is not None:
+        query = query.where(Challenge.owner_id == owner)
+    if order == "following":
+        query = query.where(exists(select(1).select_from(Follow).where(
+            Follow.follower_id == uid, Follow.followed_id == Challenge.owner_id)))
+    if order == "popular":
+        query = query.order_by(count.desc())
+    query = query.order_by(Challenge.listed_at.desc(), Challenge.id.desc())
+    rows = (await db.execute(query.offset(offset).limit(PAGE_SIZE + 1))).all()
+    played = set()
+    if uid and rows:
+        played = set((await db.scalars(select(Attempt.challenge_id).where(
+            Attempt.respondent_id == uid, Attempt.challenge_id.in_([r[0] for r in rows])))).all())
+    return {
+        "items": [{"id": cid, "token": sid, "creator": handle, "question": question,
+                   "fen": fen, "sideToMove": side, "moveNumber": move,
+                   "publishedAt": int(listed.timestamp() * 1000), "plays": n,
+                   "played": cid in played, "own": uid == owner_id}
+                  for cid, sid, handle, question, fen, side, move, listed, n, owner_id in rows[:PAGE_SIZE]],
+        "nextOffset": offset + PAGE_SIZE if len(rows) > PAGE_SIZE and offset + PAGE_SIZE <= 1000 else None,
+    }
+
+
+async def profile_for(db, handle, uid):
+    owner = await db.scalar(select(User).where(User.handle == handle.lower(), User.status == "active"))
+    if (not owner or (not owner.public_profile and uid != owner.id)
+            or (uid is not None and await blocked(db, uid, owner.id))):
+        fail(404, "NOT_FOUND")
+    return owner
+
+
+async def follow_count(db, owner, *, incoming):
+    peer = Follow.follower_id if incoming else Follow.followed_id
+    anchor = Follow.followed_id if incoming else Follow.follower_id
+    return int(await db.scalar(select(func.count()).select_from(Follow).join(User, User.id == peer)
+                               .where(anchor == owner, User.status == "active", User.public_profile.is_(True))) or 0)
+
+
+@router.get("/public/profiles/{handle}")
+async def profile(handle: str, request: Request, db: AsyncSession = Depends(database),
+                  order: Literal["recent", "popular"] = "recent", offset: int = Query(0, ge=0, le=1000)):
+    _, viewer = await actor(request, db, required=False, named=False)
+    uid = viewer.id if viewer else None
+    owner = await profile_for(db, handle, uid)
+    visible = public_rows(Challenge.id).where(Challenge.owner_id == owner.id).subquery()
+    positions = int(await db.scalar(select(func.count()).select_from(visible)) or 0)
+    totals = (await db.execute(select(func.count(Attempt.id), func.count(func.distinct(Attempt.respondent_id)))
+                              .join(User, User.id == Attempt.respondent_id)
+                              .where(Attempt.challenge_id.in_(select(visible.c.id)),
+                                     Attempt.public_attempt.is_(True), User.status == "active"))).one()
+    return {"id": owner.id, "handle": owner.handle, "enabled": owner.public_profile, "own": uid == owner.id,
+            "isFollowing": bool(uid and await db.get(Follow, (uid, owner.id))),
+            "canFollow": bool(viewer and viewer.handle and viewer.public_profile and uid != owner.id),
+            "stats": {"positions": positions, "movesReceived": totals[0], "playersReached": totals[1],
+                      "followers": await follow_count(db, owner.id, incoming=True),
+                      "following": await follow_count(db, owner.id, incoming=False)},
+            **await public_positions(db, uid, owner=owner.id, order=order, offset=offset)}
+
+
+@router.get("/public/profiles/{handle}/{direction}")
+async def network(handle: str, direction: Literal["followers", "following"], request: Request,
+                  db: AsyncSession = Depends(database), offset: int = Query(0, ge=0, le=1000)):
+    _, viewer = await actor(request, db, required=False, named=False)
+    uid = viewer.id if viewer else None
+    owner = await profile_for(db, handle, uid)
+    incoming = direction == "followers"
+    anchor = Follow.followed_id if incoming else Follow.follower_id
+    peer = Follow.follower_id if incoming else Follow.followed_id
+    rows = (await db.execute(select(User.id, User.handle).select_from(Follow).join(User, User.id == peer)
+              .where(anchor == owner.id, User.public_profile.is_(True), User.status == "active",
+                     User.handle.is_not(None), visible_to(uid, User.id))
+              .order_by(Follow.created_at.desc(), User.id).offset(offset).limit(PAGE_SIZE + 1))).all()
+    return {"items": [{"id": r[0], "handle": r[1]} for r in rows[:PAGE_SIZE]],
+            "nextOffset": offset + PAGE_SIZE if len(rows) > PAGE_SIZE and offset + PAGE_SIZE <= 1000 else None}
+
+
+@router.put("/public/profiles/{handle}/follow")
+async def follow(handle: str, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    owner = await profile_for(db, handle, user.id)
+    if owner.id == user.id:
+        fail(422, "INVALID_TARGET")
+    if not user.public_profile:
+        fail(409, "PUBLIC_PROFILE_REQUIRED", "Enable your public profile before following someone.")
+    if not await db.get(Follow, (user.id, owner.id)):
+        count = await db.scalar(select(func.count()).select_from(Follow).where(Follow.follower_id == user.id))
+        if count >= 1000:
+            fail(409, "FOLLOW_LIMIT", "You can follow up to 1,000 people during the beta.")
+        db.add(Follow(follower_id=user.id, followed_id=owner.id))
+    await db.commit()
+    return {"following": True}
+
+
+@router.delete("/public/profiles/{handle}/follow", status_code=204)
+async def unfollow(handle: str, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    # Unfollowing is idempotent, even if the other profile disappeared.
+    owner = await db.scalar(select(User.id).where(User.handle == handle.lower()))
+    if owner is not None:
+        await db.execute(delete(Follow).where(Follow.follower_id == user.id, Follow.followed_id == owner))
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/me/public-profile")
+async def visibility(request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    return {"enabled": user.public_profile}
+
+
+@router.put("/me/public-profile")
+async def set_visibility(body: VisibilityBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    user.public_profile = body.enabled
+    if not body.enabled:
+        # Opt-out is deliberately separate from link revocation. Existing link recipients retain access.
+        await db.execute(update(Challenge).where(Challenge.owner_id == user.id, Challenge.listed_at.is_not(None)).values(listed_at=None))
+        await db.execute(delete(Follow).where(or_(Follow.follower_id == user.id, Follow.followed_id == user.id)))
+    await db.commit()
+    return {"enabled": user.public_profile}
+
+
+@router.put("/challenges/{cid}/listing")
+async def list_position(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    c = await own_challenge(db, user.id, cid, True)
+    if closed(c):
+        fail(409, "CHALLENGE_CLOSED")
+    share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)))
+    if not share:
+        count = await db.scalar(select(func.count()).select_from(Share).where(Share.challenge_id == cid, Share.kind == "link"))
+        if count >= 50:
+            fail(409, "LINK_ROTATION_LIMIT")
+        share = Share(challenge_id=cid)
+        db.add(share)
+        await db.flush()
+    user.public_profile = True
+    c.listed_at = c.listed_at or now()
+    await db.commit()
+    return {"listed": True, "shareId": share.id}
+
+
+@router.delete("/challenges/{cid}/listing", status_code=204)
+async def unlist_position(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    c = await own_challenge(db, user.id, cid, True)
+    c.listed_at = None
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/public/positions")
+async def discover(request: Request, db: AsyncSession = Depends(database),
+                   order: Literal["recent", "popular", "following"] = "recent", offset: int = Query(0, ge=0, le=1000)):
+    _, viewer = await actor(request, db, required=False, named=False)
+    if order == "following" and (not viewer or not viewer.handle):
+        return {"items": [], "nextOffset": None}
+    return await public_positions(db, viewer.id if viewer else None, order=order, offset=offset)
+
+
+@router.get("/public/people")
+async def search_people(request: Request, db: AsyncSession = Depends(database), q: str = Query(min_length=2, max_length=18)):
+    _, viewer = await actor(request, db, required=False, named=False)
+    q = q.lower()
+    if not q.isascii() or not all(c.isalnum() or c == "_" for c in q):
+        return {"items": []}
+    # startswith autoescape treats underscores as literal, not SQL wildcards.
+    rows = (await db.execute(select(User.id, User.handle).where(User.public_profile.is_(True),
+             User.status == "active", User.handle.startswith(q, autoescape=True),
+             visible_to(viewer.id if viewer else None, User.id))
+             .order_by(User.handle).limit(PAGE_SIZE))).all()
+    return {"items": [{"id": r[0], "handle": r[1]} for r in rows]}

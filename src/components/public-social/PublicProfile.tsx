@@ -1,0 +1,139 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { BottomNav } from "@/components/BottomNav";
+import { Button } from "@/components/Button";
+import { Feedback, Notice } from "@/components/Flow";
+import { Logo } from "@/components/Logo";
+import { PhoneShell, TopBar, IconButton } from "@/components/PhoneShell";
+import { Rook } from "@/components/Rook";
+import { CopyField, FriendButton, ReportButton } from "@/components/social/Controls";
+import { PublicPositionCard } from "./PositionCard";
+import { ApiError, v1Mode } from "@/lib/api/compat";
+import { errorMessage } from "@/lib/errors";
+import { changeFollow, networkPeople, publicProfile, publicProfileHref, type PublicProfile as Profile, type Page, type PublicPerson, type NetworkOrder } from "@/lib/public-social";
+import { signInHref } from "@/lib/navigation";
+import { useApp } from "@/lib/store";
+
+export function PublicProfile({ handle }: { handle: string }) {
+  const app = useApp();
+  // Remount on identity change so account-specific permissions cannot survive sign-in/out.
+  return <PublicProfileBody key={handle + ":" + (app.user?.id ?? "guest")} handle={handle} />;
+}
+
+function PublicProfileBody({ handle }: { handle: string }) {
+  const { user, needsName } = useApp();
+  const [profile, setProfile] = useState<Profile>();
+  const [order, setOrder] = useState<"recent" | "popular">("recent");
+  const [network, setNetwork] = useState<NetworkOrder>();
+  const [error, setError] = useState("");
+  const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!v1Mode) return;
+    const controller = new AbortController();
+    publicProfile(handle, order, 0, controller.signal).then(p => {
+      if (controller.signal.aborted) return;
+      setProfile(p); setError(""); setMissing(false);
+    }).catch(e => {
+      if (controller.signal.aborted) return;
+      setMissing(e instanceof ApiError && e.status === 404); setError(errorMessage(e)); setProfile(undefined);
+    });
+    return () => controller.abort();
+  }, [handle, order, revision]);
+  async function follow() {
+    if (!profile || busy) return;
+    setBusy(true); setError("");
+    try {
+      await changeFollow(profile.handle, !profile.isFollowing);
+      setRevision(n => n + 1);
+      // Update immediately only after the authenticated request succeeds.
+      setProfile(p => p ? { ...p, isFollowing: !p.isFollowing, stats: { ...p.stats, followers: Math.max(0, p.stats.followers + (p.isFollowing ? -1 : 1)) } } : p);
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
+  async function more() {
+    if (!profile || profile.nextOffset === null || busy) return;
+    setBusy(true); setError("");
+    try {
+      const page = await publicProfile(handle, order, profile.nextOffset);
+      setProfile(p => p ? { ...page, items: [...p.items, ...page.items.filter(i => !p.items.some(old => old.id === i.id))] } : p);
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
+  if (!v1Mode || missing) return <Notice title="Profile unavailable" href="/discover" action="Discover positions">This profile may not be public.</Notice>;
+  const signin = signInHref(needsName ? "/username" : "/sign-in", publicProfileHref(handle));
+  return (
+    <PhoneShell className="wide">
+      <TopBar left={<IconButton label="Discover" href="/discover">←</IconButton>} center={<Logo />} />
+      <main className="flow public-profile-main">
+        {!profile ? <section className="panel space-y-3" role="status">
+          {error ? <><Feedback error={error} /><Button onClick={() => setRevision(n => n + 1)}>Retry</Button></> : "Loading profile…"}
+        </section> : <>
+          <section className="public-profile-hero">
+            <div className="flex items-center gap-4">
+              <Rook color="violet" size={90} className="shrink-0 -rotate-6" />
+              <div className="min-w-0">
+                <p className="eyebrow">{profile.enabled ? "Public profile" : "Private profile"}</p>
+                <h1 className="title !text-3xl break-words">@{profile.handle}</h1>
+              </div>
+            </div>
+            <div className="public-stats" aria-label="Public profile statistics">
+              <div className="public-primary-stat"><strong>{profile.stats.movesReceived.toLocaleString()}</strong><span>Moves received</span></div>
+              <div className="public-secondary-stats">
+                <div><strong>{profile.stats.positions.toLocaleString()}</strong><span>Positions</span></div>
+                <button type="button" disabled={!profile.enabled} onClick={() => setNetwork(v => v === "followers" ? undefined : "followers")} aria-pressed={network === "followers"}><strong>{profile.stats.followers.toLocaleString()}</strong><span>Followers</span></button>
+                <button type="button" disabled={!profile.enabled} onClick={() => setNetwork(v => v === "following" ? undefined : "following")} aria-pressed={network === "following"}><strong>{profile.stats.following.toLocaleString()}</strong><span>Following</span></button>
+              </div>
+              <p className="sub text-center">{profile.stats.playersReached.toLocaleString()} distinct players on currently public positions</p>
+            </div>
+            {profile.own ? <Button variant="secondary" href="/profile">Profile settings</Button> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
+              <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
+              <><Button variant="secondary" href="/profile">Enable your profile to follow</Button><p className="sub">Following is public. Friendships remain separate and private.</p></>}
+            {profile.enabled && <CopyField label="Public profile link" value={location.origin + publicProfileHref(profile.handle)} />}
+            {!profile.own && user && <div className="flex flex-wrap gap-3 items-center"><FriendButton person={profile} /><Link className="text-sm font-bold underline" href={"/people/" + profile.id}>Friend settings</Link><ReportButton subject={"player:" + profile.id} /></div>}
+            <Feedback error={error} />
+          </section>
+          {network ? <NetworkList key={handle + network + revision} handle={handle} direction={network} onClose={() => setNetwork(undefined)} /> : <section className="space-y-3" aria-label="Public positions">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="section-title">Positions</h2>
+              <div className="flex gap-1" aria-label="Sort positions">
+                {(["recent", "popular"] as const).map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { setOrder(o); }}>{o === "recent" ? "Recent" : "Popular"}</button>)}
+              </div>
+            </div>
+            {!profile.items.length ? <div className="panel space-y-3"><p className="font-bold">No public positions yet.</p><p className="sub">{profile.own ? "Publish a position from a finished game to start your public collection." : "Follow to find their next public position."}</p>{profile.own && <Button href="/games">Find a position</Button>}</div> : <div className="public-position-grid">{profile.items.map(p => <PublicPositionCard key={p.id} position={p} showCreator={false} />)}</div>}
+            {profile.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
+          </section>}
+        </>}
+      </main>
+      {user && <BottomNav />}
+    </PhoneShell>
+  );
+}
+
+function NetworkList({ handle, direction, onClose }: { handle: string; direction: NetworkOrder; onClose: () => void }) {
+  const [page, setPage] = useState<Page<PublicPerson>>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    networkPeople(handle, direction, 0, controller.signal).then(p => { if (!controller.signal.aborted) { setPage(p); setError(""); } }).catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
+    return () => controller.abort();
+  }, [handle, direction, revision]);
+  async function more() {
+    if (!page || page.nextOffset === null || busy) return;
+    setBusy(true);
+    try {
+      const next = await networkPeople(handle, direction, page.nextOffset);
+      setPage(p => p ? { ...next, items: [...p.items, ...next.items.filter(i => !p.items.some(old => old.id === i.id))] } : next);
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
+  return <section className="panel space-y-3">
+    <div className="flex justify-between items-center"><h2 className="section-title capitalize">{direction}</h2><button className="chip" onClick={onClose}>Close</button></div>
+    {error ? <><Feedback error={error} /><Button variant="secondary" onClick={() => setRevision(n => n + 1)}>Retry</Button></> : !page ? <p role="status">Loading…</p> : !page.items.length ? <p className="sub">No people here yet.</p> : page.items.map(p => <Link href={publicProfileHref(p.handle)} className="account-row" key={p.id}><Rook size={32} color="violet" /><strong>@{p.handle}</strong><span className="ml-auto">›</span></Link>)}
+    {page?.nextOffset != null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
+  </section>;
+}

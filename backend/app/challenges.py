@@ -160,7 +160,8 @@ async def create_link(cid: UUID, request: Request, db: AsyncSession = Depends(da
 @router.delete("/challenges/{cid}/shares/link", status_code=204)
 async def revoke_link(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
-    await own_challenge(db, user.id, cid, True)
+    challenge = await own_challenge(db, user.id, cid, True)
+    challenge.listed_at = None
     await db.execute(update(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)).values(revoked_at=now()))
     await db.commit()
     return Response(status_code=204)
@@ -171,6 +172,7 @@ async def close(cid: UUID, request: Request, db: AsyncSession = Depends(database
     _, user = await actor(request, db)
     challenge = await own_challenge(db, user.id, cid, True)
     challenge.closed_at = challenge.closed_at or now()
+    challenge.listed_at = None
     await db.commit()
     return await view_owner(db, challenge)
 
@@ -286,7 +288,10 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
     if not await active_share(db,share,challenge,user.id):
         fail(404,"NOT_FOUND")
     uci, san = legal_move(challenge.fen, body.uci)
-    attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san)
+    # Only a new submission through an explicitly listed public link is public engagement.
+    # A previously submitted private move is never reclassified by opening a public link.
+    attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san,
+                      public_attempt=bool(share.kind == "link" and challenge.listed_at is not None and owner.public_profile))
     db.add(attempt)
     await db.flush()
     if share.kind == "link":

@@ -244,3 +244,62 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     for(const context of contexts)await context.close().catch(()=>{});
   }
 });
+
+test("public publishing, profile counts, directional follow and following feed", async ({ browser }) => {
+  const data = JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as { accounts: { id: string; handle: string; token: string }[] };
+  const [author, follower] = data.accounts.slice(8);
+  const contexts = await Promise.all([browser.newContext({viewport:{width:1280,height:900}}), browser.newContext({viewport:{width:390,height:844}}), browser.newContext()]);
+  try {
+    for (const [i, account] of [author, follower].entries()) await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    async function api(i:number,path:string,method="GET",body?:unknown,key?:string) {
+      const request=contexts[i].request;
+      const session=await (await request.get(origin+"/api/v1/session")).json();
+      const headers:Record<string,string>={ origin, "x-csrf-token": session.csrfToken ?? "" };
+      if(key)headers["Idempotency-Key"]=key;
+      const response=await request.fetch(origin+"/api/v1"+path,{method,headers,...(body===undefined?{}:{data:body})});
+      expect(response.ok(),path+" "+await response.text()).toBeTruthy();
+      return response.status() === 204 ? undefined : response.json();
+    }
+    const {games}=await api(0,"/games/import","POST",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
+    const {id:challenge}=await api(0,"/challenges","POST",{gameId:games[0].id,plyIndex:0,question:"Public browser puzzle",note:"private until played"},"browser-public-"+author.id);
+    const [a,b,guest]=await Promise.all(contexts.map(c=>c.newPage()));
+    await a.goto(origin+"/create/share?token="+challenge);
+    await a.getByRole("button",{name:"Publish to profile"}).click();
+    await a.getByRole("button",{name:"Confirm public publish"}).click();
+    await expect(a.getByText("Published to your profile",{exact:true})).toBeVisible();
+    await guest.goto(origin+"/u/"+author.handle);
+    await expect(guest.getByRole("heading",{name:"@"+author.handle})).toBeVisible();
+    await expect(guest.getByText("Public browser puzzle",{exact:true})).toBeVisible();
+    await expect(guest.getByText("private until played")).toHaveCount(0);
+    await expect(guest.getByRole("link",{name:"Sign in to follow"})).toBeVisible();
+    await b.goto(origin+"/profile");
+    await b.getByRole("button",{name:"Enable public profile"}).click();
+    await expect(b.getByRole("link",{name:"View public profile"})).toBeVisible();
+    await b.goto(origin+"/u/"+author.handle);
+    await b.getByRole("button",{name:"Follow",exact:true}).click();
+    await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
+    await b.goto(origin+"/discover");
+    await expect(b.getByRole("button",{name:"Following",exact:true})).toHaveAttribute("aria-pressed","true");
+    await b.getByRole("link",{name:/Public browser puzzle/}).click();
+    await b.getByRole("link",{name:"Play your move"}).click();
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Lock in d4"}).click();
+    await expect(b).toHaveURL(/\/reveal\//);
+    await a.goto(origin+"/u/"+author.handle);
+    await expect(a.locator(".public-primary-stat")).toContainText("1");
+    await expect(a.getByRole("button",{name:"1 Followers"})).toBeVisible();
+    await b.goto(origin+"/u/"+author.handle);
+    await b.getByRole("button",{name:"Following · Unfollow"}).click();
+    await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();
+    await b.goto(origin+"/discover");
+    await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
+    await a.goto(origin+"/create/share?token="+challenge);
+    await a.getByRole("button",{name:"Remove from profile"}).click();
+    await expect(a.getByRole("button",{name:"Publish to profile"})).toBeVisible();
+    await guest.goto(origin+"/u/"+author.handle);
+    await expect(guest.getByText("No public positions yet.",{exact:true})).toBeVisible();
+  } finally {
+    for(const context of contexts) await context.close().catch(()=>{});
+  }
+});

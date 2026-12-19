@@ -22,6 +22,7 @@ class User(Base, Timestamped):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     handle: Mapped[str | None] = mapped_column(String(18), unique=True)
     status: Mapped[str] = mapped_column(String(10), default="active")
+    public_profile: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     __table_args__ = (
         CheckConstraint("handle IS NULL OR handle ~ '^[a-z0-9_]{3,18}$'", name="handle_format"),
@@ -129,8 +130,10 @@ class Challenge(Base, Timestamped):
     private_note: Mapped[str] = mapped_column(String(240))
     include_source_link: Mapped[bool] = mapped_column(Boolean)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    __table_args__ = (ForeignKeyConstraint(["game_id", "owner_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),)
+    __table_args__ = (ForeignKeyConstraint(["game_id", "owner_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),
+                      Index("listed_challenges_recent", "listed_at", "id", postgresql_where=text("listed_at IS NOT NULL")))
 
 
 class Share(Base, Timestamped):
@@ -158,6 +161,7 @@ class Attempt(Base, Timestamped):
     uci: Mapped[str] = mapped_column(String(5))
     san: Mapped[str] = mapped_column(String(20))
     author_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    public_attempt: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     __table_args__ = (UniqueConstraint("challenge_id", "respondent_id"), UniqueConstraint("id", "challenge_id", "respondent_id"))
 
 
@@ -229,6 +233,13 @@ class Friendship(Base, Timestamped):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     __table_args__ = (UniqueConstraint("user_low", "user_high"), CheckConstraint("user_low < user_high AND ((requester_id = user_low AND addressee_id = user_high) OR (requester_id = user_high AND addressee_id = user_low))", name="friend_pair"),
                       CheckConstraint("status IN ('pending','accepted','declined','cancelled')", name="friend_state"))
+
+
+class Follow(Base, Timestamped):
+    __tablename__ = "follows"
+    follower_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    followed_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    __table_args__ = (CheckConstraint("follower_id <> followed_id", name="no_self_follow"),)
 
 
 class Block(Base, Timestamped):

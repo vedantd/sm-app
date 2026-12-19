@@ -160,6 +160,8 @@ def create_app(config: Settings):
     from .account import router as account
     app.include_router(account, prefix="/api/v1")
     app.include_router(push.router, prefix="/api/v1")
+    from .public_social import router as public_social
+    app.include_router(public_social, prefix="/api/v1")
     return app
 
 

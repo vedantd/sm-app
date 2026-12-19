@@ -3,12 +3,12 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import actor, now
 from .db import database
 from .errors import fail
-from .models import (Activity, Attempt, Block, Challenge, Delivery, Eligibility, Friendship,
+from .models import (Activity, Attempt, Block, Challenge, Delivery, Eligibility, Follow, Friendship,
     Group, GroupInvite, Membership, Message, PositionThread, Preference, Reaction, Report, Share, ThreadMute, User)
 from .social_policy import (active_share, attach_delivery, blocked, conversation, eligible, friends,
     friendship, member, thread_allowed, thread_for)
@@ -225,6 +225,9 @@ async def command(db,who,action,x):
             if row:await db.delete(row)
         else:
             if not row:db.add(Block(blocker_id=who,blocked_id=other))
+            await db.execute(delete(Follow).where(or_(
+                (Follow.follower_id==who)&(Follow.followed_id==other),
+                (Follow.follower_id==other)&(Follow.followed_id==who))))
             f=await friendship(db,who,other)
             if f:await clear_request_notices(db,f.id);await db.delete(f)
             # Permanently revoke unplayed direct deliveries and pending membership requests between pair.

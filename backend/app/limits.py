@@ -35,6 +35,10 @@ def policy(path, method):
         return "import", 6, 6, 60
     if path.endswith("/challenges") and method == "POST":
         return "publish", 20, 10, 3600
+    if path.endswith("/follow") and method != "GET":
+        return "follow", 40, 10, 3600
+    if path.endswith("/listing") and method != "GET":
+        return "public_listing", 30, 10, 3600
     if path.endswith("/compat/actions/friend"):
         return "friend", 20, 10, 3600
     if path.endswith(("/compat/actions/comment", "/compat/actions/reaction", "/compat/actions/chatSend")):

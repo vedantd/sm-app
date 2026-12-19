@@ -72,3 +72,17 @@ test("a move picked before sign-in is restored only if legal", () => {
   const promo = restoreMove("8/P7/8/8/8/8/8/k6K w - - 0 1", "a7a8n")!;
   assert.equal(promo.uci, "a7a8n");
 });
+
+import { destination } from "../src/lib/navigation";
+import { publicProfileHref, positionHref, type PublicPosition } from "../src/lib/public-social";
+
+test("public profile and discover return paths are allowlisted, not arbitrary redirects", () => {
+  assert.equal(destination("/u/vedant_123"), "/u/vedant_123");
+  assert.equal(destination("/discover"), "/discover");
+  assert.equal(destination("/u/../profile"), "/inbox");
+  assert.equal(publicProfileHref("vedant_123"), "/u/vedant_123");
+  const position: PublicPosition = { id: "challenge-1", token: "share-1", creator: "vedant", question: "What would you play?", fen: "", sideToMove: "w", moveNumber: 1, publishedAt: 0, plays: 1, played: false, own: false };
+  assert.equal(positionHref(position), "/c/share-1");
+  assert.equal(positionHref({ ...position, played: true }), "/c/share-1");
+  assert.equal(positionHref({ ...position, own: true }), "/responses/challenge-1");
+});

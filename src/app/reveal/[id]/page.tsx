@@ -63,6 +63,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
             <FriendButton person={{ id: c.owner, handle: c.creator }} />
           </div>
         )}
+        {c.publicListed && <Link className="text-sm font-bold underline" href={"/u/" + c.creator}>Follow @{c.creator} · View public profile</Link>}
         <Link className="text-sm font-bold underline" href={"/ending/" + c.token}>
           See how the game ended
         </Link>

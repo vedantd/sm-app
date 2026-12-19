@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { v1Mode } from "@/lib/api/compat";
 import { signInHref } from "@/lib/navigation";
 import { activeTab, navTabs, useNavBadges } from "./BottomNav";
 import { Logo } from "./Logo";
@@ -19,6 +20,7 @@ export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean 
         <nav aria-label="Main">
           {signedIn ? <SignedInLinks path={path} /> : (
             <>
+              {v1Mode && <Link href="/discover">Discover</Link>}
               <Link href="/#how-it-works">How it works</Link>
               {!["/sign-in", "/username"].includes(path) && (
                 <Link className="web-sign-in" href={signInHref("/sign-in", next)}>

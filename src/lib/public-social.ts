@@ -1,0 +1,45 @@
+import { v1Request } from "./api/compat";
+
+/** Public cards intentionally contain no answers, game IDs, notes or private audience data. */
+export type PublicPosition = {
+  id: string;
+  token: string;
+  creator: string;
+  question: string;
+  fen: string;
+  sideToMove: "w" | "b";
+  moveNumber: number;
+  publishedAt: number;
+  plays: number;
+  played: boolean;
+  own: boolean;
+};
+export type PublicPerson = { id: string; handle: string };
+export type Page<T> = { items: T[]; nextOffset: number | null };
+export type PublicProfile = PublicPerson & Page<PublicPosition> & {
+  enabled: boolean;
+  own: boolean;
+  isFollowing: boolean;
+  canFollow: boolean;
+  stats: { positions: number; movesReceived: number; playersReached: number; followers: number; following: number };
+};
+export type DiscoverOrder = "following" | "popular" | "recent";
+export type NetworkOrder = "followers" | "following";
+export const publicProfileHref = (handle: string) => "/u/" + encodeURIComponent(handle);
+export const positionHref = (p: PublicPosition) => p.own ? "/responses/" + p.id : "/c/" + p.token;
+export const profilePath = (handle: string) => "/public/profiles/" + encodeURIComponent(handle.toLowerCase());
+export const publicProfile = (handle: string, order: "recent" | "popular", offset: number, signal?: AbortSignal) =>
+  v1Request<PublicProfile>(`${profilePath(handle)}?order=${order}&offset=${offset}`, "GET", undefined, undefined, signal);
+export const discoverPositions = (order: DiscoverOrder, offset: number, signal?: AbortSignal) =>
+  v1Request<Page<PublicPosition>>(`/public/positions?order=${order}&offset=${offset}`, "GET", undefined, undefined, signal);
+export const networkPeople = (handle: string, direction: NetworkOrder, offset: number, signal?: AbortSignal) =>
+  v1Request<Page<PublicPerson>>(`${profilePath(handle)}/${direction}?offset=${offset}`, "GET", undefined, undefined, signal);
+export const searchPublicPeople = (q: string, signal?: AbortSignal) =>
+  v1Request<{ items: PublicPerson[] }>("/public/people?q=" + encodeURIComponent(q), "GET", undefined, undefined, signal);
+export const changeFollow = (handle: string, following: boolean) =>
+  v1Request(`${profilePath(handle)}/follow`, following ? "PUT" : "DELETE");
+export const changeListing = (id: string, listed: boolean) =>
+  v1Request(`/challenges/${encodeURIComponent(id)}/listing`, listed ? "PUT" : "DELETE");
+export const profileVisibility = () => v1Request<{ enabled: boolean }>("/me/public-profile");
+export const changePublicVisibility = (enabled: boolean) =>
+  v1Request<{ enabled: boolean }>("/me/public-profile", "PUT", { enabled });

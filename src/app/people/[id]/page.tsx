@@ -17,6 +17,7 @@ import {
   Status,
   useSocialAction,
 } from "@/components/social/Controls";
+import { PublicProfileLink } from "@/components/public-social/PublicProfileLink";
 import { relationship } from "@/lib/social-types";
 export default function Profile({
   params,
@@ -60,6 +61,7 @@ export default function Profile({
         label="Profile link"
         value={location.origin + "/people/" + person.id}
       />
+      <PublicProfileLink handle={person.handle} />
       {own && (
         <Button href="/profile/edit" variant="secondary">
           Edit profile

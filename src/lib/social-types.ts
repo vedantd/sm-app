@@ -141,6 +141,7 @@ export type ChallengeView = Challenge & {
   alreadyPlayed?: boolean;
   threadId?: string;
   linkId?: string;
+  publicListed?: boolean;
   progress?: string;
   unavailableReason?: string;
   sourceUnverified?: boolean;

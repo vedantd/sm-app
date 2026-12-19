@@ -25,7 +25,7 @@ ISSUER = "https://accounts.google.com"
 SAFE_ROUTES = re.compile(
     r"^/(?:|games|inbox(?:/[a-zA-Z0-9_-]+)?|requests(?:/sent)?|"
     r"profile(?:/(?:settings|edit|delete|lichess))?|responses(?:/[a-zA-Z0-9_-]+)?|"
-    r"people(?:/[a-zA-Z0-9_-]+)?|circles(?:/[a-zA-Z0-9_-]+)?|"
+    r"discover|u/[a-zA-Z0-9_]+|people(?:/[a-zA-Z0-9_-]+)?|circles(?:/[a-zA-Z0-9_-]+)?|"
     r"create/(?:import|find|link|pgn|moment/[a-zA-Z0-9_-]+|question|share)|"
     r"(?:c|play|reveal|ending|join|chat|talk)/[a-zA-Z0-9_-]+)$"
 )

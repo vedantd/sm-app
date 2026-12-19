@@ -1,6 +1,7 @@
 "use client";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { ListingControl } from "@/components/public-social/ListingControl";
 import { Button } from "@/components/Button";
 import { Feedback, Notice } from "@/components/Flow";
 import { ENGINE_FAILED, errorMessage } from "@/lib/errors";
@@ -503,7 +504,8 @@ function Results({
             Pick your own game
           </Button>
         ) : !results.closed ? (
-          <section className="result-management">
+          <section className="result-management space-y-4">
+            <ListingControl key={c.token} challenge={c} />
             {confirm ? (
               <div className="card card-error space-y-3">
                 <h2 className="font-extrabold text-lg">

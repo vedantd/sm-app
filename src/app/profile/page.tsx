@@ -6,6 +6,7 @@ import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { providerName } from "@/lib/imports";
+import { ProfileVisibility } from "@/components/public-social/ProfileVisibility";
 import { CopyField } from "@/components/social/Controls";
 
 export default function Profile() {
@@ -26,6 +27,7 @@ export default function Profile() {
           <h2>Your profile link</h2>
           <CopyField label="Your profile link" value={location.origin + "/people/" + user!.id} />
         </section>
+        {user && <ProfileVisibility key={user.id} handle={user.handle} />}
         <section className="account-section">
           <div className="flex items-center justify-between gap-2">
             <h2>Chess usernames</h2>

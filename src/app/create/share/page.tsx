@@ -14,6 +14,7 @@ import { SHARE_TARGET_KEY, useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import { PushPrompt } from "@/components/PushPrompt";
+import { ListingControl } from "@/components/public-social/ListingControl";
 import { PublicLinkShare } from "@/components/PublicLinkShare";
 
 /** The last private destination, per user, offered as the default next time. */
@@ -267,6 +268,7 @@ export default function SharePage({
               </>
             )}
           </div>
+          <ListingControl key={c.token} challenge={c} />
           <Button variant="secondary" href={"/responses/" + c.token}>
             Track results
           </Button>
