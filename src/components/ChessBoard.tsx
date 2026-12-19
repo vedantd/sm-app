@@ -1,11 +1,15 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState, type PointerEvent } from "react";
+import { Chess } from "chess.js";
 import { Piece, pieceNames } from "./Piece";
 import type { Square, PieceSymbol } from "chess.js";
 import { boardFromFen, tryMove } from "@/lib/chess-utils";
 import { gradeStyle, type GradeLabel } from "@/lib/grading";
 import { GradeIcon } from "./Grades";
+
+export type ArrowTone = "best" | "you" | "sender" | "threat" | "engine";
+export type Arrow = { from: string; to: string; tone: ArrowTone };
 
 type Props = {
   fen: string;
@@ -24,8 +28,62 @@ type Props = {
   marker?: { square: string; grade: GradeLabel };
   /** A square to ring, e.g. the piece a hint points at. */
   hint?: string;
+  arrows?: Arrow[];
   className?: string;
 };
+
+const DRAG_PX = 6;
+
+function centre(square: string, orientation: "w" | "b") {
+  const file = square.charCodeAt(0) - 97,
+    rank = Number(square[1]) - 1;
+  return orientation === "w"
+    ? { x: file + 0.5, y: 7 - rank + 0.5 }
+    : { x: 7 - file + 0.5, y: rank + 0.5 };
+}
+
+function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: "w" | "b" }) {
+  const id = useId();
+  return (
+    <svg className="board-arrows" viewBox="0 0 8 8" aria-hidden>
+      <defs>
+        {(["best", "you", "sender", "threat", "engine"] as const).map((tone) => (
+          <marker
+            key={tone}
+            id={id + tone}
+            viewBox="0 0 10 10"
+            refX="5"
+            refY="5"
+            markerWidth="3"
+            markerHeight="3"
+            orient="auto-start-reverse"
+          >
+            <path d="M0 0 L10 5 L0 10 z" className={"board-arrow-head arrow-" + tone} />
+          </marker>
+        ))}
+      </defs>
+      {arrows.map((a) => {
+        const s = centre(a.from, orientation),
+          e = centre(a.to, orientation);
+        const len = Math.hypot(e.x - s.x, e.y - s.y) || 1;
+        // Stop short so the head sits inside the target square.
+        const ex = e.x - ((e.x - s.x) / len) * 0.3,
+          ey = e.y - ((e.y - s.y) / len) * 0.3;
+        return (
+          <line
+            key={a.tone + a.from + a.to}
+            x1={s.x}
+            y1={s.y}
+            x2={ex}
+            y2={ey}
+            className={"board-arrow arrow-" + a.tone}
+            markerEnd={`url(#${id + a.tone})`}
+          />
+        );
+      })}
+    </svg>
+  );
+}
 
 export function ChessBoard({
   fen,
@@ -36,6 +94,7 @@ export function ChessBoard({
   highlightLast,
   marker,
   hint,
+  arrows = [],
   className = "",
 }: Props) {
   const boardId = useId();
@@ -44,13 +103,32 @@ export function ChessBoard({
     () => boardFromFen(fen, orientation),
     [fen, orientation],
   );
-  const [promotion, setPromotion] = useState<Square | null>(null);
+  const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const [notice, setNotice] = useState("");
+  const [drag, setDrag] = useState<{
+    from: Square;
+    piece: { type: PieceSymbol; color: "w" | "b" };
+    x: number;
+    y: number;
+    size: number;
+  } | null>(null);
+  const press = useRef<{ from: Square; x: number; y: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const sideToMove = fen.split(" ")[1];
+  const targets = useMemo(() => {
+    const from = drag?.from ?? selected;
+    if (!interactive || !from) return new Set<string>();
+    try {
+      return new Set(
+        new Chess(fen).moves({ square: from, verbose: true }).map((m) => m.to as string),
+      );
+    } catch {
+      return new Set<string>();
+    }
+  }, [fen, selected, drag?.from, interactive]);
 
-  function choose(to: Square, piece?: string) {
-    if (!selected) return;
-    const result = tryMove(fen, selected, to, piece);
+  function choose(from: Square, to: Square, piece?: string) {
+    const result = tryMove(fen, from, to, piece);
     if (!result) {
       setNotice("That move isn’t legal. Choose another square.");
       return;
@@ -60,7 +138,17 @@ export function ChessBoard({
     onMoveSelect?.(result);
   }
 
+  function attempt(from: Square, to: Square) {
+    const pawn =
+      board.flat().find((c) => c.square === from)?.piece?.type === "p";
+    if (pawn && /[18]$/.test(to) && tryMove(fen, from, to, "q")) {
+      setSelected(from);
+      setPromotion({ from, to });
+    } else choose(from, to);
+  }
+
   function onSquareClick(sq: Square, own: boolean) {
+    if (suppressClick.current) return;
     setNotice("");
     if (own) {
       setSelected(selected === sq ? null : sq);
@@ -70,34 +158,74 @@ export function ChessBoard({
       setNotice("Select one of your pieces first.");
       return;
     }
-    const pawn =
-      board.flat().find((c) => c.square === selected)?.piece?.type === "p";
-    if (pawn && /[18]$/.test(sq) && tryMove(fen, selected, sq, "q")) {
-      setPromotion(sq);
-    } else choose(sq);
+    attempt(selected, sq);
+  }
+
+  function onPointerDown(e: PointerEvent<HTMLButtonElement>, sq: Square, own: boolean) {
+    if (!own || e.button !== 0) return;
+    press.current = { from: sq, x: e.clientX, y: e.clientY, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: PointerEvent<HTMLButtonElement>) {
+    const p = press.current;
+    if (!p) return;
+    if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_PX) return;
+    p.moved = true;
+    const piece = board.flat().find((c) => c.square === p.from)?.piece;
+    if (!piece) return;
+    setDrag({
+      from: p.from,
+      piece,
+      x: e.clientX,
+      y: e.clientY,
+      size: e.currentTarget.getBoundingClientRect().width,
+    });
+  }
+  function onPointerUp(e: PointerEvent<HTMLButtonElement>) {
+    const p = press.current;
+    press.current = null;
+    setDrag(null);
+    if (!p?.moved) return;
+    // The click that follows a drag must not toggle the selection.
+    suppressClick.current = true;
+    setTimeout(() => (suppressClick.current = false), 0);
+    const target = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-square]")?.dataset.square as Square | undefined;
+    setNotice("");
+    if (target && target !== p.from) attempt(p.from, target);
   }
 
   return (
     <div className={`w-full ${className}`}>
-      <div className="overflow-hidden rounded-[10px] border-[2.5px] border-ink shadow-hard-sm">
+      <div className="relative overflow-hidden rounded-[10px] border-[2.5px] border-ink shadow-hard-sm">
         <div className="grid grid-cols-8">
           {board.map((row, ri) =>
             row.map((cell, fi) => {
               const isLight = (ri + fi) % 2 === 0;
-              const isSelected = selected === cell.square;
+              const isSelected = selected === cell.square || drag?.from === cell.square;
 
               const isLast =
                 highlightLast?.from === cell.square ||
                 highlightLast?.to === cell.square;
               const own =
                 !!cell.piece && cell.piece.color === sideToMove && interactive;
+              const target = targets.has(cell.square);
 
               return (
                 <button
                   key={cell.square}
                   type="button"
+                  data-square={cell.square}
                   disabled={!interactive || !!promotion}
                   onClick={() => onSquareClick(cell.square, own)}
+                  onPointerDown={(e) => onPointerDown(e, cell.square, own)}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={() => {
+                    press.current = null;
+                    setDrag(null);
+                  }}
                   style={
                     isLast && marker && !isSelected
                       ? { background: gradeStyle[marker.grade].color + "b3" }
@@ -111,7 +239,7 @@ export function ChessBoard({
                         : "bg-[var(--board-dark)]"
                   } ${isSelected || hint === cell.square ? "ring-2 ring-inset ring-ink" : ""} ${
                     isLast ? "ring-1 ring-inset ring-ink/30" : ""
-                  } ${hint === cell.square && !isSelected ? "animate-pulse" : ""} ${interactive ? "cursor-pointer active:brightness-95" : "cursor-default"}`}
+                  } ${hint === cell.square && !isSelected ? "animate-pulse" : ""} ${interactive ? "cursor-pointer active:brightness-95" : "cursor-default"} ${own ? "touch-none" : ""}`}
                   aria-label={cell.square}
                   aria-describedby={boardId + cell.square}
                   aria-pressed={interactive ? isSelected : undefined}
@@ -123,9 +251,17 @@ export function ChessBoard({
                       : "Empty"}
                   </span>
                   {cell.piece && (
-                    <span className="absolute inset-[7%]">
+                    <span
+                      className={`absolute inset-[7%] ${drag?.from === cell.square ? "opacity-30" : ""}`}
+                    >
                       <Piece {...cell.piece} />
                     </span>
+                  )}
+                  {target && (
+                    <span
+                      aria-hidden
+                      className={cell.piece ? "board-target-capture" : "board-target"}
+                    />
                   )}
                   {marker?.square === cell.square && (
                     <GradeIcon
@@ -149,7 +285,22 @@ export function ChessBoard({
             }),
           )}
         </div>
+        {arrows.length > 0 && <Arrows arrows={arrows} orientation={orientation} />}
       </div>
+      {drag && (
+        <span
+          aria-hidden
+          className="pointer-events-none fixed z-50"
+          style={{
+            left: drag.x - drag.size / 2,
+            top: drag.y - drag.size / 2,
+            width: drag.size,
+            height: drag.size,
+          }}
+        >
+          <Piece {...drag.piece} />
+        </span>
+      )}
       {notice && (
         <p className="mt-2 text-sm font-semibold" role="status">
           {notice}
@@ -169,7 +320,7 @@ export function ChessBoard({
                 type="button"
                 key={id}
                 className="chip"
-                onClick={() => choose(promotion, id)}
+                onClick={() => choose(promotion.from, promotion.to, id)}
               >
                 <span className="size-6">
                   <Piece
@@ -184,7 +335,10 @@ export function ChessBoard({
           <button
             type="button"
             className="mt-3 w-full text-sm font-bold"
-            onClick={() => setPromotion(null)}
+            onClick={() => {
+              setPromotion(null);
+              setSelected(null);
+            }}
           >
             Cancel
           </button>

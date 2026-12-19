@@ -10,8 +10,24 @@ import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
-import { tagStyle } from "@/lib/moments";
+import { confirmMoment, heuristicTags, neutralPrompt, tagStyle } from "@/lib/moments";
 import { useMoments } from "@/lib/use-moments";
+import { analyzePosition } from "@/lib/engine";
+import { formatScore } from "@/lib/grading";
+import type { PositionEval } from "@/lib/mock-data";
+
+type Check = "checking" | "yes" | "no" | "failed";
+const deep = new Map<string, Promise<PositionEval>>();
+/** Full-depth analysis of a position, once per session. */
+function deepCheck(fen: string) {
+  let job = deep.get(fen);
+  if (!job) {
+    job = analyzePosition(fen);
+    deep.set(fen, job);
+    job.catch(() => deep.delete(fen));
+  }
+  return job;
+}
 
 export default function Page({
   params,
@@ -55,7 +71,22 @@ function Picker({ game }: { game: Game }) {
       ),
     [suggestions],
   );
+  const [checks, setChecks] = useState<Record<number, Check>>({});
+  const [openAny, setOpenAny] = useState<boolean | null>(null);
+  const anyMove = openAny ?? (failed || (!!result && !suggestions.length));
   const m = moves[index];
+  async function verify(i: number): Promise<Check | undefined> {
+    const s = suggestions.find((x) => x.index === i);
+    if (!s) return;
+    if (checks[i] && checks[i] !== "checking") return checks[i];
+    setChecks((c) => ({ ...c, [i]: "checking" }));
+    const move = moves[i];
+    const outcome: Check = await deepCheck(move.before)
+      .then((e) => (confirmMoment(s.tag, move, e) ? "yes" : "no") as Check)
+      .catch(() => "failed" as Check);
+    setChecks((c) => ({ ...c, [i]: outcome }));
+    return outcome;
+  }
   if (!own.length)
     return (
       <Notice
@@ -69,9 +100,12 @@ function Picker({ game }: { game: Game }) {
   function select(i: number) {
     setIndex(i);
     setAfter(false);
+    void verify(i);
   }
-  function usePosition() {
-    const picked = suggestions.find((s) => s.index === index);
+  async function choosePosition() {
+    const found = suggestions.find((s) => s.index === index);
+    const check = found ? await verify(index) : undefined;
+    const picked = found && check === "no" ? { ...found, ...neutralPrompt } : found;
     const same = previous?.plyIndex === index;
     try {
       save({
@@ -149,34 +183,64 @@ function Picker({ game }: { game: Game }) {
                 ? ` · ${Math.round((progress[0] / progress[1]) * 100)}%`
                 : "…")}
         </p>
-        {suggestions.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {suggestions.map((s) => (
-              <button
-                key={s.index}
-                className="chip suggestion-chip"
-                aria-pressed={index === s.index}
-                onClick={() => select(s.index)}
-              >
+        {suggestions.map((s) => {
+          const check = checks[s.index];
+          const downgraded = check === "no";
+          const style = tagStyle[s.tag];
+          const prompt = downgraded ? neutralPrompt : s;
+          return (
+            <button
+              key={s.index}
+              className="moment-card"
+              aria-pressed={index === s.index}
+              onClick={() => select(s.index)}
+            >
+              <span className="moment-card-head">
                 <span
                   className="suggestion-glyph"
-                  style={{ background: tagStyle[s.tag].color }}
+                  style={{ background: downgraded ? "#8a8a8a" : style.color }}
                   aria-hidden
                 >
-                  {tagStyle[s.tag].glyph}
+                  {downgraded ? "·" : style.glyph}
                 </span>
-                {tagStyle[s.tag].label} · {moves[s.index].label}
-              </button>
-            ))}
-          </div>
-        )}
-        {suggestions.find((s) => s.index === index) && (
-          <p className="sub">
-            “{suggestions.find((s) => s.index === index)!.question}”
-          </p>
-        )}
+                <strong>{downgraded ? "Interesting moment" : style.label}</strong>
+                <span className="font-mono text-sm">{moves[s.index].label}</span>
+              </span>
+              <span className="moment-evidence">
+                <span className="moment-kicker">
+                  {heuristicTags.has(s.tag) && !downgraded ? "Rule of thumb" : "Engine says"}
+                </span>
+                {s.bestSan && s.bestSan !== moves[s.index].san
+                  ? `${s.bestSan} ${formatScore(s.best)} was available · ${moves[s.index].san} ${formatScore(s.played)}`
+                  : `${moves[s.index].san} keeps ${formatScore(s.played)}`}
+                <span className="text-ink/50">
+                  {" · "}
+                  {check === "yes"
+                    ? "confirmed at full depth"
+                    : check === "no"
+                      ? "not confirmed at full depth"
+                      : check === "checking"
+                        ? "checking at full depth…"
+                        : "quick scan"}
+                </span>
+              </span>
+              {prompt.question && (
+                <span className="moment-prompt">
+                  <span className="moment-kicker">Suggested prompt · edit next</span>
+                  “{prompt.question}”
+                </span>
+              )}
+            </button>
+          );
+        })}
       </section>
-      <div>
+      <details
+        className="reveal-more"
+        open={anyMove}
+        onToggle={(e) => setOpenAny(e.currentTarget.open)}
+      >
+        <summary>Pick any move</summary>
+        <div className="reveal-more-body">
         <div className="flex items-center justify-between">
           <p className="eyebrow">
             {after ? "After" : "Before"} {m.label}
@@ -205,7 +269,8 @@ function Picker({ game }: { game: Game }) {
           current={index}
           onChange={select}
         />
-      </div>
+        </div>
+      </details>
       <p className="sub">
         {m.color === side ? (
           <>
@@ -217,8 +282,8 @@ function Picker({ game }: { game: Game }) {
         )}
       </p>
       <Feedback error={error} />
-      <Button disabled={m.color !== side} onClick={usePosition}>
-        Use this position
+      <Button disabled={m.color !== side || checks[index] === "checking"} onClick={() => void choosePosition()}>
+        {checks[index] === "checking" ? "Checking with Stockfish…" : "Use this position"}
       </Button>
     </Flow>
   );

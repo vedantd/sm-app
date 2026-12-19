@@ -32,7 +32,9 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await a.getByRole("button",{name:"Use this position"}).click();
     await a.getByPlaceholder("What would you play?").fill("Browser smoke: What would you play?");
     await a.getByRole("button",{name:"Continue"}).click();
-    // The share link is created automatically when the share page opens.
+    // Private sends never create a public link; the sender asks for one.
+    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
+    await a.getByRole("button",{name:"Create a public link"}).click();
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share=link.split("/").at(-1)!;
@@ -195,7 +197,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await b.goto(origin+"/inbox");
     const list=b.getByRole("region",{name:"Inbox conversations"});
     const row=list.locator('a[href="/chat/person-'+sender.id+'"]');
-    await expect(row).toContainText("♟ @"+sender.handle+" sent you a position");
+    await expect(row).toContainText("♟ New position · Direct puzzle");
     await expect(row).toHaveClass(/chat-row-unread/);
     const banner=b.getByRole("link",{name:new RegExp("@"+sender.handle+" is waiting on your move")});
     await expect(banner).toBeVisible();

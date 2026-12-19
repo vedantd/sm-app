@@ -7,6 +7,7 @@ import {
   gradeStyle,
   gradeText,
   scoreOf,
+  senderVerdict,
   verdict,
   winChance,
   type Participant,
@@ -117,7 +118,11 @@ test("other verdicts: close calls, shared wins, and the sender calling it", () =
   );
   assert.equal(
     judge([sender("a2a4"), friend("ana", "b2b4")], "ana").title,
-    "Great minds.",
+    "All good moves.",
+  );
+  assert.equal(
+    judge([sender("a2a4"), friend("ana", "a2a4")], "ana").line,
+    "You both found a4. Nobody's getting fooled today.",
   );
   assert.equal(
     judge([sender("a2a4"), friend("ana", "f2f4")], "ana").title,
@@ -148,4 +153,21 @@ test("verdicts are stable and need two graded players", () => {
   assert.deepEqual(judge(people, "ana"), judge(people, "ana"));
   const e = evaluationFor(position, ["a2a4"]);
   assert.equal(verdict(e, [friend("ana", "a2a4")], "ana", "x"), undefined);
+});
+
+test("sender verdict compares one friend's move with the game move", () => {
+  const e = evaluationFor(position, ["a2a4", "b2b4", "e2e4", "f2f4"]);
+  const sv = (sender: string, friend: string) =>
+    senderVerdict(e, { uci: sender }, { handle: "alisha", uci: friend }, "seed")!;
+  const missed = sv("e2e4", "a2a4");
+  assert.equal(missed.title, "@alisha found what you missed.");
+  assert.equal(missed.tone, "lose");
+  assert.match(missed.line, /a4 is best\. Your e4 was a mistake\./);
+  assert.equal(sv("a2a4", "f2f4").title, "@alisha missed it.");
+  assert.equal(sv("a2a4", "f2f4").tone, "win");
+  assert.equal(sv("e2e4", "e2e4").title, "@alisha fell for it too.");
+  assert.equal(sv("a2a4", "a2a4").title, "Great minds.");
+  assert.equal(sv("a2a4", "b2b4").title, "You both found it.");
+  assert.equal(sv("f2f4", "e2e4").title, "@alisha did better.");
+  assert.equal(sv("e2e4", "f2f4").title, "@alisha did worse.");
 });

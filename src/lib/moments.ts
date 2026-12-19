@@ -12,7 +12,7 @@
 import { Chess, type PieceSymbol, type Square } from "chess.js";
 import type { Moment } from "./chess-utils";
 import { scoreOf, winChance } from "./grading";
-import type { MoveEval } from "./mock-data";
+import type { MoveEval, PositionEval } from "./mock-data";
 
 export type MomentTag =
   | "missedMate"
@@ -29,6 +29,10 @@ export type Suggestion = {
   impact: number;
   question: string;
   note: string;
+  /** Mover-relative scores from the quick scan: best available, after the move played. */
+  best: number;
+  played: number;
+  bestSan?: string;
 };
 type Score = { cp?: number; mate?: number };
 
@@ -41,7 +45,7 @@ export const tagStyle: Record<
   missedWin: { label: "Missed win", glyph: "??", color: "#ca3431" },
   blunder: { label: "Blunder", glyph: "??", color: "#ca3431" },
   mistake: { label: "Mistake", glyph: "?", color: "#e58f2a" },
-  sacrifice: { label: "Sacrifice", glyph: "!!", color: "#26c2a3" },
+  sacrifice: { label: "Possible sacrifice", glyph: "!?", color: "#26c2a3" },
   onlyMove: { label: "Only move", glyph: "!", color: "#5c8bd6" },
   punish: { label: "Punish it", glyph: "★", color: "#5fb846" },
 };
@@ -174,7 +178,53 @@ export function suggestMoments(
         tag,
         impact: Math.round(impact * 10) / 10,
         ...copy[tag](m.san, playedBest),
+        best,
+        played: after,
+        bestSan: top[0]?.san,
       });
   }
   return out.sort((a, b) => b.impact - a.impact).slice(0, limit);
+}
+
+/** Tags judged by a material rule rather than measured by the engine. */
+export const heuristicTags = new Set<MomentTag>(["sacrifice"]);
+
+/** A neutral prompt for a moment whose tag the deeper check didn't confirm. */
+export const neutralPrompt = { question: "What would you play?", note: "" };
+
+/**
+ * Re-checks a quick-scan tag against a full analysis of the position before
+ * the move (every legal move scored). False when the deeper search disagrees.
+ */
+export function confirmMoment(
+  tag: MomentTag,
+  m: Pick<Moment, "before" | "uci">,
+  e: PositionEval,
+) {
+  const played = e.moves.find((x) => x.uci === m.uci);
+  if (!played || !e.moves.length) return false;
+  const best = scoreOf(e.moves[0]),
+    after = scoreOf(played);
+  const drop = Math.max(0, winChance(best) - winChance(after));
+  const second = e.moves[1] ? scoreOf(e.moves[1]) : undefined;
+  const gap = second === undefined ? 0 : winChance(best) - winChance(second);
+  const isBest = played.uci === e.best || drop < 2;
+  switch (tag) {
+    case "missedMate":
+      return e.moves[0].mate !== undefined && e.moves[0].mate > 0 && after < 9000;
+    case "foundMate":
+      return isBest && played.mate !== undefined && played.mate > 0;
+    case "missedWin":
+      return best >= 300 && after <= 100;
+    case "blunder":
+      return drop >= 20;
+    case "mistake":
+      return drop >= 10;
+    case "sacrifice":
+      return isBest && isSacrifice(m);
+    case "onlyMove":
+      return isBest && gap >= 15;
+    case "punish":
+      return best >= 200;
+  }
 }

@@ -32,6 +32,7 @@ export default function GamesPage() {
   const [username, setUsername] = useState(user?.chesscom || "");
   const [editing, setEditing] = useState(false);
   const saved = editing ? "" : user?.chesscom || "";
+  const returning = !!saved && games.length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -172,7 +173,31 @@ export default function GamesPage() {
           <p className="sub">
             Pick a finished game, then the moment you want friends to try.
           </p>
-          {saved && !editing ? (
+          {returning ? (
+            <div className="games-import-row">
+              <button
+                type="button"
+                className="chip"
+                disabled={busy}
+                onClick={() => void importRecent()}
+              >
+                {busy ? "Importing…" : "↻ Import new games"}
+              </button>
+              <span className="min-w-0 truncate">from @{saved}</span>
+              {v1Mode ? (
+                <Link className="underline" href="/profile/edit">
+                  Change
+                </Link>
+              ) : (
+                <button type="button" className="underline" onClick={() => setEditing(true)}>
+                  Change
+                </button>
+              )}
+              <Link className="underline" href="/create/import?source=lichess">
+                More ways
+              </Link>
+            </div>
+          ) : saved && !editing ? (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
                 className="!w-auto"
@@ -245,12 +270,14 @@ export default function GamesPage() {
             </p>
           )}
           <Feedback error={error} />
-          <Link
-            href="/create/import?source=lichess"
-            className="mt-3 inline-block text-sm font-bold underline"
-          >
-            More ways to import
-          </Link>
+          {!returning && (
+            <Link
+              href="/create/import?source=lichess"
+              className="mt-3 inline-block text-sm font-bold underline"
+            >
+              More ways to import
+            </Link>
+          )}
           {v1Mode && <PushPrompt context="games" />}
         </section>
         <section className="game-list">

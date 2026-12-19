@@ -4,8 +4,8 @@ import { use } from "react";
 import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
-import { Rook } from "@/components/Rook";
-import { CrownMark, Sparkle } from "@/components/Sparkles";
+import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
+import { Sparkle } from "@/components/Sparkles";
 import { Unavailable } from "@/components/ChallengeAccess";
 import { useChallenge } from "@/lib/use-challenge";
 
@@ -47,38 +47,28 @@ export default function InvitationPage({
             {kicker}
           </p>
         )}
-        <div className="relative mb-2 mt-2 flex items-center justify-center">
-          <Sparkle className="absolute -left-8 -top-2" size={16} />
-          <Sparkle className="absolute -right-6 top-4" size={12} />
-          <h1 className="rotate-[-3deg] text-center font-display text-[52px] font-extrabold leading-[0.95] tracking-tight text-ink">
+        <div className="relative mb-1 mt-2 flex items-center justify-center">
+          <Sparkle className="absolute -left-7 -top-1" size={14} />
+          <h1 className="rotate-[-3deg] text-center font-display text-[40px] font-extrabold leading-[0.95] tracking-tight text-ink">
             Your move.
           </h1>
-          <Sparkle className="absolute -bottom-1 left-1/2" size={10} />
+          <Sparkle className="absolute -right-6 top-3" size={11} />
         </div>
 
-        <div className="relative my-8 flex w-full items-center justify-center">
-          <div className="checker-band absolute inset-x-[-1.25rem] top-1/2 h-10 -translate-y-1/2 border-y-[3px] border-ink" />
-          <div className="relative z-10 grid h-44 w-44 place-items-center rounded-full border-[3px] border-ink bg-violet shadow-hard animate-float">
-            <CrownMark size={96} />
-            <Sparkle className="absolute right-6 top-8 text-white" size={12} />
-            <Sparkle className="absolute bottom-10 left-8" size={10} />
-          </div>
+        <div className="mt-3 w-full max-w-[380px] animate-pop">
+          <ChessBoard fen={challenge.fen} orientation={challenge.sideToMove} />
+          <MoveMeta sideToMove={challenge.sideToMove} moveNumber={challenge.moveNumber} />
         </div>
 
-        <div className="mb-8 flex w-full items-center gap-3 rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm animate-pop">
-          <Rook color="violet" size={44} />
-          <div>
-            <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-              @{challenge.creator} · MOVE {challenge.moveNumber}
-              {challenge.audience && challenge.audience !== "Personal chat" ? " · " + challenge.audience : ""}
-            </p>
-            <p className="text-[18px] font-extrabold text-ink">
-              {challenge.question}
-            </p>
-          </div>
+        <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
+          <p className="truncate font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
+            @{challenge.creator}
+            {challenge.audience && challenge.audience !== "Personal chat" ? " · " + challenge.audience : ""}
+          </p>
+          <p className="text-[18px] font-extrabold text-ink">{challenge.question}</p>
         </div>
 
-        <div className="mt-auto pt-6 w-full space-y-3">
+        <div className="mt-auto w-full max-w-[380px] space-y-3 pt-5">
           <Button href={path}>
             {action} <span aria-hidden>→</span>
           </Button>

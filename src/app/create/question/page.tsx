@@ -121,16 +121,16 @@ export default function QuestionPage() {
             ))}
           </div>
           <label>
-            <span className="eyebrow">Note, shown after they play · optional</span>
+            <span className="eyebrow">What were you thinking? Shown after they play · optional</span>
             <textarea
               className="field h-20 resize-none !text-sm"
-              placeholder="I only had eight seconds left…"
+              placeholder="I wanted to trade queens, but missed the knight jump…"
               maxLength={240}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
-          {draft.suggested && note !== draft.suggested.note && (
+          {draft.suggested?.note && note !== draft.suggested.note && (
             <button
               className="chip self-start !text-left"
               onClick={() => setNote(draft.suggested!.note)}

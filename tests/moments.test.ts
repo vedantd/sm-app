@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { lineMoments } from "../src/lib/chess-utils";
-import { isSacrifice, suggestMoments, tagStyle } from "../src/lib/moments";
+import { confirmMoment, isSacrifice, suggestMoments, tagStyle } from "../src/lib/moments";
 import type { MoveEval } from "../src/lib/mock-data";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -108,4 +108,21 @@ test("quiet games suggest nothing; ranking keeps the strongest first", () => {
   assert.equal(ranked.length, 1);
   assert.equal(ranked[0].tag, "missedMate");
   assert.ok(Object.values(tagStyle).every((t) => t.label && t.color));
+});
+
+test("a quick-scan tag is re-checked against a full analysis", () => {
+  const m = scholar[2]; // 2. Qh5
+  const full = (cp: number[]) => ({
+    engine: "test",
+    depth: 12,
+    best: "d1h5",
+    moves: [
+      { uci: "d1h5", san: "Qh5", cp: cp[0] },
+      { uci: "g1f3", san: "Nf3", cp: cp[1] },
+    ],
+  });
+  assert.equal(confirmMoment("onlyMove", m, full([300, -200])), true);
+  assert.equal(confirmMoment("onlyMove", m, full([30, 20])), false);
+  assert.equal(confirmMoment("blunder", m, full([30, 20])), false);
+  assert.equal(tagStyle.sacrifice.label, "Possible sacrifice");
 });

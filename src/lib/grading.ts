@@ -213,6 +213,97 @@ function list(names: string[]) {
     ? names.join("")
     : names.slice(0, -1).join(", ") + " and " + names.at(-1);
 }
+/**
+ * One friend's move against the sender's game move, phrased for the sender:
+ * "did they fall for it, or see what I missed?" Tone is from the sender's side.
+ */
+export function senderVerdict(
+  e: Evaluation,
+  sender: { uci: string },
+  friend: { handle: string; uci: string },
+  seed: string,
+): Verdict | undefined {
+  const s = e.grades[sender.uci],
+    f = e.grades[friend.uci];
+  if (!s || !f) return;
+  const at = "@" + friend.handle;
+  const best = e.bestSan;
+  const fText = gradeText[f.label].toLowerCase(),
+    sText = gradeText[s.label].toLowerCase();
+  const article = (t: string) => (/^[aeiou]/.test(t) ? "an " + t : "a " + t);
+  if (friend.uci === sender.uci) {
+    if (found(f))
+      return {
+        title: "Great minds.",
+        line: `${at} played ${f.san} too, the engine's choice.`,
+        winners: [],
+        tone: "even",
+      };
+    return {
+      title: `${at} fell for it too.`,
+      line: pick(
+        [
+          `Same move as you: ${f.san}. ${best} was the move.`,
+          `${f.san}, just like you. The engine wanted ${best}.`,
+        ],
+        seed + friend.handle,
+      ),
+      winners: [],
+      tone: "even",
+    };
+  }
+  if (found(f) && !found(s))
+    return {
+      title: `${at} found what you missed.`,
+      line:
+        f.uci === e.best
+          ? `${f.san} is best. Your ${s.san} was ${article(sText)}.`
+          : `${f.san} works too (${fText}). Your ${s.san} was ${article(sText)}.`,
+      winners: [],
+      tone: "lose",
+    };
+  if (found(s) && !found(f))
+    return {
+      title: `${at} missed it.`,
+      line: pick(
+        [
+          `${f.san} is ${article(fText)}. You found ${s.san} over the board.`,
+          `You saw ${s.san} in the game. ${at} went for ${f.san}.`,
+        ],
+        seed + friend.handle,
+      ),
+      winners: [],
+      tone: "win",
+    };
+  if (found(s) && found(f))
+    return {
+      title: "You both found it.",
+      line: `${at} played ${f.san}, you played ${s.san}. Both work.`,
+      winners: [],
+      tone: "even",
+    };
+  if (f.score > s.score + 30)
+    return {
+      title: `${at} did better.`,
+      line: `${f.san} (${fText}) beats your ${s.san} (${sText}). ${best} was the move.`,
+      winners: [],
+      tone: "lose",
+    };
+  if (s.score > f.score + 30)
+    return {
+      title: `${at} did worse.`,
+      line: `${f.san} (${fText}) against your ${s.san} (${sText}). Neither found ${best}.`,
+      winners: [],
+      tone: "win",
+    };
+  return {
+    title: "Nobody found it.",
+    line: `${at} played ${f.san}, you played ${s.san}. ${best} was the move.`,
+    winners: [],
+    tone: "even",
+  };
+}
+
 /** Who found the correct move, phrased for the viewer. */
 export function verdict(
   e: Evaluation,
@@ -261,16 +352,20 @@ export function verdict(
       tone,
     };
   }
-  if (!losers.length)
+  if (!losers.length) {
+    const same = graded.every((p) => p.uci === graded[0].uci);
+    const everyone = graded.length > 2 ? "Everyone" : "You both";
     return {
-      title: "Great minds.",
-      line:
-        graded.length > 2
-          ? `Everyone found ${best}. Tough crowd to trick.`
-          : `You both found ${best}. Nobody's getting fooled today.`,
+      title: same ? "Great minds." : "All good moves.",
+      line: same
+        ? graded.length > 2
+          ? `Everyone found ${graded[0].grade.san}. Tough crowd to trick.`
+          : `You both found ${graded[0].grade.san}. Nobody's getting fooled today.`
+        : `${everyone} found a strong move. The engine's top choice was ${best}.`,
       winners: ids,
       tone,
     };
+  }
   const winnerNames = list(winners.map(name));
   if (sender && found(sender.grade) && !friends.some((p) => found(p.grade)))
     return {

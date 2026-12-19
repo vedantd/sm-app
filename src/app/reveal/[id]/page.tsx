@@ -1,5 +1,6 @@
 "use client";
 import { use, useMemo } from "react";
+import Link from "next/link";
 import { buildConversations, threadChatHref } from "@/lib/conversations";
 import { Button } from "@/components/Button";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
@@ -27,7 +28,8 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
 function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const app = useApp();
   const chats = useMemo(() => buildConversations(app), [app]);
-  const { evaluation, grading } = useLocalEvaluation(c, [mine.uci]);
+  const { evaluation, grading } = useLocalEvaluation(c, [mine.uci], true, [mine.uci]);
+  const graded = !!evaluation?.grades[mine.uci];
   const sendBack = useSendBack(c);
   const friendsWithOwner =
     relationship(app.friends, app.user?.id ?? "", c.owner)?.status === "accepted";
@@ -43,7 +45,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
       />
       <main className="flow text-center">
         <p className="eyebrow">{c.question}</p>
-        {evaluation?.grades[mine.uci] ? (
+        {graded && evaluation ? (
           <RevealSummary c={c} e={evaluation} mine={mine} />
         ) : (
           <>
@@ -61,13 +63,13 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
             <FriendButton person={{ id: c.owner, handle: c.creator }} />
           </div>
         )}
-        <div className="foot">
+        <Link className="text-sm font-bold underline" href={"/ending/" + c.token}>
+          See how the game ended
+        </Link>
+        <div className="reveal-actions">
           <Button href={sendBack}>Send one back</Button>
-          <Button href={"/ending/" + c.token} variant="secondary">
-            See how the game ended
-          </Button>
           {c.threadId && (
-            <Button variant="ghost" href={threadChatHref(chats, c.threadId) ?? "/inbox"}>
+            <Button variant="secondary" href={threadChatHref(chats, c.threadId) ?? "/inbox"}>
               Reply in chat
             </Button>
           )}

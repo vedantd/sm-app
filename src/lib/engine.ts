@@ -14,7 +14,7 @@
  *
  * Entry points: analyzePosition (score every legal move), analyzeGame
  * (eval after every ply), analyzeTop (top-N moves), bestMove (engine reply
- * for practice mode).
+ * for practice mode), analyzeLive (streaming, stoppable analysis board).
  */
 import { Chess } from "chess.js";
 import type { Moment } from "./chess-utils";
@@ -320,6 +320,108 @@ export function analyzeTop(
         return { uci: i.move, san: m?.san ?? i.move, cp: i.cp, mate: i.mate };
       });
   });
+}
+
+export type LiveLine = {
+  uci: string;
+  san: string;
+  /** White-relative score, mates mapped like scoreOf. */
+  score: number;
+  pv: string[];
+};
+export type LiveEval = {
+  depth: number;
+  /** White-relative score of the best line. */
+  score: number;
+  lines: LiveLine[];
+  done: boolean;
+};
+
+/** The final evaluation of a finished game, without asking the engine. */
+export function terminalEval(fen: string): LiveEval | undefined {
+  const chess = new Chess(fen);
+  if (!chess.isGameOver()) return;
+  const white = chess.turn() === "w" ? 1 : -1;
+  return { depth: 0, score: chess.isCheckmate() ? -10000 * white : 0, lines: [], done: true };
+}
+
+/**
+ * A streaming search for an analysis board: reports the top `multipv` lines
+ * every time a depth completes, until `depth` or `movetime`. `stop()` ends
+ * it early (the queue waits for `bestmove`, so the next job starts clean).
+ */
+export function analyzeLive(
+  fen: string,
+  {
+    multipv = 3,
+    depth = 18,
+    movetime = 4000,
+    onUpdate,
+  }: { multipv?: number; depth?: number; movetime?: number; onUpdate: (e: LiveEval) => void },
+) {
+  let stopped = false;
+  let running = false;
+  const end = terminalEval(fen);
+  if (end) {
+    onUpdate(end);
+    return { stop() {}, done: Promise.resolve(end) };
+  }
+  const chess = new Chess(fen);
+  const legal = chess.moves({ verbose: true });
+  const count = Math.min(multipv, legal.length);
+  const white = chess.turn() === "w" ? 1 : -1;
+  const sanOf = (uci: string) =>
+    legal.find((m) => m.from + m.to + (m.promotion ?? "") === uci)?.san ?? uci;
+  const done = job(async () => {
+    if (stopped) return;
+    running = true;
+    const latest = new Map<number, InfoLine>();
+    let result: LiveEval | undefined;
+    const collect: Listener = (l) => {
+      const info = parseInfo(l);
+      if (!info || info.multipv > count) return;
+      latest.set(info.multipv, info);
+      if (info.multipv !== count || latest.size < count) return;
+      const lines = [...latest.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, i]) => ({
+          uci: i.move,
+          san: sanOf(i.move),
+          score: scoreOf(i) * white,
+          pv: i.pv,
+        }));
+      result = { depth: info.depth, score: lines[0].score, lines, done: false };
+      if (!stopped) onUpdate(result);
+    };
+    listeners.add(collect);
+    try {
+      const isReady = waitFor((l) => l === "readyok", 5000);
+      send("setoption name MultiPV value " + count);
+      send("position fen " + fen);
+      send("isready");
+      await isReady;
+      if (stopped) return;
+      const finished = waitFor((l) => l.startsWith("bestmove"), movetime + 6000);
+      send(`go depth ${depth} movetime ${movetime}`);
+      await finished;
+    } finally {
+      listeners.delete(collect);
+      running = false;
+    }
+    if (result) {
+      result = { ...result, done: true };
+      if (!stopped) onUpdate(result);
+    }
+    return result;
+  }).catch(() => undefined);
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (running) send("stop");
+    },
+    done,
+  };
 }
 
 /** Evaluate the position after each ply, from White's point of view. */

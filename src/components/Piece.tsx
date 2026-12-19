@@ -1,7 +1,7 @@
 import type { PieceSymbol, Color } from "chess.js";
 
 // Use the same silhouettes on every platform, including phones that render ♟ as emoji.
-const shapes = {
+export const shapes = {
   p: [
     "M-26 32V24Q-24 19-13 14Q-10 9-9 3C-31-9-19-32 0-32C19-32 31-9 9 3Q10 9 13 14Q24 19 26 24V32Z",
     "M-17 17H17",

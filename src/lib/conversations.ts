@@ -210,7 +210,9 @@ export function buildConversations(v: SocialView): Conversation[] {
             : "";
       c.preview =
         last.kind === "position" && isPending(last.position)
-          ? "♟ @" + author.handle + " sent you a position"
+          ? c.kind === "group"
+            ? "♟ @" + author.handle + " sent a position"
+            : "♟ New position · " + last.position.question
           : prefix +
             (last.kind === "position"
               ? "♟ " + last.position.question

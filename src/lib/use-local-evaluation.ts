@@ -16,6 +16,8 @@ import type { ChallengeView } from "./social-types";
 
 const MAX_CHART_PLIES = 160;
 const positions = new Map<string, Promise<PositionEval>>();
+/** Finished position analyses by fen, so a live board can start from them. */
+export const settledPositions = new Map<string, PositionEval>();
 const games = new Map<string, Promise<GameEval | undefined>>();
 const lines = new Map<string, Promise<EngineLine>>();
 
@@ -57,12 +59,18 @@ type State = {
   done: boolean;
 };
 
-/** Grades for the moves in `c`, from the server when present, else computed here. */
+/**
+ * Grades for the moves in `c`, from the server when present, else computed
+ * here. `focus` moves get their engine line fetched before the game chart,
+ * so the "what goes wrong" explanation is ready early.
+ */
 export function useLocalEvaluation(
   c: ChallengeView,
   extra: string[] = [],
   enabled = true,
+  focus: string[] = [],
 ): LocalEvaluation {
+  const focusKey = focus.join(",");
   const local = enabled && v1Mode && !c.evaluation;
   const ucis = [c.answerUci, ...c.replies.map((r) => r.uci), ...extra];
   const key = ucis.join(",");
@@ -75,9 +83,14 @@ export function useLocalEvaluation(
       live && setState((prev) => ({ ...(prev?.key === key ? prev : {}), key, done: false, ...s }));
     cached(positions, c.fen, () => analyzePosition(c.fen))
       .then(async (position) => {
+        settledPositions.set(c.fen, position);
         update({ position });
         const line = await cachedLine(c.fen, position.best).catch(() => undefined);
         update({ line });
+        for (const uci of focusKey ? focusKey.split(",") : []) {
+          if (uci !== position.best) await cachedLine(c.fen, uci).catch(() => undefined);
+        }
+        if (!live) return;
         const game = await cached(games, c.token, () => gameEval(c.gamePgn));
         update({ game, done: true });
       })
@@ -85,7 +98,7 @@ export function useLocalEvaluation(
     return () => {
       live = false;
     };
-  }, [local, c.fen, c.token, c.gamePgn, key, attempt]);
+  }, [local, c.fen, c.token, c.gamePgn, key, focusKey, attempt]);
   const retry = () => {
     setState(undefined);
     setAttempt((n) => n + 1);

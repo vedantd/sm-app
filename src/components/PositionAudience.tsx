@@ -1,25 +1,55 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
-import { CopyField } from "@/components/social/Controls";
+import { CopyField, useSocialAction } from "@/components/social/Controls";
+import type { ChallengeView } from "@/lib/social-types";
 import { chatUrl, groupChat, personChat } from "@/lib/conversations";
 import { audienceLabel, type positionResults } from "@/lib/position-results";
 
 type Results = ReturnType<typeof positionResults>;
 
-/** Who was sent the position and hasn't played yet. */
-export function WaitingList({ results }: { results: Results }) {
+/**
+ * Who was sent the position and hasn't played yet. Nudge sends it again to
+ * their chats and groups; the server brings unplayed cards back to the top
+ * and pushes at most once per 10 minutes.
+ */
+export function WaitingList({ results, c }: { results: Results; c?: ChallengeView }) {
+  const nudge = useSocialAction();
+  const [nudged, setNudged] = useState(false);
+  const open = results.waiting.flatMap((p) => p.destinations).filter((d) => d.open && d.target);
+  const targets = [...new Set(open.filter((d) => d.kind === "direct").map((d) => d.target!))];
+  const circles = [...new Set(open.filter((d) => d.kind === "circle").map((d) => d.target!))];
+  const canNudge = !!c && !results.closed && targets.length + circles.length > 0;
   return (
     <section className="result-section">
       <h2>
         Waiting <span>{results.waiting.length}</span>
+        {canNudge && (
+          <button
+            className="chip ml-auto !min-h-8 !px-3 !text-xs"
+            disabled={nudge.busy || nudged}
+            onClick={async () => {
+              const r = await nudge.run("send", { challenge: c.token, targets, circles });
+              if (r !== undefined) setNudged(true);
+            }}
+          >
+            {nudged ? "Nudged" : nudge.busy ? "Nudging…" : "Nudge"}
+          </button>
+        )}
       </h2>
+      {nudged && (
+        <p className="sub" role="status">
+          Sent again. It’s back at the top of their inbox.
+        </p>
+      )}
+      {nudge.error && <p className="sub" role="alert">{nudge.error}</p>}
       {results.waiting.map((p) => (
         <div className="result-waiting-row" key={p.person.id}>
           <ChatAvatar title={p.person.handle} small />
           <div className="min-w-0 flex-1">
-            <strong>@{p.person.handle}</strong>
+            <strong className="block truncate" title={"@" + p.person.handle}>@{p.person.handle}</strong>
             <p className="position-meta truncate">
               {p.destinations.map(audienceLabel).join(" · ")}
             </p>
