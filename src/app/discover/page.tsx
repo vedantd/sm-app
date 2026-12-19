@@ -54,13 +54,14 @@ function DiscoverBody() {
     finally { setBusy(false); }
   }
   const options: DiscoverOrder[] = user ? ["following", "popular", "recent"] : ["popular", "recent"];
+  const labels: Record<DiscoverOrder, string> = { following: "Following", popular: "Popular", recent: "Recent" };
   return <PhoneShell className="wide">
     {user ? <TabHeader /> : <TopBar center={<Logo />} />}
     <main className="flow public-discover-main">
       <div><h1 className="title">Discover.</h1><p className="sub">Interesting positions from real games, shared by their players.</p></div>
       <input className="field" type="search" maxLength={19} placeholder="Find a player by username" aria-label="Search public profiles" value={search} onChange={e => { setSearch(e.target.value); setPeople(undefined); setError(""); }} />
       {!searching && <div className="flex flex-wrap gap-2" aria-label="Position feed">
-        {options.map(o => <button key={o} className="chip capitalize" disabled={busy} aria-pressed={order === o} onClick={() => { if (order !== o) { setOrder(o); setPage(undefined); setError(""); } }}>{o}</button>)}
+        {options.map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { if (order !== o) { setOrder(o); setPage(undefined); setError(""); } }}>{labels[o]}</button>)}
       </div>}
       {error && <><Feedback error={error} /><button className="chip" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button></>}
       {searching ? <section className="panel space-y-3" aria-label="Player search results">

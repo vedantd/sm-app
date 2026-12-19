@@ -248,7 +248,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
 test("public publishing, profile counts, directional follow and following feed", async ({ browser }) => {
   const data = JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as { accounts: { id: string; handle: string; token: string }[] };
   const [author, follower] = data.accounts.slice(8);
-  const contexts = await Promise.all([browser.newContext({viewport:{width:1280,height:900}}), browser.newContext({viewport:{width:390,height:844}}), browser.newContext()]);
+  const contexts = await Promise.all([browser.newContext({viewport:{width:1280,height:900}}), browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2}), browser.newContext()]);
   try {
     for (const [i, account] of [author, follower].entries()) await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
     async function api(i:number,path:string,method="GET",body?:unknown,key?:string) {
@@ -280,6 +280,16 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await b.goto(origin+"/discover");
     await expect(b.getByRole("button",{name:"Following",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
+    await b.getByRole("button",{name:"Popular",exact:true}).click();
+    await expect(b.getByRole("button",{name:"Popular",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
+    await b.getByRole("button",{name:"Recent",exact:true}).click();
+    await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
+    await b.getByRole("searchbox",{name:"Search public profiles"}).fill(author.handle);
+    await expect(b.getByRole("link",{name:new RegExp("@"+author.handle)})).toBeVisible();
+    await b.getByRole("searchbox",{name:"Search public profiles"}).fill("");
+    await b.getByRole("button",{name:"Following",exact:true}).click();
     await b.getByRole("link",{name:/Public browser puzzle/}).click();
     await b.getByRole("link",{name:"Play your move"}).click();
     await b.getByRole("button",{name:"d2",exact:true}).click();
@@ -288,7 +298,11 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(b).toHaveURL(/\/reveal\//);
     await a.goto(origin+"/u/"+author.handle);
     await expect(a.locator(".public-primary-stat")).toContainText("1");
-    await expect(a.getByRole("button",{name:"1 Followers"})).toBeVisible();
+    await expect(a.getByRole("button",{name:/^1\s*Followers$/})).toBeVisible();
+    await a.getByRole("button",{name:/^1\s*Followers$/}).click();
+    await expect(a.getByRole("link",{name:new RegExp("@"+follower.handle)})).toBeVisible();
+    await a.getByRole("button",{name:"Close",exact:true}).click();
+    await expect(a.getByText("1 played",{exact:true})).toBeVisible();
     await b.goto(origin+"/u/"+author.handle);
     await b.getByRole("button",{name:"Following · Unfollow"}).click();
     await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();

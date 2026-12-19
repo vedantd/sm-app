@@ -115,3 +115,62 @@ async def test_public_profiles_following_and_attribution(app):
         assert (await a.post("/api/v1/challenges/"+cid+"/close")).status_code==200
         assert (await guest.get(path)).json()["stats"]["positions"]==0
         assert (await a.put(listing)).status_code==409
+
+
+@pytest.mark.asyncio
+async def test_public_concurrency_distinct_players_and_account_deletion(app):
+    import asyncio
+
+    suffix = uuid4().hex[:7]
+    author_handle, player_handle, other_handle = ["race_" + prefix + suffix for prefix in ("a", "b", "c")]
+    async with client(app) as a, client(app) as b, client(app) as c, client(app) as guest:
+        author, player, other = [await login(x, name, name) for x, name in zip((a, b, c), (author_handle, player_handle, other_handle))]
+        profile_path = "/api/v1/public/profiles/" + author_handle
+        game = (await a.post("/api/v1/games/import", json={"mode":"pgn","provider":"chesscom","username":"alice","pgn":PGN})).json()["games"][0]
+        async def publish(ply):
+            result = await a.post("/api/v1/challenges", json={"gameId":game["id"],"plyIndex":ply,"question":f"Public race {ply}","note":""}, headers={"Idempotency-Key":f"race-{suffix}-{ply}"})
+            assert result.status_code == 201, result.text
+            cid = result.json()["id"]
+            return cid, "/api/v1/challenges/" + cid + "/listing"
+        first, first_listing = await publish(0)
+        second, second_listing = await publish(2)
+        responses = await asyncio.gather(a.put(first_listing), a.put(first_listing))
+        assert [r.status_code for r in responses] == [200, 200]
+        assert responses[0].json() == responses[1].json()
+        one = "/api/v1/shares/" + responses[0].json()["shareId"]
+        two = "/api/v1/shares/" + (await a.put(second_listing)).json()["shareId"]
+        assert (await c.delete(first_listing)).status_code == 404
+        assert (await guest.put(profile_path + "/follow")).status_code == 401
+        assert (await a.put(profile_path + "/follow")).status_code == 422
+        for x in (b, c):
+            assert (await x.put("/api/v1/me/public-profile", json={"enabled":True})).status_code == 200
+        csrf = b.headers.pop("x-csrf-token")
+        assert (await b.put(profile_path + "/follow")).status_code == 403
+        b.headers["x-csrf-token"] = csrf
+        followed = await asyncio.gather(b.put(profile_path + "/follow"), b.put(profile_path + "/follow"))
+        assert [r.status_code for r in followed] == [200, 200]
+        assert (await a.put("/api/v1/public/profiles/" + player_handle + "/follow")).status_code == 200
+        assert (await guest.get(profile_path + "/followers")).json()["items"] == [{"id":player,"handle":player_handle}]
+        assert (await guest.get(profile_path + "/following")).json()["items"] == [{"id":player,"handle":player_handle}]
+        assert (await b.post(one + "/accept")).status_code == 200
+        assert (await guest.get(one)).json()["state"] == "preview"
+        moves = await asyncio.gather(b.post(one + "/attempts",json={"uci":"e2e4"}), b.post(one + "/attempts",json={"uci":"d2d4"}))
+        assert sorted(r.status_code for r in moves) == [200,409]
+        for x, path, move in ((b,two,"g1f3"),(c,one,"e2e4")):
+            assert (await x.post(path+"/accept")).status_code == 200
+            assert (await x.post(path+"/attempts",json={"uci":move})).status_code == 200
+        profile = (await guest.get(profile_path+"?order=popular")).json()
+        assert profile["stats"] == {"positions":2,"movesReceived":3,"playersReached":2,"followers":1,"following":1}
+        assert [(p["id"],p["plays"]) for p in profile["items"]] == [(first,2),(second,1)]
+        assert (await guest.get(profile_path+"?offset=24")).json()["items"] == []
+        assert (await guest.get(profile_path+"?offset=-1")).status_code == 422
+        assert (await guest.get("/api/v1/public/positions?order=following")).json()["items"] == []
+        # Actual deletion cascades follows and removes their public engagement.
+        assert (await b.request("DELETE","/api/v1/me",json={"confirm":player_handle})).status_code == 204
+        assert (await guest.get("/api/v1/public/profiles/"+player_handle)).status_code == 404
+        assert (await guest.get(profile_path)).json()["stats"] == {"positions":2,"movesReceived":1,"playersReached":1,"followers":0,"following":0}
+        assert (await a.request("DELETE","/api/v1/me",json={"confirm":author_handle})).status_code == 204
+        assert (await guest.get(profile_path)).status_code == 404
+        assert (await guest.get(one)).status_code == 404
+        async with app.state.sessions() as db:
+            assert await db.get(Follow,(UUID(player),UUID(author))) is None
