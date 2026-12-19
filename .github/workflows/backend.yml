@@ -1,0 +1,35 @@
+name: Backend contracts
+on:
+  push:
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  pull_request:
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: samemove_test
+          POSTGRES_USER: samemove
+          POSTGRES_PASSWORD: test-only
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U samemove -d samemove_test" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      SAMEMOVE_DATABASE_URL: postgresql+asyncpg://samemove:test-only@localhost:5432/samemove_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --locked
+      - run: uv run alembic upgrade head
+      - run: uv run alembic check
+      - run: uv run pytest -q
+      - run: uv run alembic downgrade base
+      - run: uv run alembic upgrade head

@@ -1,0 +1,312 @@
+import hashlib
+from datetime import timedelta
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .auth import actor, now
+from .chess_logic import legal_move, position
+from .db import database
+from .errors import fail
+from .games import PositionInput, own_game
+from .schemas import AcceptResult, OwnerView, PublishResult, ShareView, SubmitResult
+from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User
+
+router = APIRouter()
+
+
+class PublishBody(PositionInput):
+    draftRevision: int | None = Field(default=None, ge=0)
+
+
+class MoveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    uci: str = Field(pattern=r"^[a-h][1-8][a-h][1-8][qrbn]?$")
+
+
+class ReadBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attemptIds: list[UUID] = Field(max_length=100)
+
+
+def closed(challenge):
+    return bool(challenge.closed_at or (challenge.expires_at and challenge.expires_at <= now()))
+
+
+async def own_challenge(db, uid, cid, lock=False):
+    query = select(Challenge).where(Challenge.id == cid, Challenge.owner_id == uid)
+    if lock:
+        query = query.with_for_update()
+    challenge = await db.scalar(query)
+    if challenge is None:
+        fail(404, "NOT_FOUND")
+    return challenge
+
+
+def preview(challenge, share, handle, delivery):
+    # Never include answer fields, PGN, raw note, ply index, or source link in preview.
+    return {"state": "preview", "token": share.id, "shareId": share.id, "owner": challenge.owner_id,
+            "creator": handle, "question": challenge.question, "fen": challenge.fen,
+            "sideToMove": challenge.side_to_move, "moveNumber": challenge.move_number, "audience": "Private link",
+            "accepted": bool(delivery), "alreadyPlayed": False, "available": True}
+
+
+async def original(db, challenge):
+    game = await db.get(Game, challenge.game_id)
+    dto = {"id": challenge.id, "owner": challenge.owner_id, "question": challenge.question, "fen": challenge.fen,
+           "sideToMove": challenge.side_to_move, "moveNumber": challenge.move_number, "answerUci": challenge.answer_uci,
+           "answerSan": challenge.answer_san, "gamePgn": game.replay_pgn, "plyIndex": challenge.ply_index,
+           "note": challenge.private_note, "closed": closed(challenge)}
+    if challenge.include_source_link and game.canonical_url:
+        dto["sourceUrl"] = game.canonical_url
+    return dto
+
+
+def attempt_view(attempt, handle, challenge):
+    return {"id": attempt.id, "playerId": attempt.respondent_id, "player": handle,
+            "uci": attempt.uci, "san": attempt.san, "sameMove": attempt.uci == challenge.answer_uci,
+            "at": int(attempt.created_at.timestamp()*1000), "read": attempt.author_read_at is not None}
+
+
+async def reveal(db, challenge, share, owner_handle, delivery, attempt, viewer_handle):
+    return {**preview(challenge, share, owner_handle, delivery), **await original(db, challenge),
+            "state": "reveal", "alreadyPlayed": True, "available": not closed(challenge) and not share.revoked_at,
+            "attemptId": attempt.id, "replies": [attempt_view(attempt, viewer_handle, challenge)]}
+
+
+async def view_owner(db, challenge):
+    return {"state": "owner", **await original(db, challenge)}
+
+
+@router.post("/challenges", status_code=201, response_model=PublishResult, response_model_exclude_none=True)
+async def publish(body: PublishBody, request: Request, db: AsyncSession = Depends(database),
+                  idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100)):
+    _, user = await actor(request, db)
+    await db.execute(select(User).where(User.id == user.id).with_for_update())
+    payload_hash = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+    receipt = await db.get(Idempotency, (user.id, idempotency_key))
+    if receipt and receipt.expires_at <= now():
+        await db.delete(receipt)
+        await db.flush()
+        receipt = None
+    if receipt:
+        if receipt.operation != "publish" or receipt.request_hash != payload_hash:
+            fail(409, "IDEMPOTENCY_CONFLICT")
+        challenge = await own_challenge(db, user.id, receipt.result_resource_id)
+        return {"id": challenge.id, "challenge": await view_owner(db, challenge)}
+    game = await own_game(db, user.id, body.gameId)
+    if game.hidden_at:
+        fail(404, "NOT_FOUND")
+    challenge = Challenge(owner_id=user.id, game_id=game.id, ply_index=body.plyIndex,
+                          question=body.question.strip() or "What would you play?", private_note=body.note,
+                          include_source_link=body.includeLink,
+                          **position(game.replay_pgn, body.plyIndex, game.selected_side))
+    db.add(challenge)
+    await db.flush()
+    draft = await db.get(Draft, user.id)
+    if draft and body.draftRevision == draft.revision and draft.game_id == game.id:
+        await db.delete(draft)
+    db.add(Idempotency(user_id=user.id, key=idempotency_key, operation="publish", request_hash=payload_hash,
+                       result_resource_id=challenge.id, expires_at=now()+timedelta(hours=24)))
+    result = {"id": challenge.id, "challenge": await view_owner(db, challenge)}
+    await db.commit()
+    return result
+
+
+@router.get("/challenges/{cid}", response_model=OwnerView, response_model_exclude_none=True)
+async def get_challenge(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    return await view_owner(db, await own_challenge(db, user.id, cid))
+
+
+@router.post("/challenges/{cid}/shares/link")
+async def create_link(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge = await own_challenge(db, user.id, cid, True)
+    if closed(challenge):
+        fail(409, "CHALLENGE_CLOSED")
+    share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.revoked_at.is_(None)))
+    if not share:
+        share = Share(challenge_id=cid)
+        db.add(share)
+        await db.flush()
+    await db.commit()
+    return {"shareId": share.id, "url": request.app.state.config.public_origin + "/play/" + str(share.id)}
+
+
+@router.delete("/challenges/{cid}/shares/link", status_code=204)
+async def revoke_link(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    await own_challenge(db, user.id, cid, True)
+    await db.execute(update(Share).where(Share.challenge_id == cid, Share.revoked_at.is_(None)).values(revoked_at=now()))
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/challenges/{cid}/close")
+async def close(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge = await own_challenge(db, user.id, cid, True)
+    challenge.closed_at = challenge.closed_at or now()
+    await db.commit()
+    return await view_owner(db, challenge)
+
+
+async def load_share(db, sid, lock=False):
+    # Lock canonical challenge before reading the current share state, so revoke/close/submit serialize.
+    cid = await db.scalar(select(Share.challenge_id).where(Share.id == sid))
+    if cid is None:
+        fail(404, "NOT_FOUND")
+    query = select(Challenge).where(Challenge.id == cid)
+    if lock:
+        query = query.with_for_update()
+    challenge = await db.scalar(query)
+    share = await db.get(Share, sid)
+    owner = await db.get(User, challenge.owner_id) if challenge else None
+    if not challenge or not share or not owner or owner.status != "active":
+        fail(404, "NOT_FOUND")
+    return challenge, share, owner
+
+
+async def get_delivery(db, share, user):
+    if not user:
+        return None
+    return await db.scalar(select(Delivery).where(Delivery.share_id == share.id, Delivery.recipient_id == user.id,
+                                                   Delivery.revoked_at.is_(None)))
+
+
+@router.get("/shares/{sid}", response_model=ShareView, response_model_exclude_none=True)
+async def share_view(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db, required=False, named=False)
+    challenge, share, owner = await load_share(db, sid)
+    if user and user.id == owner.id:
+        return await view_owner(db, challenge)
+    delivery = await get_delivery(db, share, user)
+    if delivery and delivery.attempt_id:
+        attempt = await db.get(Attempt, delivery.attempt_id)
+        return await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)
+    if closed(challenge) or share.revoked_at:
+        fail(404, "NOT_FOUND")
+    return preview(challenge, share, owner.handle, delivery)
+
+
+def associate(delivery, attempt):
+    delivery.attempt_id = attempt.id
+    delivery.posted_at = now()
+
+
+@router.post("/shares/{sid}/accept", response_model=AcceptResult, response_model_exclude_none=True)
+async def accept(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge, share, owner = await load_share(db, sid, True)
+    if user.id == owner.id:
+        fail(409, "OWNER_CANNOT_PLAY")
+    delivery = await get_delivery(db, share, user)
+    if delivery and delivery.attempt_id:
+        return {"deliveryId": delivery.id, "share": await reveal(db, challenge, share, owner.handle, delivery,
+                                                                 await db.get(Attempt, delivery.attempt_id), user.handle)}
+    if closed(challenge) or share.revoked_at:
+        fail(404, "NOT_FOUND")
+    if not delivery:
+        delivery = Delivery(share_id=sid, challenge_id=challenge.id, recipient_id=user.id)
+        db.add(delivery)
+        await db.flush()
+    delivery.read_at, delivery.dismissed_at = now(), None
+    attempt = await db.scalar(select(Attempt).where(Attempt.challenge_id == challenge.id, Attempt.respondent_id == user.id))
+    if attempt:
+        associate(delivery, attempt)
+        dto = await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)
+    else:
+        dto = preview(challenge, share, owner.handle, delivery)
+    await db.commit()
+    return {"deliveryId": delivery.id, "share": dto}
+
+
+@router.post("/shares/{sid}/attempts", response_model=SubmitResult, response_model_exclude_none=True)
+async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge, share, owner = await load_share(db, sid, True)
+    if owner.id == user.id:
+        fail(409, "OWNER_CANNOT_PLAY")
+    delivery = await get_delivery(db, share, user)
+    if not delivery:
+        fail(409, "ACCEPT_REQUIRED")
+    attempt = await db.scalar(select(Attempt).where(Attempt.challenge_id == challenge.id, Attempt.respondent_id == user.id))
+    if attempt:
+        if not delivery.attempt_id:
+            fail(409, "ACCEPT_REQUIRED")
+        if attempt.uci != body.uci:
+            fail(409, "ALREADY_PLAYED")
+        return {"attemptId": attempt.id, "share": await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)}
+    if closed(challenge) or share.revoked_at:
+        fail(404, "NOT_FOUND")
+    uci, san = legal_move(challenge.fen, body.uci)
+    attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san)
+    db.add(attempt)
+    await db.flush()
+    # Link-only tranche. Once direct/group shares exist, add membership snapshot policy here.
+    eligible = (await db.scalars(select(Delivery).join(Share, Share.id == Delivery.share_id)
+        .where(Delivery.challenge_id == challenge.id, Delivery.recipient_id == user.id,
+               Delivery.revoked_at.is_(None), Share.revoked_at.is_(None)))).all()
+    for item in eligible:
+        associate(item, attempt)
+    delivery.read_at, delivery.dismissed_at = now(), None
+    db.add(Activity(recipient_id=owner.id, actor_id=user.id, challenge_id=challenge.id, attempt_id=attempt.id,
+                    kind="move", event_key=f"move:{attempt.id}"))
+    result = {"attemptId": attempt.id, "share": await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)}
+    await db.commit()
+    return result
+
+
+async def responses_for(db, challenge):
+    attempts = (await db.execute(select(Attempt, User.handle).join(User, User.id == Attempt.respondent_id)
+        .where(Attempt.challenge_id == challenge.id, User.status == "active").order_by(Attempt.created_at.desc()))).all()
+    deliveries = (await db.execute(select(Delivery, User.handle).join(User, User.id == Delivery.recipient_id)
+        .where(Delivery.challenge_id == challenge.id, User.status == "active"))).all()
+    shares = (await db.scalars(select(Share).where(Share.challenge_id == challenge.id))).all()
+    return attempts, deliveries, shares
+
+
+@router.get("/responses")
+async def responses(request: Request, db: AsyncSession = Depends(database), limit: int = 30, offset: int = 0):
+    _, user = await actor(request, db)
+    if not 1 <= limit <= 100 or offset < 0:
+        fail(422, "INVALID_PAGE")
+    challenges = (await db.scalars(select(Challenge).where(Challenge.owner_id == user.id)
+        .order_by(Challenge.created_at.desc(), Challenge.id.desc()).offset(offset).limit(limit+1))).all()
+    rows = []
+    for challenge in challenges[:limit]:
+        attempts, deliveries, shares = await responses_for(db, challenge)
+        rows.append({"id": challenge.id, "question": challenge.question, "fen": challenge.fen,
+                     "closed": closed(challenge), "responseCount": len(attempts),
+                     "newResponseCount": sum(a.author_read_at is None for a, _ in attempts),
+                     "waitingCount": len({d.recipient_id for d, _ in deliveries if not d.attempt_id
+                                          and not closed(challenge) and any(s.id == d.share_id and not s.revoked_at for s in shares)})})
+    return {"positions": rows, "nextOffset": offset+limit if len(challenges)>limit else None}
+
+
+@router.get("/responses/{cid}")
+async def response_detail(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge = await own_challenge(db, user.id, cid)
+    attempts, deliveries, shares = await responses_for(db, challenge)
+    return {**await view_owner(db, challenge), "replies": [attempt_view(a, h, challenge) for a, h in attempts],
+            "shares": [{"id": s.id, "kind": s.kind, "revoked": bool(s.revoked_at),
+                        "recipients": [{"playerId": d.recipient_id, "player": h,
+                                       "state": "responded" if d.attempt_id else "unavailable" if closed(challenge) or s.revoked_at else "waiting"}
+                                       for d, h in deliveries if d.share_id == s.id]} for s in shares]}
+
+
+@router.post("/responses/{cid}/read", status_code=204)
+async def read_responses(cid: UUID, body: ReadBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    await own_challenge(db, user.id, cid)
+    await db.execute(update(Attempt).where(Attempt.challenge_id == cid, Attempt.id.in_(body.attemptIds),
+                                           Attempt.author_read_at.is_(None)).values(author_read_at=now()))
+    await db.execute(update(Activity).where(Activity.recipient_id == user.id, Activity.challenge_id == cid,
+                                            Activity.attempt_id.in_(body.attemptIds), Activity.read_at.is_(None)).values(read_at=now()))
+    await db.commit()
+    return Response(status_code=204)

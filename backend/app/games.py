@@ -1,0 +1,172 @@
+import re
+import secrets
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import delete, select, update, or_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .auth import actor, current_user, now
+from .chess_logic import parse_game, position
+from .db import database
+from .errors import fail
+from .models import ChessHandle, Draft, Game, User
+from .providers import chesscom_import
+
+router = APIRouter()
+
+
+class ImportBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["player", "link", "pgn"]
+    provider: Literal["chesscom", "lichess", "pgn"]
+    username: str = Field(min_length=1, max_length=50)
+    limit: int = Field(default=20, ge=1, le=20)
+    url: str | None = Field(default=None, max_length=250)
+    month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    pgn: str | None = Field(default=None, max_length=100_000)
+    saveShortcut: bool = False
+
+    @model_validator(mode="after")
+    def valid_mode(self):
+        self.username = self.username.strip().lower()
+        if not self.username or (self.provider != "pgn" and not re.fullmatch(r"[a-z0-9_-]{1,50}", self.username)):
+            raise ValueError("Invalid player name")
+        if (self.mode == "pgn") != bool(self.pgn) or (self.mode == "link") != bool(self.url):
+            raise ValueError("Invalid import parameters")
+        if self.mode != "pgn" and self.provider == "pgn":
+            raise ValueError("Choose a game provider")
+        return self
+
+
+def game_view(game: Game, detail=False):
+    dto = {"id": game.id, "provider": game.provider, "white": game.white_name, "black": game.black_name,
+           "side": game.selected_side, "result": game.result, "timeControl": game.time_control,
+           "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None,
+           "sourceVerified": game.source_verified, "username": game.imported_for, "url": game.canonical_url}
+    if detail:
+        dto["pgn"] = game.replay_pgn
+    return dto
+
+
+async def own_game(db, user_id, game_id):
+    game = await db.scalar(select(Game).where(Game.id == game_id, Game.owner_id == user_id))
+    if game is None:
+        fail(404, "NOT_FOUND")
+    return game
+
+
+@router.post("/games/import")
+async def import_games(body: ImportBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    uid = user.id
+    handle = await db.get(ChessHandle, (uid, body.provider)) if body.provider != "pgn" else None
+    if handle and handle.username != body.username:
+        fail(422, "GAME_NOT_YOURS", "Update your saved chess username before importing a different player's games.")
+    await db.rollback()  # don't hold a DB transaction during provider network calls
+    if body.mode == "pgn":
+        rows, checked = [{**parse_game(body.pgn, body.username), "raw_pgn": body.pgn, "source_verified": False,
+                          "finished_at": None, "external_key": None, "canonical_url": None}], []
+    elif body.provider == "chesscom":
+        rows, checked = await chesscom_import(body.username, request.app.state.config.provider_user_agent,
+                                             body.limit, body.url, body.month)
+    else:
+        fail(501, "PROVIDER_NOT_IMPLEMENTED", "Lichess live import will be added next; PGN import is available.")
+    _, user = await actor(request, db)
+    if user.id != uid:
+        fail(401, "AUTH_REQUIRED")
+    await db.execute(select(User).where(User.id == uid).with_for_update())
+    if body.provider != "pgn":
+        handle = await db.get(ChessHandle, (uid, body.provider))
+        if handle and handle.username != body.username:
+            fail(409, "CHESS_USERNAME_CHANGED")
+        if body.saveShortcut and rows and not handle:
+            db.add(ChessHandle(user_id=uid, provider=body.provider, username=body.username))
+    results = []
+    for row in rows:
+        predicate = (Game.provider == body.provider) & (Game.external_key == row["external_key"]) if row["external_key"] else (
+            Game.external_key.is_(None) & (Game.pgn_hash == row["pgn_hash"]))
+        game = await db.scalar(select(Game).where(Game.owner_id == uid, Game.selected_side == row["selected_side"], predicate))
+        if game:
+            game.hidden_at = None
+        else:
+            game = Game(owner_id=uid, provider=body.provider, imported_for=body.username, **row)
+            db.add(game)
+            await db.flush()
+        results.append(game_view(game, detail=True))
+    await db.commit()
+    return {"games": results, "checkedMonths": checked}
+
+
+@router.get("/games")
+async def list_games(request: Request, db: AsyncSession = Depends(database), limit: int = 50, offset: int = 0):
+    _, user = await actor(request, db)
+    if not 1 <= limit <= 100 or offset < 0:
+        fail(422, "INVALID_PAGE")
+    games = (await db.scalars(select(Game).where(Game.owner_id == user.id, Game.hidden_at.is_(None))
+            .order_by(Game.created_at.desc(), Game.id.desc()).limit(limit+1).offset(offset))).all()
+    return {"games": [game_view(g) for g in games[:limit]], "nextOffset": offset+limit if len(games)>limit else None}
+
+
+@router.get("/games/{game_id}")
+async def get_game(game_id: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    return game_view(await own_game(db, user.id, game_id), detail=True)
+
+
+@router.delete("/games/{game_id}", status_code=204)
+async def hide_game(game_id: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    game = await own_game(db, user.id, game_id)
+    game.hidden_at = now()
+    await db.execute(delete(Draft).where(Draft.user_id == user.id, Draft.game_id == game.id))
+    await db.commit()
+    return Response(status_code=204)
+
+
+class PositionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    gameId: UUID
+    plyIndex: int = Field(ge=0)
+    question: str = Field(default="", max_length=80)
+    note: str = Field(default="", max_length=240)
+    includeLink: bool = False
+
+
+class DraftInput(PositionInput):
+    expectedRevision: int = Field(ge=0)
+
+
+def draft_view(draft):
+    return {"draft": {"gameId": draft.game_id, "plyIndex": draft.ply_index, "question": draft.question,
+                      "note": draft.note, "includeLink": draft.include_link} if draft else None,
+            "revision": draft.revision if draft else 0}
+
+
+@router.get("/draft")
+async def get_draft(request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    return draft_view(await db.get(Draft, user.id))
+
+
+@router.put("/draft")
+async def save_draft(body: DraftInput, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    await db.execute(select(User).where(User.id == user.id).with_for_update())
+    draft = await db.get(Draft, user.id)
+    if (draft.revision if draft else 0) != body.expectedRevision:
+        fail(409, "DRAFT_CHANGED")
+    game = await own_game(db, user.id, body.gameId)
+    if game.hidden_at:
+        fail(404, "NOT_FOUND")
+    position(game.replay_pgn, body.plyIndex, game.selected_side)
+    if not draft:
+        draft = Draft(user_id=user.id, revision=0)
+        db.add(draft)
+    draft.game_id, draft.ply_index, draft.question, draft.note, draft.include_link = (
+        body.gameId, body.plyIndex, body.question, body.note, body.includeLink)
+    draft.revision = secrets.randbelow(2**52 - 1) + 1  # safe JS integer, no revision reuse after publish
+    await db.commit()
+    return draft_view(draft)

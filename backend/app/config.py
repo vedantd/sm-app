@@ -1,0 +1,58 @@
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="SAMEMOVE_", extra="ignore")
+    environment: str = "production"
+    database_url: str
+    public_origin: str
+    bff_secret: SecretStr
+    csrf_secret: SecretStr
+    google_client_id: str
+    google_client_secret: SecretStr
+    provider_user_agent: str
+
+    @model_validator(mode="after")
+    def validate_configuration(self):
+        origin = urlsplit(self.public_origin)
+        if (origin.path or origin.query or origin.fragment or origin.username or origin.password
+                or not origin.hostname or origin.scheme not in {"http", "https"}):
+            raise ValueError("public_origin must be an exact origin with no trailing slash")
+        if self.environment not in {"development", "test", "production"}:
+            raise ValueError("Invalid environment")
+        if origin.scheme != "https" and (
+            self.environment == "production" or origin.hostname not in {"localhost", "127.0.0.1"}
+        ):
+            raise ValueError("HTTPS is required outside local development/test")
+        if not self.database_url.startswith("postgresql+asyncpg://"):
+            raise ValueError("Use a PostgreSQL asyncpg connection URL")
+        if min(len(self.bff_secret.get_secret_value()), len(self.csrf_secret.get_secret_value())) < 32:
+            raise ValueError("BFF and CSRF secrets must each be at least 32 characters")
+        if self.bff_secret == self.csrf_secret:
+            raise ValueError("BFF and CSRF secrets must be distinct")
+        if not self.google_client_id or not self.google_client_secret.get_secret_value():
+            raise ValueError("Configure a Google web OAuth client")
+        if not self.provider_user_agent.strip():
+            raise ValueError("Configure an identifiable provider User-Agent")
+        return self
+
+    @property
+    def secure(self):
+        return self.public_origin.startswith("https://")
+
+    @property
+    def cookie_name(self):
+        return ("__Host-" if self.secure else "") + "samemove_session"
+
+    @property
+    def flow_cookie(self):
+        return ("__Host-" if self.secure else "") + "samemove_flow"
+
+
+@lru_cache
+def settings():
+    return Settings()
