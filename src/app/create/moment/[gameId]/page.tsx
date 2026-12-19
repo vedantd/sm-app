@@ -44,7 +44,7 @@ function Picker({ game }: { game: Game }) {
     [mine, setMine] = useState(true),
     [flip, setFlip] = useState(false);
   const [error, setError] = useState("");
-  const { progress, result } = useMoments(game.id + game.pgn, moves, side);
+  const { progress, result, failed } = useMoments(game.id + game.pgn, moves, side);
   const suggestions = useMemo(() => result?.suggestions ?? [], [result]);
   const marks = useMemo(
     () =>
@@ -136,7 +136,9 @@ function Picker({ game }: { game: Game }) {
     >
       <section className="suggestions" aria-label="Suggested moments">
         <p className="eyebrow">
-          {result
+          {failed
+            ? "Choose any move. Automatic suggestions unavailable."
+            : result
             ? suggestions.length
               ? "Worth sharing"
               : "No standout moments. Pick any move."

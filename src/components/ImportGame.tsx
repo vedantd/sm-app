@@ -53,7 +53,7 @@ export function ImportGame({
         throw Error(
           "Paste a Chess.com or Lichess game link, including the game ID.",
         );
-      const name = names[source].trim();
+      const name = names[source].trim().replace(/^@/, "").toLowerCase();
       const records = await importGames(source, name, link || undefined, month);
       if (isName) {
         await editProfile({ [source]: name });
@@ -73,7 +73,7 @@ export function ImportGame({
   }
   function pick(game: Game) {
     try {
-      save({ games: [game, ...games].slice(0, 30), draft: undefined });
+      save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, 30), draft: undefined });
       router.push("/create/moment/" + game.id);
     } catch (e) {
       setError(message(e));
@@ -192,7 +192,7 @@ export function ImportGame({
           {link?.source === "chesscom" && (
             <details>
               <summary className="sub cursor-pointer">
-                Searching a player’s last two archive months. Older game?
+                Searching recent archive months. Older game?
               </summary>
               <label className="mt-2 block">
                 <span className="eyebrow">Month the game ended (UTC)</span>

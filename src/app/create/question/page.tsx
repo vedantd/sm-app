@@ -9,14 +9,13 @@ import { useApp } from "@/lib/store";
 import { analyzePosition } from "@/lib/engine";
 
 export default function QuestionPage() {
-  const { draft, save, publish } = useApp(),
+  const { draft, save, publish, act } = useApp(),
     router = useRouter();
   const [question, setQuestion] = useState(draft?.question || "");
   const [note, setNote] = useState(draft?.note || "");
   const [includeLink, setInclude] = useState(draft?.includeLink ?? false);
   const [preview, setPreview] = useState(false),
     [busy, setBusy] = useState(false),
-    [analyzing, setAnalyzing] = useState(false),
     [error, setError] = useState("");
   if (!draft)
     return (
@@ -41,18 +40,15 @@ export default function QuestionPage() {
     setBusy(true);
     try {
       save({ draft: next });
-      setAnalyzing(true);
-      // Sharing never waits on, or fails because of, the engine.
-      const positionEval = await analyzePosition(m.before).catch(
-        () => undefined,
-      );
-      setAnalyzing(false);
-      const token = await publish({ ...next, positionEval });
+      // Real games may take time to analyze. Do not block the social loop.
+      const token = await publish(next);
       router.replace("/create/share?token=" + token);
+      void analyzePosition(m.before)
+        .then((positionEval) => act("attachEval", { challenge: token, positionEval }))
+        .catch(() => {}); // Classic reveal still works if the engine is unavailable.
     } catch (e) {
       setError(message(e));
       setBusy(false);
-      setAnalyzing(false);
     }
   }
   return (
@@ -158,16 +154,12 @@ export default function QuestionPage() {
           {preview ? "Edit question" : "Preview challenge"}
         </Button>
         <Button disabled={busy} onClick={create}>
-          {analyzing
-            ? "Analyzing position…"
-            : busy
-              ? "Saving…"
-              : "Continue to share"}
+          {busy ? "Saving…" : "Continue to share"}
         </Button>
       </div>
       <p className="sub text-center">
         Choose friends, circles, or a share link next. The note stays hidden
-        until they reply, and the engine grades every move after they play.
+        until they reply, and engine grades appear when analysis is available.
       </p>
     </Flow>
   );

@@ -10,6 +10,8 @@ export type Game = {
   source: "chesscom" | "lichess" | "pgn";
   pgn: string;
   url?: string;
+  /** Public archive username, not a verified account claim. */
+  importedFor?: string;
 };
 
 export type Reply = {

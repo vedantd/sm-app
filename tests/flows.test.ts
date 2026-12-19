@@ -116,38 +116,21 @@ test("private player suffixes, URL query and analysis paths never become shared 
     game.url,
   );
 });
-test("archive lookup matches a specific game, never substitutes another", async (t) => {
-  t.mock.method(globalThis, "fetch", async (url: string) =>
-    url.endsWith("archives")
-      ? Response.json({
-          archives: ["https://api.chess.com/pub/player/vedant64/games/2025/07"],
-        })
-      : Response.json({
-          games: [
-            {
-              url: "https://chess.com/live/game/123",
-              pgn: CHESSCAT_PGN,
-              rules: "chess",
-            },
-            {
-              url: "https://chess.com/game/live/321",
-              pgn: NIGHTOWL_PGN,
-              rules: "chess",
-            },
-          ],
-        }),
-  );
-  const games = await importGames(
-    "chesscom",
-    "vedant64",
-    gameLink("chess.com/game/live/123")!,
-  );
+test("Chess.com imports use the same-origin backend and retain a precise link", async (t) => {
+  const link = gameLink("chess.com/game/live/123")!;
+  const game = parseGame(CHESSCAT_PGN, "chesscom", "vedant64", link);
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.ok(url.startsWith("/api/import/chesscom?"));
+    const params = new URL(url, "http://localhost").searchParams;
+    assert.equal(params.get("username"), "vedant64");
+    return params.get("game") === link.url
+      ? Response.json({ games: [game] })
+      : Response.json({ error: "Game missing from the archive." }, { status: 404 });
+  });
+  const games = await importGames("chesscom", "@Vedant64", link);
   assert.equal(games.length, 1);
   assert.equal(games[0].opponent, "chesscat");
-  await assert.rejects(
-    importGames("chesscom", "vedant64", gameLink("chess.com/game/live/124")!),
-    /missing/,
-  );
+  await assert.rejects(importGames("chesscom", "vedant64", gameLink("chess.com/game/live/124")!), /missing/);
 });
 test("Lichess imports by ID and handles throttling", async (t) => {
   const link = gameLink("https://lichess.org/ZZZZ1234")!;

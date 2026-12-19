@@ -118,9 +118,27 @@ export async function importGames(
   link?: GameLink,
   month?: string,
 ): Promise<Game[]> {
-  const name = raw.trim().toLowerCase();
+  const name = raw.trim().replace(/^@/, "").toLowerCase();
   if (!(link && source === "lichess") && !/^[a-z0-9_-]{2,30}$/.test(name))
     throw Error("Enter a valid player username.");
+  if (source === "chesscom") {
+    const params = new URLSearchParams({ username: name });
+    if (link) params.set("game", link.url);
+    if (month) params.set("month", month);
+    let response: Response;
+    try {
+      response = await fetch("/api/import/chesscom?" + params, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(65_000),
+      });
+    } catch {
+      throw Error("Couldn’t reach the import server. Try again or paste the PGN.");
+    }
+    const data = await response.json() as { games?: Game[]; error?: string };
+    if (!response.ok || !Array.isArray(data.games) || !data.games.length)
+      throw Error(data.error || "No public Chess.com games found.");
+    return data.games;
+  }
   if (source === "lichess" && link) {
     const response = await request(
       "https://lichess.org/game/export/" +
@@ -141,45 +159,14 @@ export async function importGames(
       if (link) throw e;
     } // Ignore unsupported variants in a player's archive.
   }
-  if (source === "lichess") {
-    const response = await request(
-      "https://lichess.org/api/games/user/" +
-        name +
-        "?max=12&finished=true&ongoing=false&evals=false&clocks=false",
-      "application/x-chess-pgn",
-    );
-    for (const pgn of (await response.text()).trim().split(/\n(?=\[Event ")/))
-      add(pgn);
-  } else {
-    const base = "https://api.chess.com/pub/player/" + name + "/games/";
-    const { archives } = (await (
-      await request(base + "archives", "application/json")
-    ).json()) as { archives: string[] };
-    const months = archives
-      .map((a) => a.slice(-7))
-      .filter((m) => /^\d{4}\/\d{2}$/.test(m))
-      .reverse();
-    const periods = month
-      ? months.filter((m) => m === month.replace("-", "/"))
-      : months.slice(0, link ? 2 : 1);
-    for (const period of periods) {
-      const response = await request(base + period, "application/json");
-      const { games: records } = (await response.json()) as {
-        games: { rules: string; url: string; pgn: string }[];
-      };
-      for (const row of records.reverse()) {
-        const matched = gameLink(row.url);
-        if (link && matched?.url !== link.url) continue;
-        if (row.rules !== "chess") {
-          if (link) throw Error("Only standard chess games are supported.");
-          continue;
-        }
-        add(row.pgn, row.url);
-        if (link || games.length >= 12) break;
-      }
-      if (games.length) break;
-    }
-  }
+  const response = await request(
+    "https://lichess.org/api/games/user/" +
+      name +
+      "?max=12&finished=true&ongoing=false&evals=false&clocks=false",
+    "application/x-chess-pgn",
+  );
+  for (const pgn of (await response.text()).trim().split(/\n(?=\[Event ")/))
+    add(pgn);
   if (!games.length)
     throw Error(
       link
