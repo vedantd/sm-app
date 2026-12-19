@@ -20,7 +20,7 @@ export default function Profile({
   const { id } = use(params),
     { profile, user, friends, blocks, threads } = useApp();
   const { run, busy, error, notice } = useSocialAction();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"block" | "remove" | null>(null);
   const person =
     profile &&
     (profile.id === id || profile.handle.toLowerCase() === id.toLowerCase())
@@ -55,6 +55,11 @@ export default function Profile({
         label="Player profile link"
         value={location.origin + "/people/" + person.id}
       />
+      {own && (
+        <Button href="/profile/edit" variant="secondary">
+          Edit profile
+        </Button>
+      )}
       {!own && (
         <>
           <div className="panel space-y-3">
@@ -74,24 +79,48 @@ export default function Profile({
             </div>
           )}
           <div className="flex flex-wrap gap-3">
-            {f?.status === "accepted" && (
-              <button
-                className="chip"
-                disabled={busy}
-                onClick={() =>
-                  void run(
-                    "friendRemove",
-                    { target: person.id },
-                    "Friend removed.",
-                  )
-                }
-              >
-                Remove friend
-              </button>
-            )}
+            {f?.status === "accepted" &&
+              (confirm === "remove" ? (
+                <div className="panel space-y-2">
+                  <p className="sub">
+                    Remove @{person.handle} from your friends? Previous shared
+                    positions remain available unless you block them.
+                  </p>
+                  <Button
+                    disabled={busy}
+                    onClick={async () => {
+                      if (
+                        await run(
+                          "friendRemove",
+                          { target: person.id },
+                          "Friend removed.",
+                        )
+                      )
+                        setConfirm(null);
+                    }}
+                  >
+                    Remove friend
+                  </Button>
+                  <button
+                    className="chip"
+                    disabled={busy}
+                    onClick={() => setConfirm(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="chip"
+                  disabled={busy}
+                  onClick={() => setConfirm("remove")}
+                >
+                  Remove friend
+                </button>
+              ))}
             {!block &&
               !person.id.startsWith("sample-") &&
-              (confirm ? (
+              (confirm === "block" ? (
                 <div className="panel !bg-coral-soft space-y-2">
                   <p className="sub">
                     Blocking prevents direct challenges and hides this person’s
@@ -109,12 +138,12 @@ export default function Profile({
                   >
                     Confirm block
                   </Button>
-                  <button className="chip" onClick={() => setConfirm(false)}>
+                  <button className="chip" onClick={() => setConfirm(null)}>
                     Cancel
                   </button>
                 </div>
               ) : (
-                <button className="chip" onClick={() => setConfirm(true)}>
+                <button className="chip" onClick={() => setConfirm("block")}>
                   Block player
                 </button>
               ))}

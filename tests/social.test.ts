@@ -557,3 +557,175 @@ test("blocking, archiving and transfer resolve or reroute pending group requests
     "cancelled",
   );
 });
+
+test("profile edits validate all fields atomically, remain private and keep the stable player ID", () => {
+  const { db, a, b } = setup();
+  const before = structuredClone(db.accounts.find((x) => x.id === a));
+  assert.throws(
+    () =>
+      action(db, a, "profile", { handle: "bobby", chesscom: "validplayer" }),
+    /taken/,
+  );
+  assert.throws(
+    () =>
+      action(db, a, "profile", { handle: "newalice", lichess: "bad name /" }),
+    /Lichess/,
+  );
+  assert.deepEqual(
+    db.accounts.find((x) => x.id === a),
+    before,
+  );
+  action(db, a, "profile", {
+    handle: "@NewAlice",
+    chesscom: " @Test-Player ",
+    lichess: "Some_Player",
+  });
+  assert.deepEqual(view(db, a, {}, config).user, {
+    id: a,
+    handle: "newalice",
+    chesscom: "test-player",
+    lichess: "some_player",
+  });
+  assert.deepEqual(view(db, b, { profile: a }, config).profile, {
+    id: a,
+    handle: "newalice",
+  });
+  assert.equal(view(db, b, { profile: "alice" }, config).profile, undefined);
+  assert.equal(view(db, b, { profile: "newalice" }, config).profile?.id, a);
+  action(db, a, "profile", { chesscom: null, lichess: "" });
+  assert.equal(view(db, a, {}, config).user?.chesscom, undefined);
+  assert.equal(view(db, a, {}, config).user?.lichess, undefined);
+});
+
+test("sign out everywhere revokes only the current account's sessions and logout is idempotent", () => {
+  const { db, a, b } = setup();
+  const a1 = session(db, a),
+    a2 = session(db, a),
+    b1 = session(db, b);
+  assert.equal(mutate(db, "", "logout", {}).logout, true);
+  assert.throws(() => mutate(db, "", "logoutAll", {}), /Sign in/);
+  assert.equal(mutate(db, a, "logoutAll", {}).logout, true);
+  assert.equal(playerFor(db, a1), "");
+  assert.equal(playerFor(db, a2), "");
+  assert.equal(playerFor(db, b1), b);
+  assert.equal(view(db, a, {}, config).user?.handle, "alice");
+});
+
+test("account deletion confirms the current handle and removes private data without harming other users", () => {
+  const { db, a, b, c, d } = setup();
+  connect(db, a, b);
+  connect(db, a, c);
+  connect(db, b, c);
+  const own = publish(db, a),
+    other = publish(db, b);
+  action(db, a, "send", { challenge: own, targets: [b] });
+  action(db, b, "send", { challenge: other, targets: [a, c] });
+  const removedDirect = share(db, other, "direct", a),
+    survivingDirect = share(db, other, "direct", c);
+  action(db, a, "lock", { share: removedDirect, uci: answer(db, other) });
+  action(db, c, "lock", { share: survivingDirect, uci: answer(db, other) });
+  const group = action(db, a, "circleCreate", {
+    name: "Surviving Group",
+    targets: [b, c],
+  });
+  action(db, b, "circleAnswer", { circle: group, accept: true });
+  const oldInvite = db.circles.find((x) => x.id === group)!.invite;
+  action(db, d, "circleRequest", { invite: oldInvite });
+  const empty = action(db, a, "circleCreate", {
+    name: "Empty group",
+    targets: [],
+  });
+  action(db, b, "send", { challenge: other, circles: [group] });
+  const groupShare = share(db, other, "circle", group);
+  action(db, a, "accept", { share: groupShare });
+  action(db, a, "attach", { share: groupShare });
+  const thread = db.threads.find((t) => t.share === groupShare)!;
+  action(db, a, "comment", { thread: thread.id, text: "Delete my comment" });
+  action(db, a, "threadMute", { thread: thread.id, mute: true });
+  action(db, a, "report", { subject: "player:" + b, reason: "My report" });
+  action(db, b, "report", { subject: "player:" + a, reason: "Other report" });
+  const sessionA = session(db, a),
+    sessionB = session(db, b);
+  const unchanged = structuredClone(db);
+  assert.throws(
+    () => action(db, a, "delete", { confirm: "wrong" }),
+    /Confirmation/,
+  );
+  assert.deepEqual(db, unchanged);
+  assert.equal(mutate(db, a, "delete", { confirm: "alice" }).logout, true);
+  assert.equal(playerFor(db, sessionA), "");
+  assert.equal(playerFor(db, sessionB), b);
+  assert.equal(view(db, b, { profile: a }, config).profile, undefined);
+  assert.equal(view(db, b, { token: own }, config).current, undefined);
+  assert.equal(
+    view(db, b, { token: removedDirect }, config).current,
+    undefined,
+  );
+  assert.ok(view(db, c, { token: survivingDirect }, config).current);
+  assert.ok(
+    !db.challenges.some(
+      (x) => x.owner === a || x.replies.some((r) => r.playerId === a),
+    ),
+  );
+  assert.ok(
+    !db.shares.some(
+      (x) => x.target === a || x.eligible.some((e) => e.player === a),
+    ),
+  );
+  assert.ok(!db.deliveries.some((x) => x.player === a));
+  assert.ok(
+    !db.threads.some(
+      (x) =>
+        x.recipient === a ||
+        x.mutedBy.includes(a) ||
+        x.messages.some((m) => m.author === a),
+    ),
+  );
+  assert.ok(!db.friendships.some((f) => f.from === a || f.to === a));
+  assert.ok(
+    !db.activity.some(
+      (n) => n.actor === a || n.player === a || n.share === removedDirect,
+    ),
+  );
+  assert.ok(
+    !db.circles.some(
+      (x) =>
+        x.id === empty ||
+        x.owner === a ||
+        x.members.some((m) => m.player === a || m.invitedBy === a),
+    ),
+  );
+  assert.equal(db.circles.find((x) => x.id === group)?.owner, b);
+  assert.equal(
+    view(db, c, {}, config).requests.find((r) => r.group?.id === group)?.status,
+    "cancelled",
+  );
+  assert.ok(
+    view(db, b, {}, config).requests.some(
+      (r) =>
+        r.kind === "groupJoin" &&
+        r.person.id === d &&
+        r.direction === "incoming",
+    ),
+  );
+  assert.equal(
+    view(db, d, { invite: oldInvite }, config).circleInvite,
+    undefined,
+  );
+  assert.equal(db.reports.length, 1);
+  assert.equal(db.reports[0].reporter, b);
+  assert.throws(
+    () => action(db, a, "profile", { handle: "resurrect" }),
+    /Sign in/,
+  );
+});
+
+test("unfinished Google sign-up can be deleted and can start again with a fresh ID", () => {
+  const db = initialDB();
+  const a = googleAccount(db, "unfinished");
+  const token = session(db, a);
+  assert.throws(() => mutate(db, a, "delete", { confirm: "" }), /Confirmation/);
+  assert.equal(mutate(db, a, "delete", { confirm: "DELETE" }).logout, true);
+  assert.equal(playerFor(db, token), "");
+  assert.notEqual(googleAccount(db, "unfinished"), a);
+});

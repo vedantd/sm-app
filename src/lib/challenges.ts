@@ -28,6 +28,16 @@ export function nameError(
   return "";
 }
 
+/** Public provider names are lookup shortcuts, not linked identities. */
+export function normalizeProviderName(value: string) {
+  return normalizeName(value);
+}
+export function providerNameError(value: string) {
+  return value && !/^[a-z0-9_-]{2,30}$/.test(value)
+    ? "Use 2–30 letters, numbers, underscores or hyphens."
+    : "";
+}
+
 export function challengeFromDraft(
   player: Player,
   draft: Draft,

@@ -13,10 +13,11 @@ function Username() {
     router = useRouter();
   const next = destination(params.get("next")),
     existing = params.get("mode") === "return";
-  const { players, signIn, demo, needsName } = useApp();
+  const { players, signIn, signOut, deleteProfile, demo, needsName } = useApp();
   const [name, setName] = useState(""),
     [error, setError] = useState(""),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),
+    [cancelSignup, setCancelSignup] = useState(false);
   const handle = normalizeName(name);
   const invalid = existing ? "" : nameError(handle, players);
   if (!demo && !needsName)
@@ -91,6 +92,68 @@ function Username() {
                 ? "Play the challenge"
                 : "Continue"}
           </Button>
+          {needsName && !demo && (
+            <div className="space-y-2">
+              {cancelSignup ? (
+                <>
+                  <p className="sub">
+                    Delete this unfinished SameMove account? Your Google account
+                    will not be affected.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={async () => {
+                      setSaving(true);
+                      setError("");
+                      try {
+                        await deleteProfile("DELETE");
+                        router.replace("/");
+                      } catch (e) {
+                        setError(message(e));
+                        setSaving(false);
+                      }
+                    }}
+                  >
+                    Delete unfinished account
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={saving}
+                    onClick={() => setCancelSignup(false)}
+                  >
+                    Keep signing up
+                  </Button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="text-sm font-bold underline"
+                  disabled={saving}
+                  onClick={() => setCancelSignup(true)}
+                >
+                  Cancel sign-up
+                </button>
+              )}
+              <Button
+                variant="ghost"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  setError("");
+                  try {
+                    await signOut();
+                    router.replace("/sign-in?next=" + encodeURIComponent(next));
+                  } catch (e) {
+                    setError(message(e));
+                    setSaving(false);
+                  }
+                }}
+              >
+                Sign out / switch account
+              </Button>
+            </div>
+          )}
           {demo && (
             <Link
               className="block py-3 text-sm font-bold underline"

@@ -1,149 +1,254 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Flow, Feedback, message } from "@/components/Flow";
+import { Flow } from "@/components/Flow";
 import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
-import { nameError, normalizeName } from "@/lib/challenges";
+import { Status, useSocialAction } from "@/components/social/Controls";
+
+const labels = {
+  invites: "Invitations and requests",
+  activity: "Challenge replies",
+  discussions: "Discussion and reactions",
+} as const;
+
 export default function Settings() {
   const {
-      players,
-      user,
-      editProfile,
-      deleteProfile,
-      preferences,
-      blocks,
-      act,
-      demo,
-    } = useApp(),
-    router = useRouter();
-  const [value, setValue] = useState(user?.handle || ""),
-    [confirm, setConfirm] = useState(false),
-    [error, setError] = useState("");
-  const handle = normalizeName(value);
-  const invalid = nameError(handle, players, user?.id);
+    user,
+    players,
+    preferences,
+    blocks,
+    demo,
+    clearWorkspace,
+    games,
+    draft,
+  } = useApp();
+  const router = useRouter();
+  const { run, busy, error, notice } = useSocialAction();
+  const [confirm, setConfirm] = useState<"all" | "clear" | "current" | null>(
+    null,
+  );
+  const [localNotice, setLocalNotice] = useState("");
   return (
     <Flow back="/profile">
       <h1 className="title">
-        Your <em>account.</em>
+        Settings<span className="text-violet-deep">.</span>
       </h1>
-      <label className="mt-6">
-        <span className="eyebrow">Username</span>
-        <input
-          value={value}
-          autoCapitalize="none"
-          maxLength={19}
-          className="field"
-          onChange={(e) => {
-            setValue(e.target.value);
-            setError("");
-          }}
-        />
-      </label>
-      <Feedback error={invalid || error} />
-      <Button
-        disabled={!!invalid || handle === user?.handle}
-        onClick={async () => {
-          try {
-            await editProfile({ handle });
-            router.replace("/profile");
-          } catch (e) {
-            setError(message(e));
-          }
-        }}
-      >
-        Save username
-      </Button>
-      <p className="sub">
-        Your new name will appear on previous replies. Your locked moves stay
-        the same.
-      </p>
-      <div className="panel space-y-3">
-        <h2 className="text-xl font-bold">Notifications</h2>
+      <Status error={error} notice={localNotice || notice} />
+      <section className="account-section">
+        <h2>Account</h2>
+        <div className="account-list">
+          <Link className="account-row" href="/profile/edit">
+            <div>
+              <strong>Edit profile</strong>
+              <small>@{user?.handle}</small>
+            </div>
+            <span aria-hidden>›</span>
+          </Link>
+          <div className="account-row">
+            <div>
+              <strong>Sign-in method</strong>
+              <small>{demo ? "Demo username" : "Google account"}</small>
+            </div>
+            <span className="account-status">
+              {demo ? "Test only" : "Connected"}
+            </span>
+          </div>
+        </div>
+      </section>
+      <section className="account-section">
+        <h2>Notifications</h2>
+        <div className="account-list">
+          {(Object.keys(labels) as Array<keyof typeof labels>).map((k) => (
+            <label className="account-row" key={k}>
+              <strong>{labels[k]}</strong>
+              <input
+                className="account-toggle"
+                type="checkbox"
+                role="switch"
+                checked={preferences[k]}
+                disabled={busy}
+                onChange={(e) => {
+                  setLocalNotice("");
+                  void run(
+                    "preferences",
+                    { [k]: e.target.checked },
+                    "Preferences saved.",
+                  );
+                }}
+              />
+            </label>
+          ))}
+        </div>
         <p className="sub">
-          Choose which in-app activity appears in Inbox. Your turn stays
-          available.
+          In-app activity only. Pending requests and positions you haven’t
+          played remain accessible.
         </p>
-        {(["invites", "activity", "discussions"] as const).map((k) => (
-          <label key={k} className="flex items-center gap-2 text-sm font-bold">
-            <input
-              type="checkbox"
-              className="size-5 accent-ink"
-              checked={preferences[k]}
-              onChange={async (e) => {
-                try {
-                  await act("preferences", { [k]: e.target.checked });
-                } catch (e) {
-                  setError(message(e));
-                }
-              }}
-            />
-            {k === "invites"
-              ? "Invitations and requests"
-              : k === "activity"
-                ? "Challenge replies"
-                : "Discussion replies and reactions"}
-          </label>
-        ))}
-      </div>
-      <div className="panel space-y-2">
-        <h2 className="text-xl font-bold">Blocked players</h2>
-        {blocks.map((b) => (
-          <div key={b.id} className="flex items-center justify-between gap-2">
-            <strong>
-              @{players.find((p) => p.id === b.to)?.handle || "Player"}
-            </strong>
-            <button
-              className="chip"
-              onClick={async () => {
-                try {
-                  await act("unblock", { target: b.to });
-                } catch (e) {
-                  setError(message(e));
-                }
-              }}
-            >
-              Unblock
-            </button>
-          </div>
-        ))}
-        {!blocks.length && <p className="sub">No blocked players.</p>}
-      </div>
-      <p className="sub">
-        {demo
-          ? "Demo sign-in is for isolated testing only."
-          : "Sign back in with the same Google account to restore access."}
-      </p>
-      <div className="foot">
-        {confirm ? (
-          <div className="panel space-y-4 !bg-coral-soft">
-            <h2 className="text-xl font-bold">Delete @{user?.handle}?</h2>
-            <p className="sub">
-              This removes your SameMove profile, challenges and replies. It
-              leaves your chess accounts untouched. This can’t be undone.
-            </p>
-            <Button
-              onClick={async () => {
-                try {
-                  await deleteProfile();
-                  router.replace("/");
-                } catch (e) {
-                  setError(message(e));
-                }
-              }}
-            >
-              Delete permanently
-            </Button>
-            <Button variant="ghost" onClick={() => setConfirm(false)}>
-              Cancel
-            </Button>
-          </div>
-        ) : (
-          <Button variant="secondary" onClick={() => setConfirm(true)}>
-            Delete account
-          </Button>
+      </section>
+      <section className="account-section">
+        <h2>
+          Blocked players <span>{blocks.length}</span>
+        </h2>
+        <div className="account-list">
+          {blocks.length ? (
+            blocks.map((b) => (
+              <div className="account-row" key={b.id}>
+                <strong>
+                  @{players.find((p) => p.id === b.to)?.handle || "Player"}
+                </strong>
+                <button
+                  disabled={busy}
+                  className="chip"
+                  onClick={() => {
+                    setLocalNotice("");
+                    void run("unblock", { target: b.to }, "Player unblocked.");
+                  }}
+                >
+                  Unblock
+                </button>
+              </div>
+            ))
+          ) : (
+            <div className="account-row">
+              <p className="sub">No blocked players.</p>
+            </div>
+          )}
+        </div>
+        {blocks.length > 0 && (
+          <p className="sub">
+            Unblocking does not restore a previous friendship or invitation.
+          </p>
         )}
-      </div>
+      </section>
+      <section className="account-section">
+        <h2>Local data</h2>
+        <div className="account-list">
+          <button
+            className="account-row"
+            disabled={busy || (!games.length && !draft)}
+            onClick={() => {
+              setConfirm("clear");
+              setLocalNotice("");
+            }}
+          >
+            <div>
+              <strong>Clear imported games and draft</strong>
+              <small>
+                {games.length} imported {games.length === 1 ? "game" : "games"}
+                {draft ? " · 1 draft" : ""} in this tab
+              </small>
+            </div>
+            <span aria-hidden>›</span>
+          </button>
+          {confirm === "clear" && (
+            <div className="account-confirm">
+              <p className="sub">
+                Clear local imports and your unfinished draft? Shared challenges
+                and replies stay on SameMove.
+              </p>
+              <Button
+                onClick={() => {
+                  clearWorkspace();
+                  setConfirm(null);
+                  setLocalNotice("Local games and draft cleared.");
+                }}
+              >
+                Clear local data
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirm(null)}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      </section>
+      <section className="account-section">
+        <h2>Sessions</h2>
+        <div className="account-list">
+          <button
+            className="account-row"
+            disabled={busy}
+            onClick={async () => {
+              if (games.length || draft) {
+                setConfirm("current");
+                return;
+              }
+              if (await run("logout")) router.replace("/");
+            }}
+          >
+            <strong>Sign out</strong>
+            <span aria-hidden>›</span>
+          </button>
+          {confirm === "current" && (
+            <div className="account-confirm">
+              <p className="sub">
+                Signing out clears imported games and any unfinished draft in
+                this tab. Published challenges stay on SameMove.
+              </p>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await run("logout")) router.replace("/");
+                }}
+              >
+                {busy ? "Signing out…" : "Sign out"}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirm(null)}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+          <button
+            className="account-row"
+            disabled={busy}
+            onClick={() => {
+              setConfirm("all");
+              setLocalNotice("");
+            }}
+          >
+            <strong>Sign out everywhere</strong>
+            <span aria-hidden>›</span>
+          </button>
+          {confirm === "all" && (
+            <div className="account-confirm">
+              <p className="sub">
+                End all SameMove sessions, including this one? Unsaved local
+                imports and drafts in signed-out tabs will be cleared.
+              </p>
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await run("logoutAll")) router.replace("/");
+                }}
+              >
+                {busy ? "Signing out…" : "Sign out everywhere"}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConfirm(null)}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+        </div>
+      </section>
+      <section className="account-section">
+        <h2>Danger zone</h2>
+        <Link
+          href="/profile/delete"
+          className="account-list account-row account-danger-link"
+        >
+          <strong>Delete account</strong>
+          <span aria-hidden>›</span>
+        </Link>
+      </section>
     </Flow>
   );
 }

@@ -45,8 +45,33 @@ function endpoint(path: string) {
     );
   return "/api/social?" + params;
 }
+function clearLocal(id: string) {
+  try {
+    sessionStorage.removeItem(workspaceKey(id));
+    sessionStorage.removeItem("samemove-share-target");
+  } catch {}
+}
+function pruneLocal(keep: string) {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("samemove-work-") && key !== workspaceKey(keep))
+        sessionStorage.removeItem(key);
+    }
+    if (!keep) {
+      sessionStorage.removeItem(ACTIVE);
+      sessionStorage.removeItem("samemove-share-target");
+    }
+  } catch {}
+}
+function demoToken() {
+  try {
+    return sessionStorage.getItem(ACTIVE);
+  } catch {
+    return null;
+  }
+}
 function headers() {
-  const token = sessionStorage.getItem(ACTIVE);
+  const token = demoToken();
   return {
     "Content-Type": "application/json",
     ...(token ? { Authorization: "Bearer " + token } : {}),
@@ -69,7 +94,11 @@ function useSocialApp() {
     setReady(true);
     setError("");
     const id = v.user?.id || "";
+    pruneLocal(id);
     if (currentId.current !== id) {
+      // Drafts are tab-local; never retain private workspace data after
+      // sign-out, account deletion or switching to another identity.
+      if (currentId.current) clearLocal(currentId.current);
       currentId.current = id;
       setWorkspace(work(id));
     }
@@ -114,7 +143,12 @@ function useSocialApp() {
       const result = await res.json();
       if (!res.ok) throw Error(result.error || "Try again.");
       if (result.demoToken) sessionStorage.setItem(ACTIVE, result.demoToken);
-      if (result.logout) sessionStorage.removeItem(ACTIVE);
+      if (result.logout) {
+        try {
+          sessionStorage.removeItem(ACTIVE);
+        } catch {}
+        clearLocal(currentId.current);
+      }
       ++seq.current;
       apply(result.view, requestPath);
       if (requestPath !== pathRef.current) void refresh();
@@ -125,18 +159,25 @@ function useSocialApp() {
   const signIn = (handle: string, existing: boolean) =>
     act(data.needsName ? "name" : "demoLogin", { handle, existing });
   const signOut = () => act("logout");
+  const signOutAll = () => act("logoutAll");
   const editProfile = (patch: Partial<Omit<Player, "id">>) =>
     act(
       "profile",
       Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? null])),
     );
-  const deleteProfile = () => act("delete");
+  const deleteProfile = (confirm: string) => act("delete", { confirm });
+  function clearWorkspace() {
+    clearLocal(currentId.current);
+    setWorkspace({ games: [] });
+  }
   function save(patch: Partial<Workspace>) {
     const next = { ...workspace, ...patch };
-    sessionStorage.setItem(
-      workspaceKey(currentId.current),
-      JSON.stringify(next),
-    );
+    try {
+      sessionStorage.setItem(
+        workspaceKey(currentId.current),
+        JSON.stringify(next),
+      );
+    } catch {}
     setWorkspace(next);
   }
   const publish = (draft: Draft) => act<string>("publish", { draft });
@@ -159,6 +200,8 @@ function useSocialApp() {
     act,
     signIn,
     signOut,
+    signOutAll,
+    clearWorkspace,
     editProfile,
     deleteProfile,
     save,

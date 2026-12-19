@@ -5,6 +5,8 @@ import {
   commitMove,
   nameError,
   normalizeName,
+  normalizeProviderName,
+  providerNameError,
   unavailable,
   type Player,
 } from "../challenges";
@@ -575,10 +577,7 @@ export function view(
     ...ds.map((d) =>
       replyView(
         db,
-        challenge(
-          db,
-          db.shares.find((s) => s.id === d.share)!,
-        ),
+        challenge(db, db.shares.find((s) => s.id === d.share)!),
         p,
         db.shares.find((s) => s.id === d.share)!,
       ),
@@ -734,6 +733,100 @@ function assertLimit(db: DB, p: string, kind: Activity["kind"], limit = 40) {
   )
     fail("Too many invitations or messages. Try later.");
 }
+// Remove the account and everything it owns or authored. Other players'
+// challenges and shared group history remain intact.
+function deleteAccount(db: DB, p: string) {
+  db.accounts = db.accounts.filter((a) => a.id !== p);
+  db.sessions = db.sessions.filter((s) => s.player !== p);
+  // Resolve pending group requests before removing the old owner's identity.
+  const removedCircles = new Set<string>();
+  for (const c of db.circles) {
+    c.members = c.members.filter((m) => m.player !== p);
+    if (c.owner === p) {
+      const successor = c.members.find((m) => m.status === "active");
+      if (!successor) {
+        removedCircles.add(c.id);
+        continue;
+      }
+      // Invitations sent by the deleted account no longer represent consent.
+      // Existing join requests can be reviewed by the new owner.
+      c.owner = successor.player;
+      c.invite = id();
+      for (const m of c.members) {
+        if (
+          m.status === "invited" ||
+          (m.status === "requested" &&
+            (c.archived || blocked(db, c.owner, m.player)))
+        ) {
+          resolveMembership(db, c, m, "cancelled");
+        } else if (m.status === "requested") {
+          clearCircleNotice(db, c, m);
+          notify(
+            db,
+            c.owner,
+            m.player,
+            "circle",
+            "asked to join " + c.name,
+            "/circles/" + c.id,
+            { circle: c.id },
+          );
+        }
+      }
+    }
+    for (const m of c.members) if (m.invitedBy === p) m.invitedBy = c.owner;
+  }
+  db.circles = db.circles.filter((c) => !removedCircles.has(c.id));
+  const owned = new Set(
+    db.challenges.filter((c) => c.owner === p).map((c) => c.token),
+  );
+  db.challenges = db.challenges.filter((c) => !owned.has(c.token));
+  for (const c of db.challenges)
+    c.replies = c.replies.filter((r) => r.playerId !== p);
+  const removedShares = new Set(
+    db.shares
+      .filter(
+        (s) =>
+          owned.has(s.challenge) ||
+          (s.kind === "direct" && s.target === p) ||
+          (s.kind === "circle" && removedCircles.has(s.target || "")),
+      )
+      .map((s) => s.id),
+  );
+  db.shares = db.shares.filter((s) => !removedShares.has(s.id));
+  for (const s of db.shares)
+    s.eligible = s.eligible.filter((e) => e.player !== p);
+  const removedThreads = new Set(
+    db.threads
+      .filter((t) => removedShares.has(t.share) || t.recipient === p)
+      .map((t) => t.id),
+  );
+  db.threads = db.threads.filter((t) => !removedThreads.has(t.id));
+  for (const t of db.threads) {
+    t.messages = t.messages.filter((m) => m.author !== p);
+    t.mutedBy = t.mutedBy.filter((x) => x !== p);
+  }
+  db.deliveries = db.deliveries.filter(
+    (d) =>
+      d.player !== p &&
+      !removedShares.has(d.share) &&
+      !removedThreads.has(d.thread),
+  );
+  db.friendships = db.friendships.filter((f) => f.from !== p && f.to !== p);
+  db.blocks = db.blocks.filter((b) => b.from !== p && b.to !== p);
+  db.activity = db.activity.filter(
+    (n) =>
+      n.player !== p &&
+      n.actor !== p &&
+      !removedShares.has(n.share || "") &&
+      !removedThreads.has(n.thread || "") &&
+      !removedCircles.has(n.circle || "") &&
+      !owned.has(n.href.replace(/^\/inbox\//, "")) &&
+      !removedCircles.has(n.href.replace(/^\/circles\//, "")),
+  );
+  // Preserve other reporters' restricted moderation records; remove the
+  // deleted account's own submissions.
+  db.reports = db.reports.filter((r) => r.reporter !== p);
+}
 export function mutate(
   db: DB,
   p: string,
@@ -756,11 +849,22 @@ export function mutate(
     const player = requireIt(a).id;
     return { player, token: session(db, player) };
   }
+  // Sign-out is idempotent even when the session has expired.
+  if (action === "logout") return { logout: true };
   const a = requireIt(
     db.accounts.find((a) => a.id === p),
     "Sign in to continue.",
   );
-  if (action === "logout") return { logout: true };
+  if (action === "logoutAll") {
+    db.sessions = db.sessions.filter((s) => s.player !== p);
+    return { logout: true };
+  }
+  if (action === "delete") {
+    if (input.confirm !== (a.handle || "DELETE"))
+      fail("Confirmation does not match your username.");
+    deleteAccount(db, p);
+    return { logout: true };
+  }
   if (action === "name") {
     const handle = normalizeName(str(input.handle, 20));
     const e = nameError(handle, db.accounts, p);
@@ -816,18 +920,25 @@ export function mutate(
     );
   switch (action) {
     case "profile": {
-      if (typeof input.handle === "string") {
-        const h = normalizeName(input.handle);
+      // Validate everything before mutating to keep a single edit atomic.
+      const patch: Partial<Pick<Account, "handle" | "chesscom" | "lichess">> =
+        {};
+      if ("handle" in input) {
+        const h = normalizeName(str(input.handle, 40));
         const e = nameError(h, db.accounts, p);
         if (e) fail(e);
-        a.handle = h;
+        patch.handle = h;
       }
-      for (const k of ["chesscom", "lichess"] as const)
-        if (k in input)
-          a[k] =
-            input[k] === null
-              ? undefined
-              : str(input[k], 40).trim() || undefined;
+      for (const k of ["chesscom", "lichess"] as const) {
+        if (!(k in input)) continue;
+        const h =
+          input[k] === null ? "" : normalizeProviderName(str(input[k], 40));
+        const error = providerNameError(h);
+        if (error)
+          fail((k === "chesscom" ? "Chess.com: " : "Lichess: ") + error);
+        patch[k] = h || undefined;
+      }
+      Object.assign(a, patch);
       return {};
     }
     case "preferences": {
@@ -836,46 +947,6 @@ export function mutate(
         if (typeof input[k] === "boolean") prefs[k] = input[k];
       a.preferences = prefs;
       return {};
-    }
-    case "delete": {
-      db.accounts = db.accounts.filter((x) => x.id !== p);
-      db.sessions = db.sessions.filter((s) => s.player !== p);
-      const ids = new Set(
-        db.challenges.filter((c) => c.owner === p).map((c) => c.token),
-      );
-      db.challenges = db.challenges.filter((c) => !ids.has(c.token));
-      for (const c of db.challenges)
-        c.replies = c.replies.filter((r) => r.playerId !== p);
-      const removed = new Set(
-        db.shares.filter((s) => ids.has(s.challenge)).map((s) => s.id),
-      );
-      db.shares = db.shares.filter((s) => !removed.has(s.id));
-      db.deliveries = db.deliveries.filter(
-        (d) => d.player !== p && !removed.has(d.share),
-      );
-      db.threads = db.threads.filter(
-        (t) => !removed.has(t.share) && t.recipient !== p,
-      );
-      for (const t of db.threads)
-        t.messages = t.messages.filter((m) => m.author !== p);
-      db.friendships = db.friendships.filter((f) => f.from !== p && f.to !== p);
-      db.blocks = db.blocks.filter((b) => b.from !== p && b.to !== p);
-      for (const c of db.circles) {
-        c.members = c.members.filter((m) => m.player !== p);
-        if (c.owner === p) {
-          const successor = c.members.find((m) => m.status === "active");
-          if (successor) c.owner = successor.player;
-          else {
-            c.archived = true;
-            for (const m of c.members)
-              if (m.status === "invited" || m.status === "requested")
-                resolveMembership(db, c, m, "cancelled");
-          }
-          c.invite = id();
-        }
-      }
-      db.activity = db.activity.filter((n) => n.player !== p && n.actor !== p);
-      return { logout: true };
     }
     case "friend": {
       const u = target();

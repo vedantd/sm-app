@@ -46,6 +46,13 @@ Open **Friends → Incoming requests** or **Sent requests**. With two or more de
 - Pending invitations never grant historic positions, and request previews never expose the membership roster or invite secret. Old pending requests continue to work without a DB migration. In-app updates follow the existing polling interval.
 
 
+### Account housekeeping QA
+
+- **Profile → Edit profile** edits the SameMove username and optional Chess.com/Lichess lookup usernames without fetching games. Blank provider usernames remove the saved shortcut. Public profile links use stable player IDs; chess usernames are private and unverified.
+- **Settings** includes in-app notification preferences, blocked players, local import/draft clearing, sign out, and sign out everywhere. Unblocking does not restore a friendship.
+- Sign-out clears tab-local imports and drafts (with a warning when present); published challenges persist. Other signed-out tabs clear their local workspace on refresh or polling.
+- **Settings → Delete account** requires typing the current username. All SameMove sessions are revoked. The account, owned challenges, replies, comments, direct shares to it, memberships and owned reports are removed. Groups with surviving members inherit a new owner and rotate their invite link; pending invitations from the deleted owner are canceled and valid join requests transfer. Other players’ restricted moderation reports may remain. External Google and chess accounts are not deleted. Production backup retention and reauthentication before destructive account changes remain launch considerations.
+
 ## Game imports
 
 - Paste a public Lichess or Chess.com game link, find by player, or paste PGN. Chess.com imports match public game URLs against archived games.

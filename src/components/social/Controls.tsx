@@ -161,28 +161,38 @@ export function CopyField({
   label?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   return (
-    <div className="flex gap-2">
-      <input
-        aria-label={label}
-        className="field !mt-0 min-w-0 !text-xs"
-        readOnly
-        value={value}
-        onFocus={(e) => e.target.select()}
-      />
-      <button
-        className="chip shrink-0"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            setCopied(true);
-          } catch {
-            setCopied(false);
-          }
-        }}
-      >
-        {copied ? "Copied ✓" : "Copy"}
-      </button>
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        <input
+          aria-label={label}
+          className="field !mt-0 min-w-0 !text-xs"
+          readOnly
+          value={value}
+          onFocus={(e) => e.target.select()}
+        />
+        <button
+          className="chip shrink-0"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              setCopied(true);
+              setCopyError(false);
+            } catch {
+              setCopied(false);
+              setCopyError(true);
+            }
+          }}
+        >
+          {copied ? "Copied ✓" : "Copy"}
+        </button>
+      </div>
+      {copyError && (
+        <p role="status" className="sub">
+          Select the link above to copy it manually.
+        </p>
+      )}
     </div>
   );
 }

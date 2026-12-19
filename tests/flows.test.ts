@@ -164,6 +164,8 @@ test("username uniqueness and invitation return paths", () => {
   assert.equal(nameError("alice", [owner], "a"), "");
   assert.equal(destination("/play/maya32"), "/play/maya32");
   assert.equal(destination("//other.example"), "/games");
+  assert.equal(destination("/profile/edit"), "/profile/edit");
+  assert.equal(destination("/profile/delete"), "/profile/delete");
 });
 
 test("demo replies are legal and independent of newly published challenges", async () => {
