@@ -21,8 +21,8 @@ const createFlow = [
   { href: "/create/link", label: "Game link" },
   { href: "/inbox/inbox-risk", label: "Sample replies" },
   { href: "/profile/settings", label: "Settings" },
-  { href: "/people", label: "Friends and circles" },
-  { href: "/circles", label: "Create circle" },
+  { href: "/people", label: "Friends" },
+  { href: "/circles", label: "Create group" },
   { href: "/inbox", label: "Social Inbox" },
 ];
 

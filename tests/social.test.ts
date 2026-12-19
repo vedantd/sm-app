@@ -1,3 +1,8 @@
+import {
+  buildConversations,
+  personChat,
+  groupChat,
+} from "../src/lib/conversations";
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import {
@@ -306,4 +311,93 @@ test("resolving a request clears its unread state, and circle mute suppresses mo
     false,
   );
   assert.equal(view(db, a, {}, config).challenges[0].replies.length, 1);
+});
+
+test("inbox aggregates direct challenges with the same friend and keeps group posts separate", () => {
+  const { db, a, b, c } = setup();
+  connect(db, a, b);
+  connect(db, a, c);
+  const circle = action(db, a, "circleCreate", {
+    name: "Weekend chess",
+    targets: [b, c],
+  });
+  action(db, b, "circleAnswer", { circle, accept: true });
+  action(db, c, "circleAnswer", { circle, accept: true });
+  const first = publish(db, a),
+    second = publish(db, a);
+  action(db, a, "send", { challenge: first, targets: [b], circles: [circle] });
+  action(db, a, "send", { challenge: second, targets: [b] });
+  const ownerChats = buildConversations(view(db, a, {}, config));
+  const personal = ownerChats.find((x) => x.id === personChat(b))!;
+  assert.equal(personal.positions.length, 2);
+  assert.equal(
+    ownerChats.find((x) => x.id === groupChat(circle))?.positions.length,
+    1,
+  );
+  assert.equal(
+    personal.positions.every((d) => d.owner),
+    true,
+  );
+  const recipientChats = buildConversations(view(db, b, {}, config));
+  assert.equal(recipientChats.find((x) => x.id === personChat(a))?.pending, 2);
+  assert.equal(
+    recipientChats.find((x) => x.id === groupChat(circle))?.pending,
+    1,
+  );
+  const groupShare = share(db, first, "circle", circle);
+  action(db, b, "lock", { share: groupShare, uci: answer(db, first) });
+  const thread = db.threads.find((t) => t.share === groupShare)!.id;
+  action(db, b, "comment", { thread, text: "Secret group move" });
+  const before = buildConversations(view(db, c, {}, config)).find(
+    (x) => x.id === groupChat(circle),
+  );
+  assert.ok(!JSON.stringify(before).includes("Secret group move"));
+  action(db, c, "lock", { share: groupShare, uci: answer(db, first) });
+  const after = buildConversations(view(db, c, {}, config)).find(
+    (x) => x.id === groupChat(circle),
+  );
+  assert.ok(JSON.stringify(after).includes("Secret group move"));
+  action(db, a, "circleRemove", { circle, target: c });
+  assert.ok(
+    !buildConversations(view(db, c, {}, config)).some(
+      (x) => x.id === groupChat(circle),
+    ),
+  );
+  const delivery = db.deliveries.find(
+    (d) => d.player === b && d.share === share(db, second, "direct", b),
+  )!;
+  action(db, b, "dismiss", { delivery: delivery.id });
+  assert.equal(
+    view(db, a, {}, config).sentDeliveries.find(
+      (d) => d.share === delivery.share,
+    )?.dismissed,
+    undefined,
+  );
+});
+
+test("public-link chat histories remain per respondent and batched reads are private", () => {
+  const { db, a, b, c } = setup();
+  const ch = publish(db, a),
+    link = action(db, a, "makeLink", { challenge: ch });
+  for (const player of [b, c]) {
+    action(db, player, "accept", { share: link });
+    action(db, player, "lock", { share: link, uci: answer(db, ch) });
+  }
+  const bThread = db.threads.find((t) => t.recipient === b)!.id;
+  action(db, b, "comment", { thread: bThread, text: "Bobby's private line" });
+  const chats = buildConversations(view(db, a, {}, config));
+  const cb = chats.find((x) => x.id === personChat(b))!;
+  const cc = chats.find((x) => x.id === personChat(c))!;
+  assert.ok(JSON.stringify(cb).includes("Bobby's private line"));
+  assert.ok(!JSON.stringify(cc).includes("Bobby's private line"));
+  assert.equal(cb.canSend, false);
+  assert.ok(
+    !JSON.stringify(buildConversations(view(db, c, {}, config))).includes(
+      "Bobby's private line",
+    ),
+  );
+  action(db, a, "readActivity", { ids: cb.unreadIds });
+  const next = buildConversations(view(db, a, {}, config));
+  assert.equal(next.find((x) => x.id === personChat(b))?.unread, 0);
+  assert.ok(next.find((x) => x.id === personChat(c))!.unread > 0);
 });

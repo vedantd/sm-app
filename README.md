@@ -25,14 +25,16 @@ Use one long-lived Next.js Node service with a persistent writable disk (set `SA
 
 ## Social acceptance walkthrough
 
-1. Create two demo profiles (Alice and Bobby) in separate tabs or browser profiles. In **Inbox → People & circles**, search Bobby's exact handle, send a request and accept it as Bobby.
-2. Alice picks a sample game, selects a moment, fills the question and continues to the share picker. Select Bobby and confirm the send. As Bobby, open **Your turn**. It should appear before playing.
-3. Play and lock a legal move. Alice should see a new reply. Bobby can open the discussion and send a short reply or reaction. Alice can open the matching conversation in her challenge detail.
-4. Create Carol in a separate browser. Alice adds Carol as a friend, makes a circle, invites Bobby and Carol. Both accept. Alice posts a position to that circle. Bobby plays and comments. Carol sees participation counts only until she submits.
+1. Create two demo profiles (Alice and Bobby) in separate tabs or browser profiles. In **Friends**, search Bobby's exact handle, send a request and accept it as Bobby.
+2. Alice picks a sample game, selects a moment, fills the question and continues to the share picker. Select Bobby and confirm the send. As Bobby, open **Inbox**. Alice’s personal chat should show the pending position. The **Your turn** filter finds chats with moves to play.
+3. Play and lock a legal move. Alice should see a new reply. Bobby can reply inline in the personal chat after playing, or open the position discussion for reactions. Alice sees the same conversation in her inbox.
+4. Create Carol in a separate browser. Alice adds Carol as a friend, then uses **Inbox → + → New group** to invite Bobby and Carol. Both accept. Alice posts a position to that circle. Bobby plays and comments. Carol sees participation counts only until she submits.
 5. Send the same position by direct challenge and in a circle. After the first move, the other audience offers **Share my existing move here**. No second attempt is accepted. Blocking, removing a member, or disabling a public link affects its proper audience. Previously submitted moves remain accessible only to eligible participants.
-6. Create a public share link and open it in another browser on the same server origin. Accept the challenge to add it to Your turn. Copying a link does not create a friendship.
+6. Create a public share link and open it in another browser on the same server origin. Accept the challenge to add it to a personal chat and Your turn. Copying a link does not create a friendship.
 
 The demo at [/c/maya32](http://localhost:3000/c/maya32) remains available. The board controls use left/right arrow keys in replay and moment selection.
+
+Inbox displays personal and group conversations together. The filters are All, Unread, Personal, Groups and Your turn. Friends has search, friend requests and profile management. Opening a group header reveals group info and invitations. My positions and Activity remain accessible from the Inbox header. The timeline groups replies under the position they refer to; the inline reply composer requires access to that position’s discussion. There is no unrestricted chat channel in this version.
 
 ## Game imports
 

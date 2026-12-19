@@ -112,7 +112,7 @@ export default function SharePage({
           <input
             className="field"
             aria-label="Search recipients"
-            placeholder="Search friends or circles"
+            placeholder="Search friends or groups"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -147,7 +147,7 @@ export default function SharePage({
                 Add a friend and they can receive challenges here.
               </p>
             )}
-            <h3 className="eyebrow pt-2">Circles</h3>
+            <h3 className="eyebrow pt-2">Groups</h3>
             {availableCircles
               .filter((g) => filter(g.name))
               .map((g) => (
@@ -178,14 +178,17 @@ export default function SharePage({
               </p>
             )}
             <Link className="text-sm font-bold underline" href="/people">
-              Find friends / create a circle →
+              Find friends →
+            </Link>
+            <Link className="text-sm font-bold underline" href="/circles">
+              Create group →
             </Link>
           </div>
           {confirmation ? (
             <div className="panel space-y-3 !bg-lime">
               <h2 className="font-extrabold">Send to {chosen.join(", ")}?</h2>
               <p className="sub">
-                Friends receive separate private challenges. Circle members can
+                Friends receive separate private challenges. Group members can
                 compare moves together after playing.
               </p>
               <Button disabled={busy} onClick={send}>

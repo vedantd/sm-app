@@ -8,7 +8,6 @@ import { Logo } from "@/components/Logo";
 import { Flow, Notice } from "@/components/Flow";
 import {
   CopyField,
-  DeliveryCard,
   PersonRow,
   Status,
   useSocialAction,
@@ -16,21 +15,16 @@ import {
 import { Rook } from "@/components/Rook";
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params),
-    { user, circles, players, deliveries, friends } = useApp();
+    { user, circles, players, friends } = useApp();
   const { run, busy, error, notice } = useSocialAction();
   const [pick, setPick] = useState<string[]>([]),
     [archive, setArchive] = useState(false),
     [transfer, setTransfer] = useState("");
   const c = circles.find((c) => c.id === id);
   if (!c)
-    return (
-      <Notice title="Circle unavailable" href="/people" action="Your people" />
-    );
+    return <Notice title="Group unavailable" href="/inbox" action="Inbox" />;
   const owner = c.owner === user!.id,
-    active = c.myStatus === "active",
-    posts = deliveries
-      .filter((d) => d.circleId === c.id)
-      .sort((a, b) => b.at - a.at);
+    active = c.myStatus === "active";
   const get = (p: string) =>
     players.find((x) => x.id === p) || { id: p, handle: "Former player" };
   const potential = players.filter(
@@ -43,7 +37,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   );
   if (!active)
     return (
-      <Flow back="/people">
+      <Flow back="/inbox">
         <Rook size={90} />
         <h1 className="title">{c.name}</h1>
         <p className="sub">
@@ -62,7 +56,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                 void run("circleAnswer", { circle: id, accept: true })
               }
             >
-              Join circle
+              Join group
             </Button>
             <Button
               variant="secondary"
@@ -91,38 +85,28 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
       <main className="flow dashboard social-dashboard">
         <div className="social-span flex flex-wrap items-center justify-between gap-4">
           <div>
-            <Link className="eyebrow underline" href="/people">
-              ← Your people
+            <Link className="eyebrow underline" href={"/chat/group-" + id}>
+              ← Back to chat
             </Link>
             <h1 className="title">{c.name}</h1>
             <p className="sub">
               {c.members.filter((m) => m.status === "active").length} members ·{" "}
-              {c.archived ? "Archived" : "Private circle"}
+              {c.archived ? "Archived" : "Private group"}
             </p>
           </div>
-          {!c.archived && (
-            <Button className="!w-auto" href={"/games?circle=" + id}>
-              Send a position ↗
-            </Button>
-          )}
+          <Button className="!w-auto" href={"/chat/group-" + id}>
+            Open chat ↗
+          </Button>
         </div>
         <section className="space-y-4">
-          <h2 className="eyebrow">Circle positions</h2>
-          {posts.length ? (
-            posts.map((d) => <DeliveryCard key={d.id} d={d} compact />)
-          ) : (
-            <div className="panel space-y-3 !bg-violet-soft">
-              <Rook size={60} />
-              <strong>The next move is yours.</strong>
-              <p className="sub">
-                Share a game with this circle. Members can talk after they’ve
-                played.
-              </p>
-              {!c.archived && (
-                <Button href={"/games?circle=" + id}>Pick a game</Button>
-              )}
-            </div>
-          )}
+          <div className="panel !bg-violet-soft space-y-3">
+            <Rook size={65} color="lime" />
+            <h2 className="text-xl font-extrabold">Group info</h2>
+            <p className="sub">
+              Only members can see the group’s positions. New members receive
+              future posts.
+            </p>
+          </div>
         </section>
         <section className="space-y-4">
           <div className="panel divide-y divide-ink/15">
@@ -244,7 +228,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                 </button>
               </div>
               <div className="panel space-y-3">
-                <h2 className="eyebrow">Manage circle</h2>
+                <h2 className="eyebrow">Manage group</h2>
                 <label className="text-sm font-bold">
                   Transfer ownership
                   <select
@@ -301,7 +285,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                   </>
                 ) : (
                   <button className="chip" onClick={() => setArchive(true)}>
-                    Archive circle
+                    Archive group
                   </button>
                 )}
               </div>
@@ -315,7 +299,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               void run("circleMute", { circle: id, mute: !c.muted })
             }
           >
-            {c.muted ? "Unmute circle" : "Mute circle"}
+            {c.muted ? "Unmute group" : "Mute group"}
           </button>
           {(!owner || c.archived) && (
             <Button
@@ -323,7 +307,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               disabled={busy}
               onClick={() => void run("circleLeave", { circle: id })}
             >
-              Leave circle
+              Leave group
             </Button>
           )}
         </section>

@@ -14,11 +14,11 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Flow>
       <Rook color="lime" size={100} className="mx-auto" />
-      <h1 className="title">{c?.name || "Circle invitation"}</h1>
+      <h1 className="title">{c?.name || "Group invitation"}</h1>
       {c ? (
         <>
           <p className="sub">
-            @{c.owner.handle} invited you to a private chess circle. Request to
+            @{c.owner.handle} invited you to a private chess group. Request to
             join and wait for the owner’s approval.
           </p>
           <Status error={error} notice={notice} />
@@ -27,7 +27,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               Sign in to join
             </Button>
           ) : c.status ? (
-            <Button href={"/circles/" + c.id}>Open circle</Button>
+            <Button href={"/chat/group-" + c.id}>Open group</Button>
           ) : (
             <Button
               disabled={busy}
@@ -35,7 +35,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                 const result = await run<string>("circleRequest", {
                   invite: id,
                 });
-                if (result) router.push("/circles/" + result);
+                if (result) router.push("/chat/group-" + result);
               }}
             >
               Request to join

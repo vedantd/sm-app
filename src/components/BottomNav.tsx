@@ -44,6 +44,26 @@ const tabs = [
     ),
   },
   {
+    href: "/people",
+    label: "Friends",
+    icon: (active: boolean) => (
+      <span
+        className={`grid h-8 w-9 place-items-center rounded-full ${active ? "bg-lime" : ""}`}
+      >
+        <svg width="24" height="21" viewBox="0 0 24 21" fill="none" aria-hidden>
+          <circle cx="8" cy="6" r="3" stroke="#0B0B0B" strokeWidth="2" />
+          <circle cx="17" cy="7" r="2.5" stroke="#0B0B0B" strokeWidth="2" />
+          <path
+            d="M2 18c.7-4 2.6-6 6-6s5.3 2 6 6M15 13c3-.6 5 1 6 4.5"
+            stroke="#0B0B0B"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </svg>
+      </span>
+    ),
+  },
+  {
     href: "/profile",
     label: "Profile",
     icon: (active: boolean) => (
@@ -67,13 +87,23 @@ const tabs = [
 ];
 
 export function BottomNav() {
-  const { unread } = useApp();
+  const { activity, friends, user } = useApp();
+  const unread = new Set(
+    activity
+      .filter((n) => n.kind !== "friend" && !n.read)
+      .map((n) => n.thread || n.share || n.id),
+  ).size;
+  const requests = friends.filter(
+    (f) => f.status === "pending" && f.to === user?.id,
+  ).length;
   const pathname = usePathname();
   return (
     <nav className="mobile-only sticky bottom-0 z-20 border-t-2 border-ink/10 bg-cream/95 px-4 pb-2 pt-2 backdrop-blur">
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-4 gap-1">
         {tabs.map((tab) => {
-          const active = pathname.startsWith(tab.href);
+          const active =
+            pathname.startsWith(tab.href) ||
+            (tab.href === "/inbox" && /^\/(chat|talk|circles)/.test(pathname));
           return (
             <Link
               key={tab.href}
@@ -83,10 +113,18 @@ export function BottomNav() {
               }`}
             >
               {tab.icon(active)}
+              {tab.href === "/people" && requests > 0 && (
+                <span
+                  className="absolute right-3 top-0 rounded-full border-2 border-ink bg-violet-soft px-1.5 font-mono text-ink"
+                  aria-label={requests + " friend requests"}
+                >
+                  {requests}
+                </span>
+              )}
               {tab.href === "/inbox" && unread > 0 && (
                 <span
                   className="absolute right-3 top-0 rounded-full border-2 border-ink bg-coral px-1.5 font-mono text-ink"
-                  aria-label={unread + " unread replies"}
+                  aria-label={unread + " unread activities"}
                 >
                   {unread}
                 </span>

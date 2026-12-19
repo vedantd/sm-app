@@ -60,9 +60,7 @@ export default function Profile({
           <div className="panel space-y-3">
             <FriendButton person={person} />
             {f?.status === "accepted" && !block && (
-              <Button href={"/games?friend=" + person.id}>
-                Pick a game to send ↗
-              </Button>
+              <Button href={"/chat/person-" + person.id}>Open chat ↗</Button>
             )}
           </div>
           {shared.length > 0 && (

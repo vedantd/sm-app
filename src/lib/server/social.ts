@@ -23,6 +23,7 @@ import {
   type Person,
   type Preferences,
   type Share,
+  type SentDelivery,
   type SocialView,
   type Thread,
   type ThreadView,
@@ -421,6 +422,34 @@ export function view(
           };
         })
     : [];
+  const sentDeliveries: SentDelivery[] = signed
+    ? db.deliveries.flatMap((d) => {
+        const s = db.shares.find((x) => x.id === d.share);
+        if (!s || s.kind === "circle" || blocked(db, p, d.player)) return [];
+        const c = challenge(db, s);
+        if (c.owner !== p || !db.accounts.some((a) => a.id === d.player))
+          return [];
+        return [
+          {
+            id: "out-" + d.id,
+            share: d.share,
+            thread: d.thread,
+            at: d.at,
+            player: p,
+            peer: person(db, d.player),
+            challenge: c.token,
+            question: c.question,
+            creator: person(db, p),
+            audience: audience(db, s),
+            owner: true,
+            read: true,
+            played: true,
+            shared: !!d.posted,
+            available: active(db, s, d.player),
+          },
+        ];
+      })
+    : [];
   const sent = signed
     ? db.challenges.filter((c) => c.owner === p).map((c) => replyView(db, c, p))
     : [];
@@ -529,6 +558,7 @@ export function view(
     blocks,
     circles,
     deliveries: [...ds, ...myPosts],
+    sentDeliveries,
     threads,
     activity,
     preferences: prefs,
@@ -1141,10 +1171,18 @@ export function mutate(
       return {};
     }
     case "readActivity": {
+      const ids = Array.isArray(input.ids)
+        ? new Set(
+            input.ids
+              .filter((x): x is string => typeof x === "string")
+              .slice(0, 500),
+          )
+        : new Set<string>();
       for (const n of db.activity)
         if (
           n.player === p &&
-          (input.id === n.id ||
+          (ids.has(n.id) ||
+            input.id === n.id ||
             input.id === "all" ||
             (input.thread && input.thread === n.thread))
         )

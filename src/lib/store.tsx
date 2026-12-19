@@ -172,7 +172,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const app = useSocialApp(),
     path = usePathname();
   const privatePage =
-    /^\/(games|create|inbox|profile|people|circles|talk)(\/|$)/.test(path);
+    /^\/(games|create|inbox|profile|people|circles|talk|chat)(\/|$)/.test(path);
   if (!app.ready)
     return (
       <PhoneShell>
@@ -188,7 +188,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   return (
     <Context.Provider value={app}>
-      <WebHeader path={path} signedIn={!!app.user} unread={app.unread} />
+      <WebHeader
+        path={path}
+        signedIn={!!app.user}
+        unread={
+          new Set(
+            app.activity
+              .filter((n) => !n.read && n.kind !== "friend")
+              .map((n) => n.thread || n.share || n.id),
+          ).size
+        }
+        friendRequests={
+          app.friends.filter(
+            (f) => f.status === "pending" && f.to === app.user?.id,
+          ).length
+        }
+      />
       {!app.user && privatePage ? (
         <PhoneShell>
           <div className="m-auto max-w-md space-y-6 p-6">

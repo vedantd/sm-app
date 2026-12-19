@@ -104,7 +104,7 @@ export default function RepliesPage({
                 ))}
               </div>
               <Button variant="secondary" href={"/circles?from=" + id}>
-                Start a circle with these players
+                Start a group with these players
               </Button>
             </>
           )}
@@ -120,7 +120,7 @@ export default function RepliesPage({
         <div className="panel space-y-3 !bg-coral-soft">
           <h2 className="text-xl font-bold">Disable this link?</h2>
           <p className="sub">
-            This disables the public invitation link. Direct and circle posts
+            This disables the public invitation link. Direct and group posts
             stay active. Completed replies remain visible.
           </p>
           <Button

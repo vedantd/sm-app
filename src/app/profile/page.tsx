@@ -64,7 +64,7 @@ export default function Profile() {
         <Feedback error={error} />
         <div className="foot">
           <Button href="/people" variant="secondary">
-            Friends and circles
+            Friends
           </Button>
           <Button href="/profile/settings" variant="secondary">
             Account settings

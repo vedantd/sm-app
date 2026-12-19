@@ -96,6 +96,8 @@ export type DeliveryView = Delivery & {
   progress?: string;
   owner?: boolean;
 };
+/** Sender-only projection of the individual destinations of a challenge. */
+export type SentDelivery = DeliveryView & { peer: Person };
 export type Activity = {
   id: string;
   player: string;
@@ -137,6 +139,7 @@ export type SocialView = {
     status?: Member["status"];
   };
   deliveries: DeliveryView[];
+  sentDeliveries: SentDelivery[];
   threads: ThreadView[];
   activity: Activity[];
   preferences: Preferences;
@@ -153,6 +156,7 @@ export const emptyView: SocialView = {
   blocks: [],
   circles: [],
   deliveries: [],
+  sentDeliveries: [],
   threads: [],
   activity: [],
   preferences: defaultPreferences,
