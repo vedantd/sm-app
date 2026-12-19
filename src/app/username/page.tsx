@@ -13,9 +13,10 @@ function Username() {
     router = useRouter();
   const next = destination(params.get("next")),
     existing = params.get("mode") === "return";
-  const { players, signIn, signOut, deleteProfile, demo, needsName } = useApp();
+  const { players, signIn, signOut, deleteProfile, demo, hostedDemo, needsName } = useApp();
   const [name, setName] = useState(""),
     [error, setError] = useState(""),
+    [password, setPassword] = useState(""),
     [saving, setSaving] = useState(false),
     [cancelSignup, setCancelSignup] = useState(false);
   const handle = normalizeName(name);
@@ -51,10 +52,10 @@ function Username() {
         className="flex flex-1 flex-col gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!handle || invalid || saving) return;
+          if (!handle || invalid || saving || (hostedDemo && password.length < 8)) return;
           setSaving(true);
           try {
-            await signIn(handle, existing);
+            await signIn(handle, existing, password);
             router.replace(next);
           } catch (e) {
             setError(message(e));
@@ -78,6 +79,17 @@ function Username() {
             }}
           />
         </label>
+        {hostedDemo && (
+          <label>
+            <span className="eyebrow">Password</span>
+            <input className="field" type="password" value={password}
+              autoComplete={existing ? "current-password" : "new-password"}
+              minLength={8} maxLength={128} required
+              placeholder={existing ? "Your password" : "At least 8 characters"}
+              onChange={(e) => { setError(""); setPassword(e.target.value); }}
+            />
+          </label>
+        )}
         <Feedback error={error || (name && invalid)} />
         {!existing && handle && !invalid && (
           <p role="status" className="sub">
@@ -85,7 +97,7 @@ function Username() {
           </p>
         )}
         <div className="foot text-center">
-          <Button type="submit" disabled={!handle || !!invalid || saving}>
+          <Button type="submit" disabled={!handle || !!invalid || saving || (hostedDemo && password.length < 8)}>
             {saving
               ? "Signing in…"
               : next.startsWith("/play/")

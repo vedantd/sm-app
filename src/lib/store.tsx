@@ -122,13 +122,13 @@ function useSocialApp() {
   }, [apply]);
   useEffect(() => {
     void refresh();
-    const timer = setInterval(refresh, 3500);
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, data.hostedDemo ? 10000 : 3500);
     window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [path, refresh]);
+  }, [path, refresh, data.hostedDemo]);
   const act = useCallback(
     async <T = unknown,>(
       action: string,
@@ -157,8 +157,8 @@ function useSocialApp() {
     },
     [apply, refresh],
   );
-  const signIn = (handle: string, existing: boolean) =>
-    act(data.needsName ? "name" : "demoLogin", { handle, existing });
+  const signIn = (handle: string, existing: boolean, password?: string) =>
+    act(data.needsName ? "name" : "demoLogin", { handle, existing, password });
   const signOut = () => act("logout");
   const signOutAll = () => act("logoutAll");
   const editProfile = (patch: Partial<Omit<Player, "id">>) =>

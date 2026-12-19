@@ -2,8 +2,9 @@ import { randomBytes, createHash } from "node:crypto";
 export const SESSION = "samemove_session";
 export const GOOGLE_STATE = "samemove_google";
 export const settings = () => ({
+  hostedDemo: process.env.SAMEMOVE_HOSTED_DEMO === "1" && process.env.SAMEMOVE_DEMO === "1",
   demo:
-    process.env.SAMEMOVE_DEMO === "1" ||
+    (process.env.SAMEMOVE_DEMO === "1" && (process.env.VERCEL !== "1" || process.env.SAMEMOVE_HOSTED_DEMO === "1")) ||
     (process.env.SAMEMOVE_DEMO === undefined &&
       process.env.NODE_ENV === "development" &&
       !process.env.GOOGLE_CLIENT_ID),

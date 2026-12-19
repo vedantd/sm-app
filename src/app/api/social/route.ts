@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { transaction } from "@/lib/server/database";
+import { socialTransaction } from "@/lib/server/persistence";
 import { mutate, playerFor, hash, view } from "@/lib/server/social";
-import { settings, SESSION } from "@/lib/server/auth";
+import { settings, SESSION, cookieOptions } from "@/lib/server/auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function query(u: URL) {
@@ -12,7 +12,7 @@ function query(u: URL) {
   };
 }
 function token(req: NextRequest) {
-  return settings().demo
+  return settings().demo && !settings().hostedDemo
     ? req.headers.get("authorization")?.replace(/^Bearer /, "") ||
         req.cookies.get(SESSION)?.value ||
         ""
@@ -26,10 +26,10 @@ const json = (data: unknown, status = 200) =>
       "X-Content-Type-Options": "nosniff",
     },
   });
-export function GET(req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
     return json(
-      transaction(
+      await socialTransaction(
         (db) =>
           view(
             db,
@@ -61,10 +61,10 @@ export async function POST(req: NextRequest) {
       typeof data.input !== "object"
     )
       return json({ error: "Invalid request." }, 400);
-    const result = transaction((db) => {
+    const result = await socialTransaction((db) => {
       const sessionToken = token(req),
         p = playerFor(db, sessionToken);
-      const r = mutate(db, p, data.action, data.input, settings().demo);
+      const r = mutate(db, p, data.action, data.input, settings().demo, settings().hostedDemo);
       if (r.logout)
         db.sessions = db.sessions.filter((s) => s.id !== hash(sessionToken));
       return {
@@ -79,7 +79,11 @@ export async function POST(req: NextRequest) {
         ),
       };
     });
-    const res = json(result);
+    // Hosted sessions use an HTTP-only cookie so the user stays signed in
+    // when they open a link in another tab on the same browser.
+    const res = json(settings().hostedDemo ? { ...result, demoToken: undefined } : result);
+    if (settings().hostedDemo && result.demoToken)
+      res.cookies.set(SESSION, result.demoToken, { ...cookieOptions(), secure: req.nextUrl.protocol === "https:" || process.env.VERCEL === "1", maxAge: 30 * 86400 });
     if (result.logout) res.cookies.delete(SESSION);
     return res;
   } catch (e) {

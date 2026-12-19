@@ -7,7 +7,7 @@ import {
   settings,
 } from "@/lib/server/auth";
 import { googleAccount, session } from "@/lib/server/social";
-import { transaction } from "@/lib/server/database";
+import { socialTransaction } from "@/lib/server/persistence";
 import { destination } from "@/lib/navigation";
 export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
     if (!user.ok) return error();
     const info = await user.json();
     if (typeof info.sub !== "string" || !info.sub) return error();
-    const result = transaction((db) => {
+    const result = await socialTransaction((db) => {
       const p = googleAccount(db, info.sub);
       return {
         token: session(db, p),

@@ -19,17 +19,57 @@ Open [http://localhost:3000](http://localhost:3000). The launcher runs the separ
 4. The friend opens the position, locks one legal move, sees the original move and replays the actual game ending. Position replies are unlocked after playing.
 5. Open **Responses** as the sender to compare the moves and see participation. The same friend's submission counts once across direct, group and external links.
 
-Use the same app origin for all demo accounts. Demo sign-in allows impersonation, so keep the instance private. Do not expose it on the public internet. The default launcher binds the web app to localhost. For an intentionally isolated LAN demo, set `SAMEMOVE_HOST=0.0.0.0` and `NEXT_PUBLIC_APP_URL=http://YOUR-LAN-IP:3000`. Set `PORT` or `SAMEMOVE_IMPORT_PORT` to change ports. Keep the import server loopback-only.
+Use the same app origin for all demo accounts. Local username-only demo sign-in allows impersonation, so keep the instance private. Do not expose it on the public internet. The default launcher binds the web app to localhost. For an intentionally isolated LAN demo, set `SAMEMOVE_HOST=0.0.0.0` and `NEXT_PUBLIC_APP_URL=http://YOUR-LAN-IP:3000`. Set `PORT` or `SAMEMOVE_IMPORT_PORT` to change ports. Keep the import server loopback-only.
 
 The standalone import server exposes `GET /health` and `GET /chesscom/games?username=NAME`, with optional `game` (Chess.com game URL) and `month=YYYY-MM`. It walks recent public archive months serially, validates PGNs, ignores unfinished and variant games, and caches successful requests for 60 seconds. Never substitutes samples when the provider fails. `SAMEMOVE_CHESSCOM_USER_AGENT` can identify your integration to Chess.com. The Next route is `/api/import/chesscom` (no CORS or API credentials required). Normal `npm run dev` also works: the route runs the same importer in-process unless `SAMEMOVE_IMPORT_ORIGIN` is set.
 
-For a live end-to-end smoke test (creates throwaway accounts and a puzzle in the demo database), with the demo running:
+For a live end-to-end smoke test (creates and on success deletes throwaway accounts and a puzzle in the demo database), with the demo running:
 
 ```sh
 npm run demo:smoke -- hikaru
 ```
 
 Replace `hikaru` with any public Chess.com username with recent games. This uses the real archive endpoint and exercises publication, deduplication, replay, direct/group sharing, discussion, and responses. The automated unit suite separately uses deterministic fixtures.
+
+## Hosted two-phone demo (Vercel)
+
+This setup is for a disposable, small private beta you can share with a friend over WhatsApp. It does **not** use local SQLite or a separate always-running import server. The Next.js Node function calls the same real Chess.com importer in-process. Accounts, published positions, moves, group conversations and notifications persist in a **private Vercel Blob store**. A versioned conditional write (ETag compare-and-swap) prevents concurrent requests from overwriting one another.
+
+### Deployment checklist
+
+1. Create a dedicated Vercel project from `vedantd/sm-app`. Use the Git branch `codex/v1-missing-flows` as the **production branch** of this demo project (not main). Framework: Next.js; root directory: repository root; Node.js: 24.x; default build/install settings.
+2. Under Storage, create a **private** Blob store named e.g. `samemove-demo-data`, preferably in the same region, and connect it to the project for Production. Vercel injects `BLOB_READ_WRITE_TOKEN` or OIDC store credentials. Do not create a public store or expose its token in client code.
+3. Add these production environment variables in the project before deployment:
+
+   | Variable | Value |
+   | --- | --- |
+   | `SAMEMOVE_DEMO` | `1` |
+   | `SAMEMOVE_HOSTED_DEMO` | `1` |
+   | `SAMEMOVE_STORAGE` | `blob` |
+   | `NEXT_PUBLIC_APP_URL` | The actual HTTPS production origin, e.g. `https://samemove-demo.vercel.app` |
+
+   Leave `SAMEMOVE_DB`, `SAMEMOVE_IMPORT_ORIGIN` and Google OAuth variables unset for this demo. **Do not run `npm run demo` in Vercel.** The regular Next.js build is the deployment. Deploy the working branch and use the public production domain, not a protected preview URL.
+4. Open the deployment URL in a fresh browser. Create a username and a unique password (at least 8 characters, not your Chess.com password). Hosted demo sessions use an HttpOnly cookie. Sign in again with that password if opening a different browser or WhatsApp's in-app browser. Local username-only demo mode is not allowed on Vercel.
+
+### Two-person walkthrough
+
+- Sender: **Games → Import my games**. Enter any existing public Chess.com username with completed games, choose a game and a position, write a question, continue to share.
+- Select **Create share link → Send on WhatsApp** and choose the recipient. Copying the link works too. No prior SameMove friendship is required.
+- Recipient: open the link, create/sign in to a separate account, accept, choose one legal move and lock it. See the sender's real move and replay the game.
+- Sender: open **Responses**, select the position and the recipient. The response and in-app activity notification appear automatically while the page is visible (up to about 10 seconds), or on returning to the tab. Compare the moves and discuss the position.
+- Optional: add each other in Friends, create a private group in Inbox and share more positions. Answers are deduplicated across audiences.
+
+### Verify the hosted deployment
+
+After deploying, use the smoke test from your local checkout (Node 24, `npm ci`):
+
+```sh
+SAMEMOVE_SMOKE_ORIGIN=https://YOUR-PUBLIC-DEMO.vercel.app npm run demo:smoke -- hikaru
+```
+
+The script imports live games, creates independent disposable demo accounts, checks unauthenticated link access, confirms a reply reaches the sender, checks password sign-in and duplicate-attempt enforcement, and deletes its test accounts on success. Replace `hikaru` with a real public username. It requires a reachable production domain and actual private Blob credentials configured on the deployment.
+
+**Scope:** intended for a handful of testers, not general production traffic. The whole private state is stored as one versioned JSON document (5 MB cap, 50 demo accounts). It is not a relational database; quota, recovery, backups, rate limits, email/password recovery, verified chess account ownership and production authentication remain future work. Imported games and draft selections are still browser-tab local until published. Polling pauses in hidden tabs and resumes on focus. The live Blob connection must be verified after setup; the local concurrent-write tests use an in-memory CAS store.
 
 ## Run locally
 
@@ -40,7 +80,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Development defaults to isolated demo sign-in when Google is not configured. Demo accounts are intentionally impersonable by handle for testing. **Never enable demo sign-in on a shared production server.** A production build defaults to demo disabled. For a disposable production-build test use `SAMEMOVE_DEMO=1 npm start`.
+Open [localhost:3000](http://localhost:3000). Development defaults to isolated demo sign-in when Google is not configured. Demo accounts are intentionally impersonable by handle for testing. **Never enable username-only demo sign-in on a shared production server.** A production build defaults to demo disabled. For a disposable production-build test use `SAMEMOVE_DEMO=1 npm start`.
 
 Accounts, friendships, circles, deliveries, threads, reports and attempts persist in `.samemove/social.sqlite`. Test with separate browser profiles (or different demo usernames in separate tabs). No external database is required.
 
@@ -50,7 +90,7 @@ Copy `.env.example` to `.env.local`. Set `SAMEMOVE_DEMO=0`, the Google OAuth web
 
 Google credentials are not included in the repository. The OAuth flow requires a configured Google project to test the complete exchange.
 
-Use one long-lived Next.js Node service with a persistent writable disk (set `SAMEMOVE_DB` to a file on that disk), HTTPS, backups and restrictive access to the database. Do not deploy this SQLite implementation to an ephemeral serverless filesystem. SQLite stores typed JSON entity rows in separate tables and uses an immediate write transaction for the whole mutation. This deliberately small beta implementation serializes writes and builds a scoped view from the entity records. Before larger-scale rollout, migrate to indexed relational PostgreSQL tables and DB-level unique attempt constraints; add rate limiting at the edge, operational monitoring, retention and abuse-review processes. Use `node scripts/reports.mjs` on the server to inspect stored reports privately. No email/push provider is configured; social notifications are in-app and polling refreshes every 3.5 seconds. Chess provider handles remain private import shortcuts, not verified account claims.
+Use one long-lived Next.js Node service with a persistent writable disk (set `SAMEMOVE_DB` to a file on that disk), HTTPS, backups and restrictive access to the database. Do not deploy SQLite to an ephemeral serverless filesystem; use the hosted-demo Blob setup above instead for a small public demo. SQLite stores typed JSON entity rows in separate tables and uses an immediate write transaction for the whole mutation. This deliberately small beta implementation serializes writes and builds a scoped view from the entity records. Before larger-scale rollout, migrate to indexed relational PostgreSQL tables and DB-level unique attempt constraints; add rate limiting at the edge, operational monitoring, retention and abuse-review processes. Use `node scripts/reports.mjs` on the server to inspect stored reports privately. No email/push provider is configured; social notifications are in-app and polling refreshes every 3.5 seconds. Chess provider handles remain private import shortcuts, not verified account claims.
 
 ## Social acceptance walkthrough
 

@@ -184,6 +184,7 @@ export type SocialView = {
   user?: Player;
   needsName: boolean;
   demo: boolean;
+  hostedDemo: boolean;
   google: boolean;
   players: Person[];
   challenges: ChallengeView[];
@@ -210,6 +211,7 @@ export type SocialView = {
 export const emptyView: SocialView = {
   needsName: false,
   demo: false,
+  hostedDemo: false,
   google: false,
   players: [],
   challenges: [],

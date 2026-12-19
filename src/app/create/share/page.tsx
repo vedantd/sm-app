@@ -237,16 +237,15 @@ export default function SharePage({
                 >
                   Share link ↗
                 </Button>
-                {done && (
-                  <div className="flex flex-wrap gap-2">
-                    <a
+                <div className="flex flex-wrap gap-2">
+                    {done && <a
                       className="chip"
                       href={
                         "sms:?body=" + encodeURIComponent(text + " " + link)
                       }
                     >
                       Messages
-                    </a>
+                    </a>}
                     <a
                       className="chip"
                       rel="noreferrer"
@@ -256,10 +255,9 @@ export default function SharePage({
                         encodeURIComponent(text + " " + link)
                       }
                     >
-                      WhatsApp
+                      Send on WhatsApp
                     </a>
                   </div>
-                )}
               </>
             ) : (
               <Button

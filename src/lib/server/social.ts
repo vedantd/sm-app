@@ -1,4 +1,4 @@
-import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { randomUUID, randomBytes, createHash, scryptSync, timingSafeEqual } from "node:crypto";
 import { Chess } from "chess.js";
 import {
   challengeFromDraft,
@@ -46,6 +46,7 @@ import {
 export type Account = Player & {
   subject?: string;
   demo?: boolean;
+  demoPassword?: string;
   preferences?: Preferences;
 };
 export type Session = { id: string; player: string; expires: number };
@@ -572,7 +573,7 @@ export function view(
   db: DB,
   p: string,
   query: { token?: string; profile?: string; invite?: string } = {},
-  config = { demo: false, google: false },
+  config: { demo: boolean; google: boolean; hostedDemo?: boolean } = { demo: false, google: false },
 ): SocialView {
   const a = db.accounts.find((x) => x.id === p);
   p = a?.id || "";
@@ -842,6 +843,7 @@ export function view(
 }
 export function session(db: DB, p: string) {
   const token = randomBytes(32).toString("base64url");
+  db.sessions = db.sessions.filter((s) => s.expires > now());
   db.sessions.push({
     id: hash(token),
     player: p,
@@ -1052,17 +1054,30 @@ export function mutate(
   action: string,
   input: Record<string, unknown>,
   demo = false,
+  hostedDemo = false,
 ): { player?: string; token?: string; value?: unknown; logout?: boolean } {
   if (action === "demoLogin") {
     if (!demo) fail("Demo sign-in is disabled.");
     const handle = normalizeName(str(input.handle, 20));
     let a = db.accounts.find((a) => a.demo && a.handle === handle);
+    const password = hostedDemo ? str(input.password, 128) : "";
+    if (hostedDemo && password.length < 8) fail("Use a password with at least 8 characters.");
     if (input.existing) {
-      if (!a) fail("No demo profile with that name.");
+      if (hostedDemo) {
+        const [salt, stored] = (a?.demoPassword || "").split(":");
+        if (!salt || !stored || !timingSafeEqual(
+          scryptSync(password, salt, 32), Buffer.from(stored, "hex"),
+        )) fail("Username or password is incorrect.");
+      } else if (!a) fail("No demo profile with that name.");
     } else {
       const e = nameError(handle, db.accounts);
       if (e) fail(e);
+      if (hostedDemo && db.accounts.length >= 50) fail("This demo has reached its account limit.");
       a = { id: id(), handle, demo: true };
+      if (hostedDemo) {
+        const salt = randomBytes(16).toString("hex");
+        a.demoPassword = salt + ":" + scryptSync(password, salt, 32).toString("hex");
+      }
       db.accounts.push(a);
     }
     const player = requireIt(a).id;
