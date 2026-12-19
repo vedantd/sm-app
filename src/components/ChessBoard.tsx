@@ -1,20 +1,22 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { Square } from "chess.js";
-import {
-  boardFromFen,
-  legalDestinations,
-  PIECE_GLYPH,
-  tryMove,
-} from "@/lib/chess-utils";
+import { useId, useMemo, useState } from "react";
+import { Piece, pieceNames } from "./Piece";
+import type { Square, PieceSymbol } from "chess.js";
+import { boardFromFen, tryMove } from "@/lib/chess-utils";
 
 type Props = {
   fen: string;
   interactive?: boolean;
   orientation?: "w" | "b";
-  selectedMove?: { from: Square; to: Square; san: string } | null;
-  onMoveSelect?: (move: { from: Square; to: Square; san: string; uci: string }) => void;
+
+  onMoveSelect?: (move: {
+    from: Square;
+    to: Square;
+    san: string;
+    uci: string;
+    fen: string;
+  }) => void;
   highlightLast?: { from?: string; to?: string };
   className?: string;
 };
@@ -23,57 +25,49 @@ export function ChessBoard({
   fen,
   interactive = false,
   orientation = "w",
-  selectedMove = null,
+
   onMoveSelect,
   highlightLast,
   className = "",
 }: Props) {
+  const boardId = useId();
   const [selected, setSelected] = useState<Square | null>(null);
-  const board = useMemo(() => boardFromFen(fen, orientation), [fen, orientation]);
-  const dests = useMemo(
-    () => (selected && interactive ? legalDestinations(fen, selected) : []),
-    [fen, selected, interactive],
+  const board = useMemo(
+    () => boardFromFen(fen, orientation),
+    [fen, orientation],
   );
+  const [promotion, setPromotion] = useState<Square | null>(null);
+  const [notice, setNotice] = useState("");
+  const sideToMove = fen.split(" ")[1];
 
-  const files =
-    orientation === "w" ? ["a", "b", "c", "d", "e", "f", "g", "h"] : ["h", "g", "f", "e", "d", "c", "b", "a"];
-  const ranks =
-    orientation === "w" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-
-  function onSquareClick(sq: Square, hasOwnPiece: boolean) {
-    if (!interactive) return;
-
-    if (selectedMove && selectedMove.from === sq) {
-      setSelected(null);
+  function choose(to: Square, piece?: string) {
+    if (!selected) return;
+    const result = tryMove(fen, selected, to, piece);
+    if (!result) {
+      setNotice("That move isn’t legal. Choose another square.");
       return;
     }
-
-    if (selected) {
-      if (dests.includes(sq)) {
-        const result = tryMove(fen, selected, sq);
-        if (result.ok) {
-          onMoveSelect?.({
-            from: selected,
-            to: sq,
-            san: result.san,
-            uci: result.uci,
-          });
-          setSelected(null);
-          return;
-        }
-      }
-      if (hasOwnPiece) {
-        setSelected(sq);
-        return;
-      }
-      setSelected(null);
-      return;
-    }
-
-    if (hasOwnPiece) setSelected(sq);
+    setPromotion(null);
+    setSelected(null);
+    onMoveSelect?.(result);
   }
 
-  const sideToMove = fen.split(" ")[1] as "w" | "b";
+  function onSquareClick(sq: Square, own: boolean) {
+    setNotice("");
+    if (own) {
+      setSelected(selected === sq ? null : sq);
+      return;
+    }
+    if (!selected) {
+      setNotice("Select one of your pieces first.");
+      return;
+    }
+    const pawn =
+      board.flat().find((c) => c.square === selected)?.piece?.type === "p";
+    if (pawn && /[18]$/.test(sq) && tryMove(fen, selected, sq, "q")) {
+      setPromotion(sq);
+    } else choose(sq);
+  }
 
   return (
     <div className={`w-full ${className}`}>
@@ -82,53 +76,52 @@ export function ChessBoard({
           {board.map((row, ri) =>
             row.map((cell, fi) => {
               const isLight = (ri + fi) % 2 === 0;
-              const isSelected = selected === cell.square || selectedMove?.from === cell.square;
-              const isDest = dests.includes(cell.square) || selectedMove?.to === cell.square;
+              const isSelected = selected === cell.square;
+
               const isLast =
-                highlightLast?.from === cell.square || highlightLast?.to === cell.square;
+                highlightLast?.from === cell.square ||
+                highlightLast?.to === cell.square;
               const own =
-                !!cell.piece &&
-                cell.piece.color === sideToMove &&
-                interactive;
+                !!cell.piece && cell.piece.color === sideToMove && interactive;
 
               return (
                 <button
                   key={cell.square}
                   type="button"
-                  disabled={!interactive}
+                  disabled={!interactive || !!promotion}
                   onClick={() => onSquareClick(cell.square, own)}
                   className={`relative aspect-square text-[clamp(1.35rem,7.2vw,1.85rem)] leading-none transition ${
-                    isLight ? "bg-[var(--board-light)]" : "bg-[var(--board-dark)]"
-                  } ${isSelected ? "ring-2 ring-inset ring-lime" : ""} ${
-                    isLast ? "bg-lime/50" : ""
+                    isSelected || isLast
+                      ? "bg-lime"
+                      : isLight
+                        ? "bg-[var(--board-light)]"
+                        : "bg-[var(--board-dark)]"
+                  } ${isSelected ? "ring-2 ring-inset ring-ink" : ""} ${
+                    isLast ? "ring-1 ring-inset ring-ink/30" : ""
                   } ${interactive ? "cursor-pointer active:brightness-95" : "cursor-default"}`}
                   aria-label={cell.square}
+                  aria-describedby={boardId + cell.square}
+                  aria-pressed={interactive ? isSelected : undefined}
                 >
+                  <span className="sr-only" id={boardId + cell.square}>
+                    {cell.piece
+                      ? (cell.piece.color === "w" ? "White " : "Black ") +
+                        pieceNames[cell.piece.type]
+                      : "Empty"}
+                  </span>
                   {cell.piece && (
-                    <span
-                      className={`absolute inset-0 flex items-center justify-center ${
-                        cell.piece.color === "w"
-                          ? "text-white drop-shadow-[0_1px_0_#0B0B0B] [text-shadow:_-1px_-1px_0_#0B0B0B,_1px_-1px_0_#0B0B0B,_-1px_1px_0_#0B0B0B,_1px_1px_0_#0B0B0B]"
-                          : "text-ink"
-                      }`}
-                    >
-                      {PIECE_GLYPH[cell.piece.type][cell.piece.color]}
+                    <span className="absolute inset-[3%]">
+                      <Piece {...cell.piece} />
                     </span>
                   )}
-                  {isDest && !cell.piece && (
-                    <span className="absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/35" />
-                  )}
-                  {isDest && cell.piece && (
-                    <span className="absolute inset-1 rounded-full border-[3px] border-ink/40" />
-                  )}
                   {fi === 0 && (
-                    <span className="absolute left-0.5 top-0.5 text-[9px] font-bold text-ink/45">
-                      {ranks[ri]}
+                    <span className="absolute left-0.5 top-0.5 font-mono text-[8px] font-bold text-ink/60">
+                      {cell.rank}
                     </span>
                   )}
                   {ri === 7 && (
-                    <span className="absolute bottom-0.5 right-1 text-[9px] font-bold text-ink/45">
-                      {files[fi]}
+                    <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-bold text-ink/60">
+                      {cell.file}
                     </span>
                   )}
                 </button>
@@ -137,6 +130,46 @@ export function ChessBoard({
           )}
         </div>
       </div>
+      {notice && (
+        <p className="mt-2 text-sm font-semibold" role="status">
+          {notice}
+        </p>
+      )}
+      {promotion && (
+        <div className="panel mt-3" role="group" aria-label="Pawn promotion">
+          <p className="mb-2 font-bold">Promote your pawn</p>
+          <div className="grid grid-cols-2 gap-2">
+            {Object.entries({
+              q: "Queen",
+              r: "Rook",
+              b: "Bishop",
+              n: "Knight",
+            }).map(([id, name]) => (
+              <button
+                type="button"
+                key={id}
+                className="chip"
+                onClick={() => choose(promotion, id)}
+              >
+                <span className="size-6">
+                  <Piece
+                    type={id as PieceSymbol}
+                    color={sideToMove === "w" ? "w" : "b"}
+                  />
+                </span>
+                {name}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="mt-3 w-full text-sm font-bold"
+            onClick={() => setPromotion(null)}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
     </div>
   );
 }

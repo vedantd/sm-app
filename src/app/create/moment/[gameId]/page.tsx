@@ -1,117 +1,158 @@
 "use client";
-
 import { use, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
-import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
-import { Logo } from "@/components/Logo";
-import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
-import { allPlyMoments, replayToPly } from "@/lib/chess-utils";
-import { mockGames, samplePgn } from "@/lib/mock-data";
+import { ChessBoard } from "@/components/ChessBoard";
+import { Feedback, Flow, Notice, message } from "@/components/Flow";
+import { Timeline } from "@/components/Timeline";
+import { readGame } from "@/lib/chess-utils";
+import { mockGames, type Game } from "@/lib/mock-data";
 import { useApp } from "@/lib/store";
 
-export default function PickMomentPage({
+export default function Page({
   params,
 }: {
   params: Promise<{ gameId: string }>;
 }) {
   const { gameId } = use(params);
-  const router = useRouter();
-  const { draft, setDraft, user, signIn } = useApp();
-
-  const game = mockGames.find((g) => g.id === gameId);
-  const pgn =
-    gameId === "pgn-paste" ? draft?.pgn || samplePgn : game?.pgn || samplePgn;
-  const opponent =
-    gameId === "pgn-paste" ? draft?.opponent || "nightowl" : game?.opponent || "nightowl";
-  const timeControl = game?.timeControl || "5 min";
-
-  const moments = useMemo(() => allPlyMoments(pgn), [pgn]);
-  const whiteMoments = moments.filter((m) => m.color === "w");
-  const defaultIndex = whiteMoments[1]?.index ?? moments[0]?.index ?? 0;
-  const [plyIndex, setPlyIndex] = useState(defaultIndex);
-
-  const snapshot = useMemo(() => replayToPly(pgn, plyIndex), [pgn, plyIndex]);
-
-  function usePosition() {
-    if (!snapshot) return;
-    if (!user?.signedIn) signIn("vedant");
-    const token = Math.random().toString(36).slice(2, 6);
-    setDraft({
-      gameId,
-      opponent,
-      plyIndex,
-      fen: snapshot.fen,
-      answerSan: snapshot.answerSan,
-      moveNumber: snapshot.moveNumber,
-      sideToMove: snapshot.sideToMove,
-      question: draft?.question || "",
-      token,
-      pgn,
-    });
-    router.push("/create/question");
-  }
-
-  if (!snapshot) {
+  const { games, draft } = useApp();
+  const game = [...games, ...mockGames, draft?.game].find(
+    (g) => g?.id === gameId,
+  );
+  if (!game)
     return (
-      <PhoneShell>
-        <div className="flex flex-1 items-center justify-center px-6">
-          Couldn’t load this game.
-        </div>
-      </PhoneShell>
+      <Notice title="Game unavailable" action="Find another game" href="/games">
+        Imports are saved in the tab where you opened the game.
+      </Notice>
     );
+  return <Picker key={game.id} game={game} />;
+}
+function Picker({ game }: { game: Game }) {
+  const { draft, save } = useApp(),
+    router = useRouter();
+  const previous = draft?.game.id === game.id ? draft : null;
+  const side = game.side === "white" ? "w" : "b";
+  const { moves } = useMemo(() => readGame(game.pgn), [game.pgn]);
+  const own = useMemo(
+    () => moves.filter((m) => m.color === side),
+    [moves, side],
+  );
+  const [index, setIndex] = useState(previous?.plyIndex ?? own[0]?.index ?? 0);
+  const [after, setAfter] = useState(false),
+    [mine, setMine] = useState(true),
+    [flip, setFlip] = useState(false);
+  const [error, setError] = useState("");
+  const m = moves[index];
+  if (!own.length)
+    return (
+      <Notice
+        title="No moves on your side"
+        href="/games"
+        action="Back to games"
+      >
+        Choose a game where you made at least one move.
+      </Notice>
+    );
+  function select(i: number) {
+    setIndex(i);
+    setAfter(false);
   }
-
+  function usePosition() {
+    try {
+      save({
+        draft: {
+          game,
+          plyIndex: index,
+          question: previous?.question ?? "",
+          note: previous?.note ?? "",
+          includeLink: previous?.includeLink ?? false,
+        },
+      });
+      router.push("/create/question");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   return (
-    <PhoneShell>
-      <TopBar
-        left={
-          <IconButton label="Back" href="/games">
-            ←
-          </IconButton>
-        }
-        center={<Logo size="sm" />}
-      />
-      <div className="flex flex-1 flex-col px-4 pb-6">
-        <p className="px-1 font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/60">
-          YOU VS {opponent.toUpperCase()} · {timeControl.replace(" ", "")}
+    <Flow back="/games">
+      <div>
+        <p className="eyebrow">
+          You vs {game.opponent} · {game.side}
         </p>
-        <h1 className="mb-3 px-1 font-display text-[34px] font-extrabold italic leading-tight">
-          Pick a moment
+        <h1 className="title !text-3xl">
+          Pick a <em>moment.</em>
         </h1>
-
-        <ChessBoard fen={snapshot.fen} />
-        <MoveMeta sideToMove={snapshot.sideToMove} moveNumber={snapshot.moveNumber} />
-
-        <div className="mt-4">
-          <p className="mb-2 font-mono text-[10px] font-semibold tracking-[0.14em] text-ink/55">
-            YOUR MOVES · {snapshot.sideToMove === "w" ? "White" : "Black"}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {whiteMoments.map((m) => (
-              <button
-                key={m.index}
-                type="button"
-                onClick={() => setPlyIndex(m.index)}
-                className={`rounded-full border-2 border-ink px-3 py-1.5 text-[13px] font-bold transition ${
-                  plyIndex === m.index ? "bg-lime shadow-hard-sm" : "bg-white"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <p className="mt-4 px-1 text-[14px] font-medium leading-snug text-ink/65">
-          Friends see the board just before you played{" "}
-          <span className="font-extrabold text-ink">{snapshot.answerSan}</span>.
-        </p>
-
-        <div className="mt-auto pt-5">
-          <Button onClick={usePosition}>Use this position</Button>
-        </div>
       </div>
-    </PhoneShell>
+      <div className="flex justify-between gap-1">
+        <button
+          className="chip"
+          aria-pressed={!after}
+          onClick={() => setAfter(false)}
+        >
+          Before
+        </button>
+        <button
+          className="chip"
+          aria-pressed={after}
+          onClick={() => setAfter(true)}
+        >
+          After {m.san}
+        </button>
+        <button
+          className="chip"
+          onClick={() => setFlip(!flip)}
+          aria-label="Flip board"
+        >
+          Flip ↕
+        </button>
+      </div>
+      <ChessBoard
+        fen={after ? m.after : m.before}
+        orientation={flip ? (side === "w" ? "b" : "w") : side}
+        highlightLast={after ? m : moves[index - 1]}
+      />
+      <div>
+        <div className="flex items-center justify-between">
+          <p className="eyebrow">
+            {after ? "After" : "Before"} {m.label}
+          </p>
+          <label className="flex items-center gap-2 text-sm font-bold">
+            <input
+              className="size-4 accent-ink"
+              type="checkbox"
+              checked={mine}
+              onChange={() => {
+                if (!mine && m.color !== side)
+                  select(
+                    (own.find((x) => x.index > index) ?? own[own.length - 1])
+                      .index,
+                  );
+                setMine(!mine);
+              }}
+            />
+            My moves only
+          </label>
+        </div>
+        <Timeline
+          moves={mine ? own : moves}
+          current={index}
+          onChange={select}
+        />
+      </div>
+      <p className="sub">
+        {m.color === side ? (
+          <>
+            Friends play {game.side} from just before <strong>{m.label}</strong>
+            .
+          </>
+        ) : (
+          "That’s your opponent’s turn. Select one of your moves to share."
+        )}
+      </p>
+      <Feedback error={error} />
+      <Button disabled={m.color !== side} onClick={usePosition}>
+        Use this position
+      </Button>
+    </Flow>
   );
 }

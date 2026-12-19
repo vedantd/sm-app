@@ -1,5 +1,6 @@
 "use client";
 
+import { useApp } from "@/lib/store";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -66,6 +67,7 @@ const tabs = [
 ];
 
 export function BottomNav() {
+  const { unread } = useApp();
   const pathname = usePathname();
   return (
     <nav className="sticky bottom-0 z-20 border-t-2 border-ink/10 bg-cream/95 px-4 pb-2 pt-2 backdrop-blur">
@@ -76,11 +78,19 @@ export function BottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center gap-1 rounded-xl py-1 text-[12px] ${
+              className={`relative flex flex-col items-center gap-1 rounded-xl py-1 text-[12px] ${
                 active ? "font-extrabold text-ink" : "font-semibold text-ink/50"
               }`}
             >
               {tab.icon(active)}
+              {tab.href === "/inbox" && unread > 0 && (
+                <span
+                  className="absolute right-3 top-0 rounded-full border-2 border-ink bg-coral px-1.5 font-mono text-ink"
+                  aria-label={unread + " unread replies"}
+                >
+                  {unread}
+                </span>
+              )}
               {tab.label}
             </Link>
           );

@@ -1,69 +1,51 @@
-import { MapChip } from "@/components/Button";
+"use client";
+import Link from "next/link";
+import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
-import { PhoneShell } from "@/components/PhoneShell";
-import { MAYA_TOKEN } from "@/lib/mock-data";
-
-const playFlow = [
-  { href: `/c/${MAYA_TOKEN}`, label: "Invitation", active: true },
-  { href: "/sign-in", label: "Username" },
-  { href: `/play/${MAYA_TOKEN}`, label: "Play a move" },
-  { href: `/reveal/${MAYA_TOKEN}`, label: "Reveal" },
-  { href: `/ending/${MAYA_TOKEN}`, label: "Game ending" },
-  { href: `/ending/${MAYA_TOKEN}?line=leo`, label: "Other reply" },
-];
-
-const createFlow = [
-  { href: "/create/find", label: "Find games", active: true },
-  { href: "/create/moment/nightowl", label: "Pick a moment" },
-  { href: "/create/question", label: "Question" },
-  { href: "/create/share", label: "Share link" },
-  { href: "/inbox", label: "Inbox" },
-  { href: "/inbox/inbox-risk", label: "Replies" },
-];
-
-export default function ScreenMapPage() {
+import { Button } from "@/components/Button";
+import { TwinRooks } from "@/components/Rook";
+import { Sparkle } from "@/components/Sparkles";
+import { useApp } from "@/lib/store";
+export default function Home() {
+  const { user, unread } = useApp();
   return (
-    <PhoneShell bg="violet">
-      <div className="flex flex-1 flex-col px-5 pb-8 pt-2">
-        <div className="mb-6 flex justify-center">
-          <Logo />
-        </div>
-
-        <h1 className="mb-6 text-center text-[42px] font-extrabold leading-none tracking-tight text-ink">
-          Screen{" "}
-          <span className="font-display italic font-bold">map.</span>
+    <PhoneShell bg="lime">
+      <TopBar center={<Logo />} />
+      <main className="flow text-center">
+        <h1 className="mt-6 -rotate-3 text-[clamp(48px,13vw,62px)] font-extrabold leading-[.95] tracking-tight">
+          What would
+          <br />
+          <em className="font-display">you play?</em>
         </h1>
-
-        <section className="mb-6">
-          <p className="mb-3 font-mono text-[11px] font-semibold tracking-[0.14em] text-ink/70">
-            01 / PLAY MAYA&apos;S CHALLENGE
-          </p>
-          <div className="flex flex-col gap-2.5">
-            {playFlow.map((item) => (
-              <MapChip key={item.href + item.label} href={item.href} active={item.active}>
-                {item.label}
-              </MapChip>
-            ))}
+        <div className="relative my-auto flex min-h-48 items-center justify-center">
+          <div className="checker-band absolute -inset-x-10 h-[72px] -rotate-6 border-y-2 border-ink" />
+          <div className="relative grid h-48 w-48 place-items-center rounded-full border-[3px] border-ink bg-violet-soft shadow-hard">
+            <Sparkle className="absolute right-9 top-5" />
+            <TwinRooks size={115} className="animate-float" />
           </div>
-        </section>
-
-        <section className="mb-8">
-          <p className="mb-3 font-mono text-[11px] font-semibold tracking-[0.14em] text-ink/70">
-            02 / SEND ONE BACK
-          </p>
-          <div className="flex flex-col gap-2.5">
-            {createFlow.map((item) => (
-              <MapChip key={item.href + item.label} href={item.href} active={item.active}>
-                {item.label}
-              </MapChip>
-            ))}
-          </div>
-        </section>
-
-        <p className="mt-auto text-center text-[13px] font-semibold text-ink/60">
-          Tap a screen title or logo to return here.
+        </div>
+        <p className="mx-auto max-w-xs text-lg font-bold leading-tight">
+          Pick a position from your game. Give each friend one move. See who
+          thinks like you.
         </p>
-      </div>
+        <div className="foot">
+          <Button href={user ? "/games" : "/sign-in?next=/games"}>
+            {user ? "Your games" : "Create a challenge"} ↗
+          </Button>
+          {user ? (
+            <Button variant="secondary" href="/inbox">
+              Inbox{unread ? " · " + unread + " new" : ""}
+            </Button>
+          ) : (
+            <Button variant="secondary" href="/c/maya32">
+              Try Maya’s challenge
+            </Button>
+          )}
+          <Link className="block p-2 text-sm font-bold underline" href="/map">
+            Explore demo screens
+          </Link>
+        </div>
+      </main>
     </PhoneShell>
   );
 }

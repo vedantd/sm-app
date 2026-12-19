@@ -23,15 +23,23 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ||
+      "http://localhost:" + (process.env.PORT || 3000),
+  ),
   title: "SameMove — One move. No engine. No retries.",
-  description:
-    "One position, one move per friend. Frontend-only mock of the SameMove challenge flow.",
+  description: "One position, one move per friend. What would you play?",
+  openGraph: {
+    title: "SameMove · What would you play?",
+    description:
+      "A friend sent you a chess position. One move. No engine. No retries.",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+
   themeColor: "#C8FF3D",
 };
 

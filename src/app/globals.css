@@ -57,3 +57,22 @@ body {
   width: 0;
   height: 0;
 }
+
+@layer components {
+  .flow { @apply flex flex-1 flex-col gap-4 px-5 pb-6 pt-2; }
+  .title { @apply text-[clamp(32px,10vw,42px)] font-extrabold leading-none tracking-tight; }
+  .title em { @apply font-display font-bold; }
+  .eyebrow { @apply font-mono text-[11px] font-semibold uppercase tracking-[.12em] text-ink/70; }
+  .sub { @apply text-sm font-medium leading-snug text-ink/70; }
+  .panel { @apply rounded-2xl border-[2.5px] border-ink bg-white p-4 shadow-hard-sm; }
+  .field { @apply mt-2 block w-full rounded-2xl border-[2.5px] border-ink bg-white px-4 py-3 text-base font-bold shadow-hard-sm focus:outline-violet-deep; }
+  .chip { @apply inline-flex min-h-10 items-center justify-center gap-1 rounded-full border-2 border-ink bg-cream-soft px-3 py-2 text-[13px] font-bold transition active:scale-95 disabled:opacity-40; }
+  .chip[aria-pressed="true"] { @apply bg-lime shadow-hard-sm; }
+  .feedback { @apply rounded-xl border-2 border-ink bg-coral-soft p-3 text-sm font-semibold; }
+  .foot { @apply mt-auto space-y-3 pt-3; }
+}
+:where(h1, h2, p, a, span, button) { overflow-wrap: anywhere; }
+.checker-band {background: repeating-conic-gradient(var(--ink) 0 25%, var(--cream) 0 50%) 0 0 / 36px 36px;}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation-duration: .01ms !important; animation-iteration-count: 1 !important;}
+}

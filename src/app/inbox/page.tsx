@@ -1,106 +1,110 @@
 "use client";
-
 import Link from "next/link";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
-import { PhoneShell } from "@/components/PhoneShell";
+import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
+import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
+import { unavailable } from "@/lib/challenges";
 
-export default function InboxPage() {
-  const { inbox, markInboxRead } = useApp();
-  const newItems = inbox.filter((i) => i.kind === "new");
-  const played = inbox.filter((i) => i.kind === "played");
-  const badge = newItems.length;
-
+export default function Inbox() {
+  const { sent, challenges, unread, user } = useApp();
+  const played = challenges.filter((c) =>
+    c.replies.some((r) => r.playerId === user?.id),
+  );
   return (
     <PhoneShell>
-      <div className="flex items-center justify-between px-4 py-2">
-        <Logo size="sm" />
-        <Link href="/profile" aria-label="Profile">
-          <Rook color="lime" size={32} />
-        </Link>
-      </div>
-
-      <div className="flex flex-1 flex-col px-5 pb-4" onFocus={markInboxRead}>
-        <div className="flex items-start gap-3">
-          <h1 className="text-[42px] font-extrabold leading-none tracking-tight text-ink">
-            Your{" "}
-            <span className="font-display italic font-bold">inbox.</span>
-          </h1>
-          {badge > 0 && (
-            <span className="mt-1 grid h-10 w-10 place-items-center rounded-[40%] bg-lime text-lg font-extrabold shadow-hard-sm animate-pulseSoft">
-              {badge}
+      <TopBar center={<Logo />} />
+      <main className="flow">
+        <h1 className="title flex items-center gap-3">
+          Your <em>inbox.</em>
+          {unread > 0 && (
+            <span className="rounded-full border-2 border-ink bg-lime px-3 py-2 font-mono text-xl">
+              {unread}
             </span>
           )}
-        </div>
-
-        <p className="mt-6 font-mono text-[11px] font-semibold tracking-[0.14em] text-ink/55">
-          NEW REPLIES
-        </p>
-
-        <div className="mt-2 space-y-3">
-          {newItems.map((item) => (
+        </h1>
+        <p className="eyebrow mt-4">My challenges · {sent.length}</p>
+        {!sent.length && (
+          <div className="panel space-y-3 !bg-violet-soft">
+            <Rook size={56} eyes="wow" />
+            <p className="text-xl font-bold">Who’d play it your way?</p>
+            <p className="sub">
+              Pick a move. When friends reply, you’ll see their moves here.
+            </p>
+            <Button href="/games">Create a challenge ↗</Button>
+          </div>
+        )}
+        {sent.map((c) => {
+          const n = c.replies.length,
+            fresh = c.replies.filter((r) => !r.read).length;
+          return (
             <Link
-              key={item.id}
-              href={`/inbox/${item.id}`}
-              className="block rounded-2xl border-[2.5px] border-ink bg-violet-soft p-4 shadow-hard transition active:translate-y-[1px] active:shadow-hard-sm"
+              className={"panel space-y-2 " + (fresh ? "!bg-violet" : "")}
+              key={c.token}
+              href={"/inbox/" + c.token}
             >
-              <p className="text-[18px] font-extrabold">{item.question}</p>
-              <p className="mt-1 font-mono text-[11px] font-semibold tracking-[0.08em] text-ink/70">
-                {item.meta}
-              </p>
-              <div className="mt-3 flex items-center gap-3 border-t border-ink/15 pt-3">
-                <div className="flex -space-x-2">
-                  <Rook color="violet" size={28} />
-                  <Rook color="coral" size={28} />
+              <div className="flex items-center justify-between">
+                <p className="eyebrow">
+                  {c.sideToMove === "b" ? "Black" : "White"} · Move{" "}
+                  {c.moveNumber}
+                </p>
+                {fresh > 0 && (
+                  <span className="rounded-full bg-lime px-3 py-1 text-xs font-bold">
+                    {fresh} new
+                  </span>
+                )}
+              </div>
+              <h2 className="text-xl font-extrabold">{c.question}</h2>
+              <div className="flex items-center gap-2 border-t border-ink/25 pt-2">
+                <Rook color={n ? "lime" : "violet"} size={35} />
+                <div className="flex-1 text-sm font-bold">
+                  {unavailable(c) ||
+                    (n
+                      ? n + " " + (n === 1 ? "reply" : "replies")
+                      : "Waiting for replies")}
+                  {n > 0 && (
+                    <p className="sub">
+                      {c.replies
+                        .slice(-3)
+                        .map((r) => r.handle)
+                        .join(", ")}
+                    </p>
+                  )}
                 </div>
-                <div className="flex-1">
-                  <p className="text-[14px] font-extrabold">{item.people}</p>
-                  <p className="text-[12px] font-medium text-ink/55">{item.subtitle}</p>
-                </div>
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-ink text-lime">
-                  →
-                </span>
+                →
               </div>
             </Link>
-          ))}
-          {newItems.length === 0 && (
-            <p className="rounded-2xl border-2 border-dashed border-ink/20 px-4 py-6 text-center text-sm font-semibold text-ink/45">
-              No new replies yet. Share a challenge to get started.
-            </p>
-          )}
-        </div>
-
-        <div className="mt-8 flex items-center gap-3">
-          <p className="font-mono text-[11px] font-semibold tracking-[0.14em] text-ink/55">
-            YOU PLAYED
-          </p>
-          <span className="h-px flex-1 bg-ink/15" />
-        </div>
-
-        <ul className="mt-2">
-          {played.map((item) => (
-            <li key={item.id}>
-              <Link
-                href={
-                  item.challengeId
-                    ? `/reveal/${item.challengeId}`
-                    : `/inbox/${item.id}`
-                }
-                className="flex items-center gap-3 py-3.5"
-              >
-                <Rook color="violet" size={34} />
-                <div className="flex-1">
-                  <p className="text-[15px] font-extrabold">{item.question}</p>
-                  <p className="text-[13px] font-medium text-ink/55">{item.subtitle}</p>
-                </div>
-                <span className="text-ink/35">›</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
+          );
+        })}
+        <p className="eyebrow mt-4">You played · {played.length}</p>
+        {!played.length && (
+          <Link href="/c/maya32" className="panel flex items-center gap-3">
+            <Rook color="violet" size={52} />
+            <div>
+              <p className="sub">No moves yet</p>
+              <strong>Try Maya’s challenge →</strong>
+            </div>
+          </Link>
+        )}
+        {played.map((c) => (
+          <Link
+            key={c.token}
+            href={"/reveal/" + c.token}
+            className="flex items-center gap-3 border-t border-ink/20 py-3"
+          >
+            <Rook color="violet" size={42} />
+            <div className="flex-1">
+              <strong>{c.question}</strong>
+              <p className="sub">
+                {c.creator} · {unavailable(c) || "View result"}
+              </p>
+            </div>
+            →
+          </Link>
+        ))}
+      </main>
       <BottomNav />
     </PhoneShell>
   );

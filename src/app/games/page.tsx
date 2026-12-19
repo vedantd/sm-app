@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/Button";
+import { Piece } from "@/components/Piece";
 import Link from "next/link";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
@@ -15,10 +17,7 @@ const resultTone = {
 } as const;
 
 export default function GamesPage() {
-  const { user } = useApp();
-  const handle = user?.chesscom || "vedant64";
-  const lichess = user?.lichess;
-
+  const { games } = useApp();
   return (
     <PhoneShell>
       <div className="flex items-center justify-between px-4 py-2">
@@ -30,53 +29,38 @@ export default function GamesPage() {
 
       <div className="flex flex-1 flex-col px-5 pb-4">
         <h1 className="text-[42px] font-extrabold leading-none tracking-tight text-ink">
-          Your{" "}
-          <span className="font-display italic font-bold">games.</span>
+          Your <span className="font-display italic font-bold">games.</span>
         </h1>
         <p className="mt-2 text-[14px] font-medium text-ink/60">
           Pick a finished game to share a moment.
         </p>
 
-        <div className="mt-5 flex items-center gap-3 rounded-2xl border-[2.5px] border-ink bg-violet px-4 py-3 shadow-hard-sm">
-          <Rook color="lime" size={48} />
-          <div className="flex-1">
-            <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-ink/70">
-              CHESS.COM
-            </p>
-            <p className="text-xl font-extrabold">{handle}</p>
+        <div className="mt-5 space-y-3">
+          <Button href="/create/link" variant="lime">
+            Paste game link ↗
+          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Link href="/create/find" className="chip">
+              Find by player
+            </Link>
+            <Link href="/create/pgn" className="chip">
+              Paste PGN
+            </Link>
           </div>
-          <Link
-            href="/create/find"
-            className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-cream"
-            aria-label="Refresh games"
-          >
-            ↻
-          </Link>
         </div>
-
-        {lichess && (
-          <div className="mt-3 flex items-center gap-3 rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3">
-            <Rook color="violet" size={36} />
-            <div>
-              <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-ink/70">
-                LICHESS
-              </p>
-              <p className="text-lg font-extrabold">{lichess}</p>
-            </div>
-          </div>
-        )}
-
         <div className="mt-6 flex items-center justify-between">
-          <p className="font-mono text-[11px] font-semibold tracking-[0.14em] text-ink/55">
-            RECENT GAMES
+          <p className="eyebrow">
+            {games.length ? "Recent imports" : "Try a sample game"}
           </p>
-          <Link href="/create/pgn" className="text-[14px] font-extrabold">
-            + Add PGN
-          </Link>
+          {games.length > 0 && (
+            <Link href="/create/find" className="text-sm font-bold">
+              Refresh ↻
+            </Link>
+          )}
         </div>
 
         <ul className="mt-2 divide-y divide-ink/10">
-          {mockGames.map((game) => (
+          {(games.length ? games : mockGames).map((game) => (
             <li key={game.id}>
               <Link
                 href={`/create/moment/${game.id}`}
@@ -87,12 +71,14 @@ export default function GamesPage() {
                     game.side === "white" ? "bg-white" : "bg-ink text-cream"
                   }`}
                 >
-                  ♘
+                  <span className="size-8">
+                    <Piece type="n" color={game.side === "white" ? "b" : "w"} />
+                  </span>
                 </span>
                 <div className="flex-1">
                   <p className="text-[16px] font-extrabold">{game.opponent}</p>
                   <p className="text-[13px] font-medium text-ink/55">
-                    {game.timeControl} · {game.playedAgo}
+                    {game.timeControl} · {game.playedAgo} · {game.side}
                   </p>
                 </div>
                 <span

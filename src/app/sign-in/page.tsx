@@ -7,25 +7,25 @@ import { Logo } from "@/components/Logo";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
-import { MAYA_TOKEN } from "@/lib/mock-data";
+import { destination } from "@/lib/navigation";
 
 function SignInInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || `/play/${MAYA_TOKEN}`;
-  const { signIn, user } = useApp();
+  const next = destination(params.get("next"));
+  const { user } = useApp();
 
   function continueGoogle() {
-    signIn(user?.handle || "vedant");
+    if (user) return router.push(next);
     router.push(`/username?next=${encodeURIComponent(next)}`);
   }
 
   function existingUsername() {
-    if (user?.signedIn) {
+    if (user) {
       router.push(next);
       return;
     }
-    router.push(`/username?next=${encodeURIComponent(next)}`);
+    router.push(`/username?mode=return&next=${encodeURIComponent(next)}`);
   }
 
   return (
@@ -47,14 +47,16 @@ function SignInInner() {
         </div>
 
         <h1 className="text-center text-[48px] font-extrabold leading-[0.95] tracking-tight text-ink">
-          Your{" "}
-          <span className="font-display italic font-bold">move.</span>
+          Your <span className="font-display italic font-bold">move.</span>
         </h1>
         <p className="mx-auto mt-4 max-w-[280px] text-center text-[15px] font-medium leading-snug text-ink/70">
-          Sign in to play Maya’s challenge and keep your reply under your name.
+          {next.startsWith("/play/")
+            ? "Sign in to make your move. We’ll bring you right back to the board."
+            : "Save your challenges and see what your friends play."}
         </p>
 
         <div className="mt-auto space-y-4">
+          <p className="sub text-center">Local demo · Sign-in is simulated.</p>
           <Button variant="white" onClick={continueGoogle}>
             <GoogleMark />
             Continue with Google
@@ -75,10 +77,23 @@ function SignInInner() {
 function GoogleMark() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
-      <path fill="#EA4335" d="M9 7.2v3.4h4.7c-.2 1.1-.8 2-1.7 2.6l2.7 2.1c1.6-1.5 2.5-3.7 2.5-6.3 0-.6-.1-1.2-.2-1.8H9z" />
-      <path fill="#34A853" d="M4.1 10.7a5.3 5.3 0 0 1 0-3.4L1.3 5.1a9 9 0 0 0 0 7.8l2.8-2.2z" />
-      <path fill="#4A90E2" d="M9 17c2.4 0 4.4-.8 5.9-2.1l-2.7-2.1c-.8.5-1.8.9-3.2.9-2.4 0-4.5-1.6-5.2-3.9l-2.8 2.2C2.8 15.1 5.6 17 9 17z" />
-      <path fill="#FBBC05" d="M9 1c1.3 0 2.5.5 3.4 1.3L14.8.1C13.2-.7 11.2-1 9-1 5.6-1 2.8.9 1.3 3.9l2.8 2.2C4.8 3.8 6.8 2.2 9 2.2" transform="translate(0 1)" />
+      <path
+        fill="#EA4335"
+        d="M9 7.2v3.4h4.7c-.2 1.1-.8 2-1.7 2.6l2.7 2.1c1.6-1.5 2.5-3.7 2.5-6.3 0-.6-.1-1.2-.2-1.8H9z"
+      />
+      <path
+        fill="#34A853"
+        d="M4.1 10.7a5.3 5.3 0 0 1 0-3.4L1.3 5.1a9 9 0 0 0 0 7.8l2.8-2.2z"
+      />
+      <path
+        fill="#4A90E2"
+        d="M9 17c2.4 0 4.4-.8 5.9-2.1l-2.7-2.1c-.8.5-1.8.9-3.2.9-2.4 0-4.5-1.6-5.2-3.9l-2.8 2.2C2.8 15.1 5.6 17 9 17z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M9 1c1.3 0 2.5.5 3.4 1.3L14.8.1C13.2-.7 11.2-1 9-1 5.6-1 2.8.9 1.3 3.9l2.8 2.2C4.8 3.8 6.8 2.2 9 2.2"
+        transform="translate(0 1)"
+      />
     </svg>
   );
 }
@@ -88,7 +103,9 @@ export default function SignInPage() {
     <Suspense
       fallback={
         <PhoneShell>
-          <div className="flex flex-1 items-center justify-center">Loading…</div>
+          <div className="flex flex-1 items-center justify-center">
+            Loading…
+          </div>
         </PhoneShell>
       }
     >

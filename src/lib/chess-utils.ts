@@ -1,13 +1,16 @@
-import { Chess, type Square } from "chess.js";
+import { Chess, type Square, type PieceSymbol } from "chess.js";
 
 export type BoardSquare = {
   square: Square;
-  piece: { type: string; color: "w" | "b" } | null;
+  piece: { type: PieceSymbol; color: "w" | "b" } | null;
   file: string;
   rank: number;
 };
 
-export function boardFromFen(fen: string, orientation: "w" | "b" = "w"): BoardSquare[][] {
+export function boardFromFen(
+  fen: string,
+  orientation: "w" | "b" = "w",
+): BoardSquare[][] {
   const chess = new Chess(fen);
   const board = chess.board();
   const rows: BoardSquare[][] = [];
@@ -38,89 +41,63 @@ export function boardFromFen(fen: string, orientation: "w" | "b" = "w"): BoardSq
   return rows;
 }
 
-export function legalDestinations(fen: string, from: Square): Square[] {
-  const chess = new Chess(fen);
-  return chess.moves({ square: from, verbose: true }).map((m) => m.to);
-}
-
 export function tryMove(
   fen: string,
   from: Square,
   to: Square,
-): { ok: true; san: string; uci: string; fen: string } | { ok: false } {
-  const chess = new Chess(fen);
-  const move = chess.move({ from, to, promotion: "q" });
-  if (!move) return { ok: false };
-  return {
-    ok: true,
-    san: move.san,
-    uci: `${move.from}${move.to}${move.promotion ?? ""}`,
-    fen: chess.fen(),
-  };
-}
-
-export function replayToPly(pgn: string, plyIndex: number): {
-  fen: string;
-  san: string;
-  moveNumber: number;
-  sideToMove: "w" | "b";
-  answerSan: string;
-} | null {
-  const chess = new Chess();
+  promotion?: string,
+) {
   try {
-    chess.loadPgn(pgn, { strict: false });
+    const chess = new Chess(fen);
+    const move = chess.move({ from, to, promotion });
+    return { from, to, san: move.san, uci: move.lan, fen: move.after };
   } catch {
     return null;
   }
-  const history = chess.history({ verbose: true });
-  if (plyIndex < 0 || plyIndex >= history.length) return null;
-
-  const replay = new Chess();
-  for (let i = 0; i < plyIndex; i++) {
-    replay.move(history[i]);
-  }
-  const answer = history[plyIndex];
-  const moveNumber = Math.floor(plyIndex / 2) + 1;
-  return {
-    fen: replay.fen(),
-    san: answer.san,
-    moveNumber,
-    sideToMove: answer.color,
-    answerSan: answer.san,
-  };
 }
 
-export function allPlyMoments(pgn: string): {
-  index: number;
-  san: string;
-  label: string;
-  moveNumber: number;
-  color: "w" | "b";
-}[] {
+export function readGame(raw: string) {
+  const pgn = raw.trim().replace(/^\uFEFF/, "");
+  if (!pgn || pgn.length > 100000)
+    throw Error("Paste one game, up to 100,000 characters.");
+  if ((pgn.match(/^\[Event /gm)?.length ?? 0) > 1)
+    throw Error("Paste just one game at a time.");
   const chess = new Chess();
   try {
     chess.loadPgn(pgn, { strict: false });
   } catch {
-    return [];
+    throw Error(
+      "Couldn’t read those moves. Copy the whole PGN of one standard game.",
+    );
   }
-  const history = chess.history({ verbose: true });
-  return history.map((m, index) => {
-    const moveNumber = Math.floor(index / 2) + 1;
+  const headers = chess.header();
+  if (headers.Variant && !/^(standard|chess|normal)$/i.test(headers.Variant))
+    throw Error("Only standard chess is supported.");
+  const moves = chess.history({ verbose: true }).map((m, index) => {
+    const number = Number(m.before.split(" ")[5]);
     return {
       index,
-      san: m.san,
-      label: `${moveNumber}${m.color === "w" ? "." : "..."}${m.san}`,
-      moveNumber,
+      number,
       color: m.color,
+      label: number + (m.color === "w" ? ". " : "... ") + m.san,
+      san: m.san,
+      uci: m.lan,
+      before: m.before,
+      after: m.after,
+      from: m.from,
+      to: m.to,
     };
   });
+  if (!moves.length)
+    throw Error("No moves found. Copy the game, including the move list.");
+  const ending = pgn.match(/(1-0|0-1|1\/2-1\/2|\*)$/)?.[1];
+  if (headers.Result && ending && headers.Result !== ending)
+    throw Error("The recorded results disagree. Copy the game again.");
+  const result = ending || headers.Result;
+  if (!result || !["1-0", "0-1", "1/2-1/2"].includes(result))
+    throw Error(
+      "Only finished games can be shared. Choose a game with a recorded result.",
+    );
+  return { headers, moves, result, checkmate: chess.isCheckmate() };
 }
-
-export const PIECE_GLYPH: Record<string, Record<"w" | "b", string>> = {
-  k: { w: "♔", b: "♚" },
-  q: { w: "♕", b: "♛" },
-  r: { w: "♖", b: "♜" },
-  b: { w: "♗", b: "♝" },
-  n: { w: "♘", b: "♞" },
-  p: { w: "♙", b: "♟" },
-};
+export type Moment = ReturnType<typeof readGame>["moves"][number];

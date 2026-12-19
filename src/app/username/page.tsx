@@ -1,103 +1,108 @@
 "use client";
-
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { Flow, Feedback, message } from "@/components/Flow";
 import { Button } from "@/components/Button";
-import { Logo } from "@/components/Logo";
-import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
+import { Rook } from "@/components/Rook";
+import { nameError, normalizeName } from "@/lib/challenges";
+import { destination } from "@/lib/navigation";
 import { useApp } from "@/lib/store";
-import { MAYA_TOKEN } from "@/lib/mock-data";
-
-const TAKEN = new Set(["maya", "leo", "admin", "samemove"]);
-
-function UsernameInner() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const next = params.get("next") || `/play/${MAYA_TOKEN}`;
-  const { user, signIn } = useApp();
-  const [name, setName] = useState(user?.handle || "vedant");
-
-  const status = useMemo(() => {
-    const clean = name.replace(/^@/, "").trim().toLowerCase();
-    if (clean.length < 3) return { ok: false, message: "At least 3 characters." };
-    if (!/^[a-z0-9_]+$/.test(clean))
-      return { ok: false, message: "Letters, numbers, underscore only." };
-    if (TAKEN.has(clean)) return { ok: false, message: "That name is taken." };
-    return { ok: true, message: "That name is available." };
-  }, [name]);
-
-  function play() {
-    if (!status.ok) return;
-    signIn(name);
-    router.push(next);
-  }
-
+function Username() {
+  const params = useSearchParams(),
+    router = useRouter();
+  const next = destination(params.get("next")),
+    existing = params.get("mode") === "return";
+  const { players, signIn } = useApp();
+  const [name, setName] = useState(""),
+    [error, setError] = useState(""),
+    [saving, setSaving] = useState(false);
+  const handle = normalizeName(name);
+  const invalid = existing ? "" : nameError(handle, players);
   return (
-    <PhoneShell>
-      <TopBar
-        left={
-          <IconButton label="Back" href={`/sign-in?next=${encodeURIComponent(next)}`}>
-            ←
-          </IconButton>
-        }
-        center={<Logo />}
-      />
-      <div className="flex flex-1 flex-col px-5 pb-8 pt-6">
-        <h1 className="text-[46px] font-extrabold leading-[0.95] tracking-tight text-ink">
-          Pick a{" "}
-          <span className="font-display italic font-bold">name.</span>
-        </h1>
-        <p className="mt-3 text-[15px] font-medium text-ink/70">
-          This is how Maya will see your reply.
-        </p>
-
-        <label className="mt-10 block">
-          <span className="font-mono text-[11px] font-semibold tracking-[0.14em] text-ink/60">
-            YOUR USERNAME
-          </span>
-          <div className="mt-2 flex items-center rounded-2xl border-[2.5px] border-ink bg-white px-4 py-3 shadow-hard-sm focus-within:bg-cream">
-            <span className="mr-1 text-xl font-bold text-ink/40">@</span>
-            <input
-              value={name.replace(/^@/, "")}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full bg-transparent text-xl font-extrabold outline-none"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-          </div>
+    <Flow back={"/sign-in?next=" + encodeURIComponent(next)}>
+      <Rook size={100} className="mx-auto -rotate-6" />
+      <h1 className="title">
+        {existing ? (
+          <>
+            Welcome <em>back.</em>
+          </>
+        ) : (
+          <>
+            Pick a <em>name.</em>
+          </>
+        )}
+      </h1>
+      <p className="sub">
+        {existing
+          ? "Enter a username you’ve used in this browser."
+          : "Friends will see this name next to your move."}
+      </p>
+      <form
+        className="flex flex-1 flex-col gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!handle || invalid || saving) return;
+          setSaving(true);
+          try {
+            await signIn(handle, existing);
+            router.replace(next);
+          } catch (e) {
+            setError(message(e));
+            setSaving(false);
+          }
+        }}
+      >
+        <label>
+          <span className="eyebrow">Your username</span>
+          <input
+            className="field"
+            value={name}
+            placeholder="@username"
+            autoComplete="username"
+            autoCapitalize="none"
+            maxLength={19}
+            spellCheck={false}
+            onChange={(e) => {
+              setError("");
+              setName(e.target.value);
+            }}
+          />
         </label>
-        <p
-          className={`mt-3 text-[14px] font-semibold ${
-            status.ok ? "text-violet-ink" : "text-coral"
-          }`}
-        >
-          {status.message}
-        </p>
-
-        <div className="mt-auto space-y-3">
-          <Button onClick={play} disabled={!status.ok}>
-            Play the challenge
-          </Button>
-          <p className="text-center text-[13px] font-semibold text-ink/55">
-            You can connect Chess.com later.
+        <Feedback error={error || (name && invalid)} />
+        {!existing && handle && !invalid && (
+          <p role="status" className="sub">
+            ✓ Available on this device
           </p>
+        )}
+        <div className="foot text-center">
+          <Button type="submit" disabled={!handle || !!invalid || saving}>
+            {saving
+              ? "Signing in…"
+              : next.startsWith("/play/")
+                ? "Play the challenge"
+                : "Continue"}
+          </Button>
+          <Link
+            className="block py-3 text-sm font-bold underline"
+            href={
+              "/username?mode=" +
+              (existing ? "new" : "return") +
+              "&next=" +
+              encodeURIComponent(next)
+            }
+          >
+            {existing ? "Create a local profile" : "I already have a username"}
+          </Link>
         </div>
-      </div>
-    </PhoneShell>
+      </form>
+    </Flow>
   );
 }
-
-export default function UsernamePage() {
+export default function Page() {
   return (
-    <Suspense
-      fallback={
-        <PhoneShell>
-          <div className="flex flex-1 items-center justify-center">Loading…</div>
-        </PhoneShell>
-      }
-    >
-      <UsernameInner />
+    <Suspense>
+      <Username />
     </Suspense>
   );
 }

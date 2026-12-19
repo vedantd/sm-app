@@ -1,124 +1,130 @@
 "use client";
-
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { use, useState } from "react";
+import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
-import { PhoneShell, TopBar } from "@/components/PhoneShell";
+import { Notice, Feedback } from "@/components/Flow";
+import { TwinRooks } from "@/components/Rook";
 import { useApp } from "@/lib/store";
-
-export default function SharePage() {
-  const router = useRouter();
-  const { draft, publishDraft } = useApp();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [publishedId, setPublishedId] = useState<string | null>(null);
-  const published = useRef(false);
-
-  useEffect(() => {
-    if (!draft) {
-      router.replace("/create/find");
+import { unavailable } from "@/lib/challenges";
+export default function SharePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ token?: string }>;
+}) {
+  const { sent } = useApp();
+  const { token } = use(searchParams);
+  const c = token ? sent.find((s) => s.token === token) : sent[0];
+  const [copied, setCopied] = useState(false),
+    [error, setError] = useState(""),
+    [sheet, setSheet] = useState(false);
+  if (!c || unavailable(c))
+    return (
+      <Notice title="No active link" href="/inbox" action="My challenges">
+        Create a challenge or pick an active one to share again.
+      </Notice>
+    );
+  const link = window.location.origin + "/c/" + c.token;
+  const text = "What would you play? One move. No engine. No retries.";
+  async function copy() {
+    setError("");
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setSheet(false);
+    } catch {
+      setError("Select the link above and copy it manually.");
+      setSheet(false);
+    }
+  }
+  async function share() {
+    setError("");
+    if (!navigator.share) {
+      setSheet(true);
       return;
     }
-    if (published.current) return;
-    published.current = true;
-    const challenge = publishDraft();
-    if (challenge) setPublishedId(challenge.token);
-  }, [draft, publishDraft, router]);
-
-  if (!draft) {
-    return (
-      <PhoneShell>
-        <div className="flex flex-1 items-center justify-center">Loading…</div>
-      </PhoneShell>
-    );
-  }
-
-  const token = publishedId || draft.token;
-  const link = `samemove.app/c/${token}`;
-
-  async function copyLink() {
     try {
-      await navigator.clipboard.writeText(`https://${link}`);
-    } catch {
-      /* mock ok */
+      await navigator.share({ title: "SameMove", text, url: link });
+    } catch (e) {
+      if (!(e instanceof Error && e.name === "AbortError")) setSheet(true);
     }
-    setCopied(true);
-    setSheetOpen(true);
   }
-
   return (
-    <PhoneShell>
+    <PhoneShell bg="lime">
       <TopBar center={<Logo />} />
-      <div className="relative flex flex-1 flex-col px-5 pb-8 pt-6">
-        <h1 className="text-center text-[42px] font-extrabold leading-none tracking-tight">
-          Link{" "}
-          <span className="font-display italic font-bold">ready.</span>
+      <main className="flow text-center">
+        <h1 className="title mt-5">
+          Link <em>ready.</em>
         </h1>
-        <p className="mt-4 text-center text-[20px] font-extrabold text-ink">
-          {draft.question || "What would you play?"}
-        </p>
-
-        <div className="mx-auto mt-8 w-full max-w-sm rounded-2xl border-[2.5px] border-ink bg-violet-soft px-4 py-5 text-center shadow-hard animate-pop">
-          <p className="font-mono text-[18px] font-bold">{link}</p>
+        <div className="relative my-auto grid min-h-40 place-items-center">
+          <div className="checker-band absolute -inset-x-10 h-[72px] -rotate-6 border-y-2 border-ink" />
+          <div className="panel relative flex rotate-3 !bg-violet">
+            <TwinRooks size={96} />
+          </div>
         </div>
-        <p className="mt-4 text-center text-[14px] font-medium text-ink/65">
-          Send it to a friend or your group chat.
+        <div className="panel !bg-cream text-left">
+          <p className="text-xl font-bold">{c.question}</p>
+          <input
+            aria-label="Challenge link"
+            readOnly
+            className="mt-2 w-full bg-transparent py-2 font-mono text-sm"
+            value={link}
+            onFocus={(e) => e.target.select()}
+          />
+          <button className="chip mt-1" onClick={copy}>
+            {copied ? "✓ Copied!" : "Copy link"}
+          </button>
+        </div>
+        <Feedback error={error} />
+        <p className="sub">
+          Local preview · Open this link in a second tab of this browser and use
+          another username. Other devices can’t load it yet.
         </p>
-
-        {copied && (
-          <p className="mt-3 text-center text-[14px] font-extrabold text-violet-ink animate-pop">
-            Copied! Paste it into your group chat.
-          </p>
-        )}
-
-        <div className="mt-auto space-y-3">
-          <Button onClick={() => setSheetOpen(true)}>Share challenge</Button>
-          <Button href="/inbox" variant="ghost" className="!py-2">
-            Done
+        <div className="foot">
+          <Button onClick={share}>Share challenge ↗</Button>
+          <Button href={"/inbox/" + c.token} variant="ghost">
+            View replies
           </Button>
         </div>
-
-        {sheetOpen && (
+        {sheet && (
           <div className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/35">
-            <div className="animate-slideUp rounded-t-[28px] border-t-[3px] border-ink bg-cream px-5 pb-8 pt-4 shadow-hard">
-              <div className="mx-auto mb-4 h-1 w-12 rounded-full bg-ink/25" />
-              <p className="mb-4 text-center text-[18px] font-extrabold">
-                Share challenge
-              </p>
-              <div className="grid grid-cols-3 gap-3">
-                {[
-                  { label: "Messages", emoji: "💬" },
-                  { label: "WhatsApp", emoji: "🟢" },
-                  { label: "Copy link", emoji: "🔗" },
-                ].map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => {
-                      if (item.label === "Copy link") copyLink();
-                      else setCopied(true);
-                    }}
-                    className="flex flex-col items-center gap-2 rounded-2xl border-[2.5px] border-ink bg-white px-2 py-4 font-bold shadow-hard-sm active:translate-y-[1px]"
-                  >
-                    <span className="text-2xl" aria-hidden>
-                      {item.emoji}
-                    </span>
-                    <span className="text-[12px]">{item.label}</span>
-                  </button>
-                ))}
+            <div
+              role="dialog"
+              aria-label="Share challenge"
+              className="space-y-4 rounded-t-[28px] border-t-[3px] border-ink bg-cream p-5 animate-slideUp"
+            >
+              <h2 className="text-xl font-bold">Share challenge</h2>
+              <p className="sub">This local link only works in this browser.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <a
+                  className="chip"
+                  href={"sms:?body=" + encodeURIComponent(text + " " + link)}
+                >
+                  Messages
+                </a>
+                <a
+                  className="chip"
+                  rel="noreferrer"
+                  target="_blank"
+                  href={
+                    "https://wa.me/?text=" +
+                    encodeURIComponent(text + " " + link)
+                  }
+                >
+                  WhatsApp
+                </a>
+                <button className="chip" onClick={copy}>
+                  Copy link
+                </button>
               </div>
-              <button
-                type="button"
-                className="mt-5 w-full text-center text-[14px] font-bold"
-                onClick={() => setSheetOpen(false)}
-              >
+              <Button variant="ghost" onClick={() => setSheet(false)}>
                 Close
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </div>
+      </main>
     </PhoneShell>
   );
 }
