@@ -49,7 +49,7 @@ export default function Image() {
           transform: "rotate(-3deg)",
         }}
       >
-        One move. No engine. No retries.
+        One move. No takebacks.
       </div>
     </div>,
     size,

@@ -33,9 +33,9 @@ export function Replay({
     last = index === game.moves.length - 1;
   const start = player === "start";
   const caption = start
-    ? "Challenge position"
+    ? "Shared position"
     : reply
-      ? "From the challenge position"
+      ? "From the shared position"
       : last
         ? (game.checkmate ? "Checkmate" : "Final position") +
           " · " +
@@ -106,7 +106,7 @@ export function Replay({
         <p className="sub">Choose a move to compare positions.</p>
       ) : reply ? (
         <p className="sub">
-          This is one reply. Choose Original to replay the actual game.
+          This is one friend’s line. Choose Original to replay the real game.
         </p>
       ) : (
         <Timeline current={index} moves={line} onChange={setIndex} />
@@ -118,7 +118,7 @@ export function Replay({
           rel="noreferrer"
           className="text-center font-bold underline"
         >
-          Open original game ↗
+          Open original game <span aria-hidden>↗</span>
         </a>
       )}
       {children}

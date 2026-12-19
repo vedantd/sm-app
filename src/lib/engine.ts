@@ -17,6 +17,7 @@
  * for practice mode).
  */
 import { Chess } from "chess.js";
+import type { Moment } from "./chess-utils";
 import type { GameEval, MoveEval, PositionEval } from "./mock-data";
 import { scoreOf } from "./grading";
 
@@ -29,21 +30,67 @@ export type InfoLine = {
   cp?: number;
   mate?: number;
   move: string;
+  /** The whole principal variation, first move included. */
+  pv: string[];
 };
 /** Parse one UCI `info` line that carries a score and a principal variation. */
 export function parseInfo(line: string): InfoLine | undefined {
   if (!line.startsWith("info ") || line.includes(" bound ")) return;
   const depth = line.match(/ depth (\d+)/),
     score = line.match(/ score (cp|mate) (-?\d+)/),
-    pv = line.match(/ pv (\S+)/);
+    pv = line.match(/ pv (.+)$/);
   if (!depth || !score || !pv) return;
   const multipv = Number(line.match(/ multipv (\d+)/)?.[1] ?? 1);
   const value = Number(score[2]);
+  const moves = pv[1].trim().split(/\s+/);
   return {
     depth: Number(depth[1]),
     multipv,
-    move: pv[1],
+    move: moves[0],
+    pv: moves,
     ...(score[1] === "cp" ? { cp: value } : { mate: value }),
+  };
+}
+
+export type LineMove = Moment;
+export type EngineLine = {
+  moves: LineMove[];
+  /** How the line finishes inside the shown moves, if it does. */
+  end?: "mate" | "draw";
+};
+/**
+ * Plays `ucis` from `fen`, stopping at the first illegal move, at `max`
+ * half-moves, or when the game ends (checkmate, stalemate, repetition,
+ * insufficient material). Pure: safe in tests and on the server.
+ */
+export function lineFrom(fen: string, ucis: string[], max = 8): EngineLine {
+  const chess = new Chess(fen);
+  const moves: LineMove[] = [];
+  for (const uci of ucis) {
+    if (moves.length >= max || chess.isGameOver()) break;
+    let m;
+    try {
+      m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    } catch {
+      break;
+    }
+    const number = Number(m.before.split(" ")[5]);
+    moves.push({
+      index: moves.length,
+      number,
+      color: m.color,
+      label: number + (m.color === "w" ? ". " : "... ") + m.san,
+      san: m.san,
+      uci: m.lan,
+      before: m.before,
+      after: m.after,
+      from: m.from,
+      to: m.to,
+    });
+  }
+  return {
+    moves,
+    end: chess.isCheckmate() ? "mate" : chess.isDraw() || chess.isStalemate() ? "draw" : undefined,
   };
 }
 /** Build a PositionEval from the engine's output for every legal move. */
@@ -184,27 +231,69 @@ export function analyzePosition(
   });
 }
 
+/** Must run inside job(): one search for the engine's move. */
+async function nextMove(fen: string, movetime: number) {
+  let best = "";
+  const done = waitFor((l) => {
+    if (!l.startsWith("bestmove")) return false;
+    best = l.split(" ")[1] ?? "";
+    return true;
+  }, movetime + 6000);
+  const isReady = waitFor((l) => l === "readyok", 5000);
+  send("setoption name MultiPV value 1");
+  send("position fen " + fen);
+  send("isready");
+  await isReady;
+  send("go movetime " + movetime);
+  await done;
+  if (!best || best === "(none)") throw new Error("No engine move.");
+  return best;
+}
+
 /** The engine's move in a position, for playing on against it. */
 export function bestMove(
   fen: string,
   { movetime = 800 } = {},
 ): Promise<string> {
+  return job(() => nextMove(fen, movetime));
+}
+
+/**
+ * The line that follows `first` (normally the graded best move, so the line
+ * and the grades always agree): one deeper search for the principal
+ * variation, then short single-move searches if that came back shorter than
+ * `plies`. Stops early at mate or a draw. A failure after the first move
+ * returns what was found rather than throwing.
+ */
+export function bestLine(
+  fen: string,
+  first: string,
+  { plies = 8, depth = 16, movetime = 3500, step = 500 } = {},
+): Promise<EngineLine> {
+  const start = lineFrom(fen, [first], 1);
+  if (!start.moves.length) return Promise.reject(new Error("Illegal move."));
+  if (start.end || plies <= 1 || new Chess(fen).moves().length === 1)
+    return Promise.resolve(start);
   return job(async () => {
-    let best = "";
-    const done = waitFor((l) => {
-      if (!l.startsWith("bestmove")) return false;
-      best = l.split(" ")[1] ?? "";
-      return true;
-    }, movetime + 6000);
-    const isReady = waitFor((l) => l === "readyok", 5000);
-    send("setoption name MultiPV value 1");
-    send("position fen " + fen);
-    send("isready");
-    await isReady;
-    send("go movetime " + movetime);
-    await done;
-    if (!best || best === "(none)") throw new Error("No engine move.");
-    return best;
+    let ucis = [first];
+    try {
+      const after = start.moves[0].after;
+      const lines = await search(after, 1, `depth ${depth} movetime ${movetime}`, movetime + 6000);
+      const pv = lines.map(parseInfo).filter((i) => i?.multipv === 1).at(-1)?.pv ?? [];
+      ucis = [first, ...pv];
+      let line = lineFrom(fen, ucis, plies);
+      while (line.moves.length < plies && !line.end) {
+        ucis = [...line.moves.map((m) => m.uci), await nextMove(line.moves.at(-1)!.after, step)];
+        const longer = lineFrom(fen, ucis, plies);
+        if (longer.moves.length === line.moves.length) break;
+        line = longer;
+      }
+      return line;
+    } catch {
+      // The worker may be mid-search; start a fresh one next time.
+      reset();
+      return lineFrom(fen, ucis, plies);
+    }
   });
 }
 

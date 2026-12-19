@@ -23,10 +23,10 @@ from .models import AuthFlow, ChessHandle, Identity, Session, User
 router = APIRouter()
 ISSUER = "https://accounts.google.com"
 SAFE_ROUTES = re.compile(
-    r"^/(?:|games|inbox(?:/[a-zA-Z0-9_-]+)?|map|requests(?:/sent)?|"
+    r"^/(?:|games|inbox(?:/[a-zA-Z0-9_-]+)?|requests(?:/sent)?|"
     r"profile(?:/(?:settings|edit|delete|lichess))?|responses(?:/[a-zA-Z0-9_-]+)?|"
     r"people(?:/[a-zA-Z0-9_-]+)?|circles(?:/[a-zA-Z0-9_-]+)?|"
-    r"create/(?:find|link|pgn|moment/[a-zA-Z0-9_-]+|question|share)|"
+    r"create/(?:import|find|link|pgn|moment/[a-zA-Z0-9_-]+|question|share)|"
     r"(?:c|play|reveal|ending|join|chat|talk)/[a-zA-Z0-9_-]+)$"
 )
 RESERVED = {"admin", "samemove", "system", "support", "demo"}
@@ -46,18 +46,18 @@ def csrf_token(secret: str, raw_token: str):
 
 def safe_next(value: str | None) -> str:
     if not value or len(value) > 500 or any(c in value for c in "\\%\r\n\t") or any(ord(c) < 32 for c in value):
-        return "/games"
+        return "/inbox"
     try:
         parsed = urlsplit(value)
     except ValueError:
-        return "/games"
+        return "/inbox"
     if parsed.scheme or parsed.netloc or parsed.fragment or not SAFE_ROUTES.fullmatch(parsed.path):
-        return "/games"
-    allowed = {"token", "friend", "circle", "player", "position", "line", "from"}
+        return "/inbox"
+    allowed = {"token", "friend", "circle", "player", "position", "line", "from", "source"}
     try:
         pairs = [(k, v) for k, v in parse_qsl(parsed.query, max_num_fields=10) if k in allowed and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", v)]
     except ValueError:
-        return "/games"
+        return "/inbox"
     return parsed.path + ("?" + urlencode(pairs) if pairs else "")
 
 
@@ -119,7 +119,7 @@ async def get_session(request: Request, db: AsyncSession = Depends(database)):
 
 
 @router.get("/auth/google/start")
-async def start(request: Request, next: str = "/games", purpose: str = "signin", db: AsyncSession = Depends(database)):
+async def start(request: Request, next: str = "/inbox", purpose: str = "signin", db: AsyncSession = Depends(database)):
     cfg = request.app.state.config
     bound=None
     if purpose=="reauth":
@@ -167,6 +167,15 @@ async def verify_google(cfg, code: str, verifier: str, nonce: str) -> str:
     return subject
 
 
+def sign_in_error(code: str, cfg, next_path: str | None = None, clear: bool = True):
+    """Send browser sign-in failures back to the sign-in page with a code it can explain, never raw JSON."""
+    query = {"error": code, **({"next": next_path} if next_path else {})}
+    response = RedirectResponse("/sign-in?" + urlencode(query), status_code=303)
+    if clear:
+        clear_cookie(response, cfg.flow_cookie, cfg.secure)
+    return response
+
+
 @router.get("/auth/google/callback")
 async def callback(request: Request, state: str = "", code: str = "", error: str = "",
                    db: AsyncSession = Depends(database)):
@@ -175,7 +184,8 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
     flow = await db.scalar(select(AuthFlow).where(AuthFlow.flow_token_hash == digest(raw_flow),
         AuthFlow.state_hash == digest(state), AuthFlow.consumed_at.is_(None), AuthFlow.expires_at > now()).with_for_update())
     if not flow:
-        fail(400, "OAUTH_FLOW_INVALID")
+        # A stale or forged callback must not cancel a sign-in that is still in progress.
+        return sign_in_error("OAUTH_FLOW_INVALID", cfg, clear=False)
     flow.consumed_at = now()
     await db.commit()  # one use, even when token exchange fails
     try:
@@ -183,9 +193,7 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
             raise ValueError("OAuth cancelled")
         subject = await verify_google(cfg, code, flow.pkce_verifier, flow.nonce)
     except Exception:
-        response = RedirectResponse("/sign-in?" + urlencode({"next": flow.next_path, "error": "oauth"}), status_code=303)
-        clear_cookie(response, cfg.flow_cookie, cfg.secure)
-        return response
+        return sign_in_error("OAUTH_CANCELLED", cfg, flow.next_path)
     # Serialize concurrent first logins for the same provider subject.
     await db.execute(text("SELECT pg_advisory_xact_lock(72419701)"))
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:value, 0))"), {"value": ISSUER + ":" + subject})
@@ -193,11 +201,13 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
     if flow.purpose=="reauth":
         _,current=await actor(request,db,required=False,named=False)
         if not identity or not current or current.id!=flow.bound_user_id or identity.user_id!=flow.bound_user_id:
-            fail(403,"REAUTH_ACCOUNT_MISMATCH")
+            response = RedirectResponse("/profile/delete?" + urlencode({"error": "REAUTH_ACCOUNT_MISMATCH"}), status_code=303)
+            clear_cookie(response, cfg.flow_cookie, cfg.secure)
+            return response
     if identity:
         user = await db.get(User, identity.user_id)
         if not user or user.status != "active":
-            fail(403, "ACCOUNT_UNAVAILABLE")
+            return sign_in_error("ACCOUNT_UNAVAILABLE", cfg)
     else:
         user = User()
         db.add(user)

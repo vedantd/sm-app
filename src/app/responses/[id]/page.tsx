@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Square } from "chess.js";
 import { Button } from "@/components/Button";
 import { Feedback, message, Notice } from "@/components/Flow";
+import { ENGINE_FAILED } from "@/lib/errors";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { ChessBoard } from "@/components/ChessBoard";
@@ -16,7 +17,8 @@ import { useApp } from "@/lib/store";
 import { useLocalEvaluation } from "@/lib/use-local-evaluation";
 import { readGame, tryMove } from "@/lib/chess-utils";
 import { analyzePosition } from "@/lib/engine";
-import { formatScore, found } from "@/lib/grading";
+import { formatScore, found, verdict, type Participant } from "@/lib/grading";
+import { BestLine } from "@/components/BestLine";
 import { EvalChart, GradeBadge } from "@/components/Grades";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import {
@@ -34,7 +36,7 @@ import {
   threadChatHref,
 } from "@/lib/conversations";
 
-type Mode = "position" | "your" | "friend" | "compare" | "game";
+type Mode = "position" | "best" | "your" | "friend" | "compare" | "game";
 function moveAt(fen: string, uci: string) {
   return tryMove(
     fen,
@@ -61,9 +63,9 @@ export default function RepliesPage({
       <Notice
         title="Position unavailable"
         href="/responses"
-        action="Responses"
+        action="Go to Results"
       >
-        Open one of your own sent positions to see its replies.
+        Open one of your positions to see who played what.
       </Notice>
     );
   return (
@@ -124,8 +126,18 @@ function Results({
   const line = useMemo(() => game.moves.slice(c.plyIndex), [game, c.plyIndex]);
   const current = game.moves[index] || line[0];
   const orientation = flip ? (c.sideToMove === "w" ? "b" : "w") : c.sideToMove;
+  const autoEngine = v1Mode && !sample && results.responses.length > 0;
+  const local = useLocalEvaluation(
+    c,
+    results.responses.map((p) => p.reply!.uci),
+    localEngine || autoEngine,
+  );
+  const ev = local.evaluation;
   const actualMode =
-    (mode === "friend" || mode === "compare") && !reply ? "position" : mode;
+    ((mode === "friend" || mode === "compare") && !reply) ||
+    (mode === "best" && !ev)
+      ? "position"
+      : mode;
   const activeMove =
     actualMode === "your"
       ? yourMove
@@ -179,13 +191,16 @@ function Results({
       setAnalyzing(false);
     }
   }
-  const local = useLocalEvaluation(
-    c,
-    results.responses.map((p) => p.reply!.uci),
-    localEngine,
-  );
-  const ev = local.evaluation;
-  const analyzingNow = analyzing || (localEngine && local.grading);
+  const analyzingNow = analyzing || ((localEngine || autoEngine) && local.grading);
+  const everyone: Participant[] = [
+    { id: c.owner, handle: c.creator, uci: c.answerUci, sender: true },
+    ...results.responses.map((p) => ({
+      id: p.person.id,
+      handle: p.person.handle,
+      uci: p.reply!.uci,
+    })),
+  ];
+  const outcome = ev && verdict(ev, everyone, c.owner, c.token);
   const engineFound = ev
     ? results.responses.filter((p) => found(ev.grades[p.reply!.uci])).length
     : 0;
@@ -199,6 +214,7 @@ function Results({
   );
   const tabs: { id: Mode; label: string }[] = [
     { id: "position", label: "Position" },
+    ...(ev ? [{ id: "best" as const, label: "Best line" }] : []),
     { id: "your", label: "Your move" },
     { id: "friend", label: "Friend’s move" },
     { id: "compare", label: "Side by side" },
@@ -212,7 +228,7 @@ function Results({
     <PhoneShell className="wide">
       <main className="results-dashboard results-detail">
         <Link className="results-back" href="/responses">
-          ← Responses
+          ← Results
         </Link>
         <header className="results-heading">
           <div>
@@ -222,7 +238,7 @@ function Results({
                 {c.moveNumber} · {c.sideToMove === "w" ? "White" : "Black"}
               </span>
               {results.closed && (
-                <span className="position-status">Closed</span>
+                <span className="pill">Closed</span>
               )}
             </div>
             <h1 className="title">{c.question}</h1>
@@ -231,49 +247,42 @@ function Results({
             <Button
               href={"/create/share?token=" + c.token}
               className="!w-auto"
-              variant="lime"
+              variant="secondary"
             >
-              Share more ↗
+              Send to more friends
             </Button>
           )}
         </header>
-        <section
-          className={
-            "results-stats detail-stats" +
-            (ev && results.responses.length > 0 ? " has-engine" : "")
-          }
-          aria-label="Response statistics"
-        >
-          <div className="results-stat">
-            <strong>{results.responses.length}</strong>
-            <span>Moves received</span>
-          </div>
-          <div className="results-stat">
-            <strong>{results.matched}</strong>
-            <span>Same as you</span>
-          </div>
-          <div className="results-stat">
-            <strong>{results.responses.length - results.matched}</strong>
-            <span>Different move</span>
-          </div>
-          <div className="results-stat">
-            <strong>{results.waiting.length}</strong>
-            <span>Awaiting move</span>
-          </div>
+        <p className="detail-stats" aria-label="Summary">
+          <span><strong>{results.responses.length}</strong> {results.responses.length === 1 ? "move" : "moves"}</span>
+          <span><strong>{results.matched}</strong> same as you</span>
+          {results.waiting.length > 0 && <span><strong>{results.waiting.length}</strong> waiting</span>}
           {ev && results.responses.length > 0 && (
-            <div className="results-stat">
-              <strong>
-                {engineFound} of {results.responses.length}
-              </strong>
-              <span>Found the engine move</span>
-            </div>
+            <span><strong>{engineFound} of {results.responses.length}</strong> found the best move</span>
           )}
-        </section>
-        {!sample && !ev && (
+        </p>
+        {outcome && (
+          <header
+            className={
+              "reveal-verdict-panel " +
+              { win: "reveal-win", lose: "reveal-lose", even: "reveal-even" }[outcome.tone]
+            }
+          >
+            <p className="eyebrow">Verdict</p>
+            <h2 className="reveal-verdict">{outcome.title}</h2>
+            <p className="reveal-line">{outcome.line}</p>
+          </header>
+        )}
+        {!sample && !ev && autoEngine && !local.failed && (
+          <p className="sub animate-pulse" role="status">
+            Finding the best move with Stockfish…
+          </p>
+        )}
+        {!sample && !ev && (!autoEngine || local.failed) && (
           <div className="panel flex flex-wrap items-center gap-3">
             <p className="sub flex-1" role={local.failed ? "alert" : undefined}>
               {local.failed
-                ? "The engine couldn’t load in this browser. Try again."
+                ? ENGINE_FAILED
                 : "Grade every move with Stockfish. It runs in your browser."}
             </p>
             <button
@@ -283,7 +292,7 @@ function Results({
                 !v1Mode ? void analyze() : localEngine ? local.retry() : setLocalEngine(true)
               }
             >
-              {analyzingNow ? "Analyzing…" : local.failed ? "Retry" : "Analyze with engine"}
+              {analyzingNow ? "Analyzing…" : local.failed ? "Try again" : "Analyze with Stockfish"}
             </button>
           </div>
         )}
@@ -363,7 +372,9 @@ function Results({
               <span>
                 {actualMode === "position"
                   ? (c.sideToMove === "w" ? "White" : "Black") + " to move"
-                  : actualMode === "your"
+                  : actualMode === "best"
+                    ? "Engine line · " + ev?.bestSan
+                    : actualMode === "your"
                     ? "Your actual move · " + c.answerSan
                     : actualMode === "friend"
                       ? "@" + player?.person.handle + " · " + reply?.san
@@ -375,7 +386,17 @@ function Results({
                 Flip ↕
               </button>
             </div>
-            {actualMode === "compare" && reply ? (
+            {actualMode === "best" && ev ? (
+              <BestLine
+                fen={c.fen}
+                orientation={orientation}
+                e={ev}
+                people={everyone.map((p) => ({
+                  name: p.sender ? "You" : "@" + p.handle,
+                  uci: p.uci,
+                }))}
+              />
+            ) : actualMode === "compare" && reply ? (
               <div className="result-board-pair">
                 <div>
                   <p>
@@ -413,23 +434,33 @@ function Results({
                 />
               </div>
             )}
-            {ev && (
-              <p className="sub">
-                Engine move: <strong>{ev.bestSan}</strong>{" "}
-                {formatScore(ev.bestScore)} · {ev.engine}
-              </p>
+            {ev && actualMode !== "best" && (
+              <button
+                className="results-text-link text-left"
+                onClick={() => setMode("best")}
+              >
+                Best move: <strong>{ev.bestSan}</strong>{" "}
+                {formatScore(ev.bestScore)}
+                {ev.line && ev.line.moves.length > 1 &&
+                  " · " + ev.line.moves.slice(1, 4).map((m) => m.san).join(" ") + "…"}{" "}
+                · See the line
+              </button>
             )}
             {actualMode === "game" ? (
               <div className="space-y-3">
                 {ev?.game && <EvalChart game={ev.game} mark={index} />}
                 <Timeline moves={line} current={index} onChange={setIndex} />
                 <p className="sub">
-                  Recorded game result: {game.result}
+                  Game result: {game.result}
                   {current?.index === game.moves.length - 1 && game.checkmate
                     ? " · Checkmate"
                     : ""}
                 </p>
               </div>
+            ) : actualMode === "best" ? (
+              <p className="sub">
+                Stockfish analysis
+              </p>
             ) : (
               <p className="sub">
                 {actualMode === "position"
@@ -446,7 +477,7 @@ function Results({
                 target="_blank"
                 rel="noreferrer"
               >
-                Open original game ↗
+                Open original game <span aria-hidden>↗</span>
               </a>
             )}
             {playerThreads.length > 0 && (
@@ -461,8 +492,7 @@ function Results({
                     {t.audience === "Private link" ||
                     t.audience === "Private challenge"
                       ? "Chat with @" + player?.person.handle
-                      : t.audience}{" "}
-                    ↗
+                      : t.audience}
                   </Link>
                 ))}
               </div>
@@ -471,7 +501,7 @@ function Results({
           <div className="result-side">
             <section className="result-section">
               <h2>
-                Responses <span>{results.responses.length}</span>
+                Moves <span>{results.responses.length}</span>
               </h2>
               {results.responses.length > 1 && (
                 <div className="chat-filters !p-0" aria-label="Filter moves">
@@ -502,7 +532,7 @@ function Results({
                     <div className="result-person-name">
                       @{p.person.handle}{" "}
                       {(newPlayers.has(p.person.id) || !p.reply!.read) && (
-                        <span className="position-status position-status-new">
+                        <span className="pill pill-new">
                           New
                         </span>
                       )}
@@ -542,8 +572,8 @@ function Results({
                       : results.closed
                         ? "No moves were submitted before this position closed."
                         : results.notShared
-                          ? "Share your position to get your first reply."
-                          : "No moves yet. Replies will appear here when friends submit their one attempt."}
+                          ? "Send your position to get the first move."
+                          : "No moves yet. They show up here as friends play."}
                 </p>
               )}
               {!sample && player && (
@@ -554,7 +584,7 @@ function Results({
                       className="results-text-link"
                       href={"/circles?from=" + c.token}
                     >
-                      Start a group ↗
+                      Start a group
                     </Link>
                   )}
                 </div>
@@ -575,7 +605,7 @@ function Results({
                           {p.destinations.map(audienceLabel).join(" · ")}
                         </p>
                       </div>
-                      <span className="position-status">
+                      <span className="pill">
                         {p.status === "opened" ? "Seen" : "Awaiting move"}
                       </span>
                     </div>
@@ -583,8 +613,8 @@ function Results({
                   {!results.waiting.length && (
                     <p className="sub">
                       {results.openLink
-                        ? "No known players waiting."
-                        : "No pending recipients."}
+                        ? "No one waiting."
+                        : "No one waiting."}
                     </p>
                   )}
                   {results.unavailablePlayers.length > 0 && (
@@ -607,7 +637,7 @@ function Results({
                     <div key={d.id} className="result-destination">
                       <ChatAvatar
                         group={d.kind === "circle"}
-                        title={d.kind === "link" ? "↗" : d.name}
+                        title={d.kind === "link" ? "Link" : d.name}
                         small
                       />
                       <div className="flex-1 min-w-0">
@@ -637,7 +667,7 @@ function Results({
                               : personChat(d.target),
                           )}
                         >
-                          Chat ↗
+                          Chat
                         </Link>
                       ) : null}
                     </div>
@@ -675,7 +705,7 @@ function Results({
         ) : !results.closed ? (
           <section className="result-management">
             {confirm ? (
-              <div className="panel space-y-3 !bg-coral-soft">
+              <div className="card card-error space-y-3">
                 <h2 className="font-extrabold text-lg">
                   {confirm === "close"
                     ? "Close this position?"
@@ -683,8 +713,8 @@ function Results({
                 </h2>
                 <p className="sub">
                   {confirm === "close"
-                    ? "No one can make a new attempt. Existing replies stay visible."
-                    : "The invitation link stops working. Direct and group posts stay active, and existing replies remain visible."}
+                    ? "No one new can play. Moves already played stay visible."
+                    : "The share link stops working. Friends and groups you sent it to can still play."}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button

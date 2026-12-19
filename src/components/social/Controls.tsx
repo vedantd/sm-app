@@ -86,13 +86,13 @@ export function FriendButton({ person }: { person: Person }) {
           Unblock
         </button>
       ) : f?.status === "accepted" ? (
-        <span className="eyebrow">Friends ✓</span>
+        <span className="eyebrow">Friends</span>
       ) : f?.status === "pending" && f.to === user.id ? (
         <div className="space-y-2">
-          <p className="text-sm font-bold">Incoming friend request</p>
+          <p className="text-sm font-bold">Wants to be friends</p>
           <div className="flex flex-wrap gap-2">
             <button
-              className="chip !bg-lime"
+              className="btn btn-primary"
               disabled={busy}
               onClick={() =>
                 void run("friendAccept", { target: person.id, requestId: f.id })
@@ -116,7 +116,7 @@ export function FriendButton({ person }: { person: Person }) {
         </div>
       ) : f?.status === "pending" ? (
         <div className="space-y-2">
-          <p className="text-sm font-bold">Request sent · Awaiting response</p>
+          <p className="text-sm font-bold">Friend request sent</p>
           <button
             className="chip"
             disabled={busy}
@@ -129,7 +129,7 @@ export function FriendButton({ person }: { person: Person }) {
         </div>
       ) : (
         <button
-          className="chip !bg-lime"
+          className="btn btn-primary"
           disabled={
             busy ||
             (f?.status === "declined" &&
@@ -142,7 +142,7 @@ export function FriendButton({ person }: { person: Person }) {
           f.from === user.id &&
           Date.now() - f.at < 7 * 86400000
             ? "Request declined"
-            : "Add friend +"}
+            : "Add friend"}
         </button>
       )}
       <Feedback error={error} />
@@ -181,7 +181,7 @@ export function CopyField({
             }
           }}
         >
-          {copied ? "Copied ✓" : "Copy"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
       {copyError && (

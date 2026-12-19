@@ -9,12 +9,15 @@ import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
 import { destination } from "@/lib/navigation";
+import { errorText } from "@/lib/errors";
 
 function SignInInner() {
   const router = useRouter();
   const params = useSearchParams();
   const next = destination(params.get("next") || "/inbox");
-  const { user, google, demo, needsName } = useApp();
+  const app = useApp();
+  const { user, google, needsName } = app;
+  const demo = !v1Mode && app.demo;
 
   function continueGoogle() {
     if (user) return router.push(next);
@@ -61,13 +64,13 @@ function SignInInner() {
         <p className="mx-auto mt-4 max-w-[280px] text-center text-[15px] font-medium leading-snug text-ink/70">
           {next.startsWith("/play/")
             ? "Sign in to make your move. We’ll bring you right back to the board."
-            : "Save your challenges and see what your friends play."}
+            : "Send positions and see what your friends play."}
         </p>
 
         <div className="mt-auto pt-6 space-y-4">
           {params.get("error") && (
-            <p className="feedback">
-              Google sign-in was interrupted. Try again.
+            <p className="feedback" role="alert">
+              {errorText(params.get("error") || "OAUTH_CANCELLED")}
             </p>
           )}
           <p className="sub text-center">
@@ -75,7 +78,7 @@ function SignInInner() {
               ? "Sign in securely with Google."
               : demo
                 ? "Demo mode · Test accounts only."
-                : "Google sign-in is not configured."}
+                : "Sign-in is unavailable right now."}
           </p>
           <Button
             variant="white"

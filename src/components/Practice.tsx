@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
+import { ENGINE_FAILED } from "@/lib/errors";
 import { ChessBoard } from "@/components/ChessBoard";
 import { GradeBadge, GradeIcon } from "@/components/Grades";
 import { Timeline } from "@/components/Timeline";
@@ -136,7 +137,7 @@ export function Practice({
       );
     if (phase === "yours") return "Find the engine’s move.";
     if (phase === "done") return "Line complete. Game over on the board.";
-    if (phase === "failed") return "The engine stopped. Restart to try again.";
+    if (phase === "failed") return ENGINE_FAILED;
   }
   return (
     <section className="practice" aria-label="Practice">

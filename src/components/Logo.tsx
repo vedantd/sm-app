@@ -12,7 +12,7 @@ export function Logo({
   size?: "sm" | "md";
 }) {
   const signedIn = !!useOptionalApp()?.user;
-  href ??= signedIn ? "/games" : "/";
+  href ??= signedIn ? "/inbox" : "/";
   const rook = size === "sm" ? 22 : 28;
   const text = size === "sm" ? "text-[15px]" : "text-[17px]";
   return (

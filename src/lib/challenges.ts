@@ -74,8 +74,8 @@ export function unavailable(c: Challenge) {
 
 // Recheck the submitted move against the initial position, even on retries.
 export function commitMove(c: Challenge, player: Player, uci: string) {
-  if (unavailable(c)) throw Error("This challenge is no longer available.");
-  if (player.id === c.owner) throw Error("You created this challenge.");
+  if (unavailable(c)) throw Error("This position is closed.");
+  if (player.id === c.owner) throw Error("You sent this position.");
   const previous = c.replies.find((r) => r.playerId === player.id);
   if (previous) return previous;
   const move = tryMove(

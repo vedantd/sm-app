@@ -80,7 +80,7 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
     uid = user.id
     handle = await db.get(ChessHandle, (uid, body.provider)) if body.provider != "pgn" else None
     if handle and handle.username != body.username:
-        fail(422, "GAME_NOT_YOURS", "Update your saved chess username before importing a different player's games.")
+        fail(422, "GAME_NOT_YOURS", "Change your saved username in Profile to import someone else’s games.")
     await db.rollback()  # don't hold a DB transaction during provider network calls
     if body.mode == "pgn":
         rows, checked, next_before = [{**await asyncio.to_thread(parse_game,body.pgn,body.username), "raw_pgn": body.pgn, "source_verified": False,

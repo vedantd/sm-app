@@ -15,7 +15,7 @@ import { blockedHelp, installSteps, type DeviceContext } from "@/lib/device";
 
 const copy = {
   inbox: "Get a ping when a friend sends you a position or answers yours.",
-  games: "Hear the moment friends play your positions.",
+  games: "Know when friends play your positions.",
   sent: "Get pinged when they lock in their move.",
 } as const;
 
@@ -77,7 +77,7 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
     return null;
   const later = (
     <button
-      className="push-card-later"
+      className="btn btn-ghost btn-sm"
       onClick={() => {
         snoozePrompt();
         setHidden(true);
@@ -129,7 +129,7 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
       actions={
         <>
           <button
-            className="push-card-on"
+            className="btn btn-primary btn-sm"
             disabled={busy}
             onClick={async () => {
               setBusy(true);

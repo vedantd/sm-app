@@ -99,7 +99,7 @@ function Picker({ game }: { game: Game }) {
               You vs {game.opponent} · {game.side}
             </p>
             <h1 className="title !text-3xl">
-              Pick a <em>moment.</em>
+              Pick a <em>position.</em>
             </h1>
           </div>
           <div className="flex justify-between gap-1">
@@ -142,8 +142,8 @@ function Picker({ game }: { game: Game }) {
             : result
             ? suggestions.length
               ? "Worth sharing"
-              : "No standout moments. Pick any move."
-            : "Finding shareable moments" +
+              : "Nothing stood out. Pick any move."
+            : "Finding good positions" +
               (progress
                 ? ` · ${Math.round((progress[0] / progress[1]) * 100)}%`
                 : "…")}

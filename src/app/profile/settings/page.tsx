@@ -15,7 +15,7 @@ import { blockedHelp, installSteps, type DeviceContext } from "@/lib/device";
 import { spokenWhen } from "@/lib/when";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Flow } from "@/components/Flow";
+import { Flow, message } from "@/components/Flow";
 import { Button } from "@/components/Button";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
@@ -23,7 +23,7 @@ import { Status, useSocialAction } from "@/components/social/Controls";
 
 const labels = {
   invites: "Invitations and requests",
-  activity: "Challenge replies",
+  activity: "Moves on your positions",
   discussions: "Discussion and reactions",
 } as const;
 
@@ -60,8 +60,8 @@ function PushSetting() {
           : state === "denied"
             ? blockedHelp(ctx)
             : on
-              ? `This ${name} gets a ping when friends send or answer positions.`
-              : `Get a ping on this ${name} when friends send or answer positions. Other devices are set up separately.`;
+              ? `On for this ${name}.`
+              : `Get notified on this ${name} when friends send or play positions.`;
   const others = pushDevices.filter((d) => !tag || d.tag !== tag);
   const run = async (task: () => Promise<unknown>) => {
     setBusy(true);
@@ -69,7 +69,7 @@ function PushSetting() {
     try {
       await task();
     } catch (e) {
-      setNote(e instanceof Error ? e.message : "Something went wrong.");
+      setNote(message(e));
     } finally {
       await sync();
       await refresh();
@@ -142,7 +142,7 @@ function PushSetting() {
       )}
       {(on || others.length > 0) && (
         <div className="account-row push-devices">
-          <div style={{ width: "100%" }}>
+          <div className="w-full">
             <strong>Devices with notifications</strong>
             {!others.length && (
               <small>Only this {name}. Turn it on on your other devices too.</small>
@@ -151,14 +151,14 @@ function PushSetting() {
           {pushDevices.map((d) => {
             const mine = !!tag && d.tag === tag;
             return (
-              <div className="push-device" key={d.id} style={{ width: "100%", marginTop: 10 }}>
+              <div className="push-device mt-2.5 w-full" key={d.id}>
                 <span className="push-device-icon" aria-hidden>
                   {deviceIcon[d.platform] ?? "💻"}
                 </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <strong style={{ fontSize: 13.5 }}>
+                <div className="min-w-0 flex-1">
+                  <strong className="text-[13.5px]">
                     {d.label}
-                    {mine && <span className="push-device-this">This device</span>}
+                    {mine && <span className="pill pill-info ml-1.5">This device</span>}
                   </strong>
                   <small>
                     {d.lastSuccessAt
@@ -205,7 +205,7 @@ export default function Settings() {
   return (
     <Flow back="/profile">
       <h1 className="title">
-        Settings<span className="text-violet-deep">.</span>
+        Settings<em>.</em>
       </h1>
       <Status error={error} notice={localNotice || notice} />
       <section className="account-section">
@@ -223,9 +223,7 @@ export default function Settings() {
               <strong>Sign-in method</strong>
               <small>{demo ? "Demo username" : "Google account"}</small>
             </div>
-            <span className="account-status">
-              {demo ? "Test only" : "Connected"}
-            </span>
+            {!demo && <span className="pill pill-success">Connected</span>}
           </div>
         </div>
       </section>
@@ -254,10 +252,7 @@ export default function Settings() {
             </label>
           ))}
         </div>
-        <p className="sub">
-          These choices apply in the app and to push notifications. Pending
-          requests and positions you haven’t played remain accessible.
-        </p>
+        <p className="sub">Applies to Activity and push notifications.</p>
       </section>
       <section className="account-section">
         <h2>
@@ -289,12 +284,10 @@ export default function Settings() {
           )}
         </div>
         {blocks.length > 0 && (
-          <p className="sub">
-            Unblocking does not restore a previous friendship or invitation.
-          </p>
+          <p className="sub">Unblocking doesn’t restore the friendship.</p>
         )}
       </section>
-      <section className="account-section">
+      {!v1Mode && <section className="account-section">
         <h2>Local data</h2>
         <div className="account-list">
           <button
@@ -317,12 +310,11 @@ export default function Settings() {
           {confirm === "clear" && (
             <div className="account-confirm">
               <p className="sub">
-                Clear {v1Mode?"saved":"local"} imports and your unfinished draft? Shared challenges
-                and replies stay on SameMove.
+                Clear imported games and your unfinished draft? Positions you sent stay on SameMove.
               </p>
               <Button
                 onClick={async () => {
-                  try{await clearWorkspace();setConfirm(null);setLocalNotice("Games and draft cleared.");}catch(e){setLocalNotice(e instanceof Error?e.message:"Could not clear games.");}
+                  try{await clearWorkspace();setConfirm(null);setLocalNotice("Games and draft cleared.");}catch(e){setLocalNotice(message(e));}
                 }}
               >
                 Clear saved data
@@ -333,7 +325,7 @@ export default function Settings() {
             </div>
           )}
         </div>
-      </section>
+      </section>}
       <section className="account-section">
         <h2>Sessions</h2>
         <div className="account-list">
@@ -341,7 +333,7 @@ export default function Settings() {
             className="account-row"
             disabled={busy}
             onClick={async () => {
-              if (games.length || draft) {
+              if (!v1Mode && (games.length || draft)) {
                 setConfirm("current");
                 return;
               }
@@ -354,8 +346,8 @@ export default function Settings() {
           {confirm === "current" && (
             <div className="account-confirm">
               <p className="sub">
-                Signing out clears imported games and any unfinished draft in
-                this tab. Published challenges stay on SameMove.
+                Signing out clears imported games and your unfinished draft in
+                this tab. Positions you sent stay on SameMove.
               </p>
               <Button
                 disabled={busy}
@@ -388,8 +380,7 @@ export default function Settings() {
           {confirm === "all" && (
             <div className="account-confirm">
               <p className="sub">
-                End all SameMove sessions, including this one? Unsaved local
-                imports and drafts in signed-out tabs will be cleared.
+                Sign out on every device, including this one?
               </p>
               <Button
                 disabled={busy}

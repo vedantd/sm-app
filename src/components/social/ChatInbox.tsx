@@ -20,7 +20,7 @@ import { GradeBadge } from "@/components/Grades";
 import { message as errorText } from "@/components/Flow";
 import { Status, useSocialAction } from "./Controls";
 import { PositionThumbnail } from "./PositionThumbnail";
-import { Logo } from "@/components/Logo";
+import { TabHeader } from "@/components/TabHeader";
 import { PushPrompt } from "@/components/PushPrompt";
 import { formatWhen } from "@/lib/when";
 
@@ -80,7 +80,7 @@ function positionHref(d: ChatPosition) {
         ? "?player=" + encodeURIComponent(d.conversationId.slice(7))
         : "")
     );
-  return (d.shared ? "/reveal/" : d.played ? "/play/" : "/c/") + d.share;
+  return (d.shared ? "/reveal/" : "/play/") + d.share;
 }
 const cardId = (d: ChatPosition) => "chat-position-" + d.id;
 
@@ -156,7 +156,7 @@ function PositionCard({
           <span
             className={
               "chat-status " +
-              (!d.owner && !d.played && d.available ? "chat-turn" : "")
+              (!d.owner && !d.played && d.available ? "pill pill-new" : "")
             }
           >
             {label}
@@ -174,7 +174,6 @@ function PositionCard({
         </div>
         <Link href={positionHref(d)} className="chat-card-action">
           {action}
-          <span aria-hidden>↗</span>
         </Link>
         <div className="chat-card-foot">
           {d.discussion && reply ? (
@@ -550,8 +549,8 @@ function ConversationPane({ c }: { c: Conversation }) {
         !pending &&
         !group && (
           <footer className="chat-composer">
-            <Link href={"/people/" + c.person!.id} className="chat-send">
-              Add friend to chat ↗
+            <Link href={"/people/" + c.person!.id} className="btn btn-primary w-full">
+              Add friend to chat
             </Link>
           </footer>
         )
@@ -606,9 +605,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
       <main className="chat-layout">
         <section className="chat-list-pane" aria-label="Inbox conversations">
           <div className="chat-list-head">
-            <div className="mobile-only chat-mobile-logo">
-              <Logo size="sm" />
-            </div>
+            <TabHeader />
             <div className="chat-title-row">
               <h1>
                 Inbox<span>.</span>
@@ -620,7 +617,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   aria-label="Activity"
                   title="Activity"
                 >
-                  ↗{updates > 0 && <span className="chat-dot" />}
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden><path d="M5 8a5 5 0 0 1 10 0c0 4 2 5 2 5H3s2-1 2-5ZM8 16a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>{updates > 0 && <span className="chat-dot" />}
                 </Link>
                 <button
                   aria-label="New conversation"
@@ -635,7 +632,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
             {newOpen && (
               <div className="chat-new-menu">
                 <Link href="/people" onClick={() => setNewOpen(false)}>
-                  <span aria-hidden>↗</span>
+                  <ChatAvatar title="Friend" small />
                   <div>
                     New chat<small>Choose a friend</small>
                   </div>
@@ -648,15 +645,8 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 </Link>
               </div>
             )}
-            {groupRequests > 0 && (
-              <Link className="request-inbox-shortcut" href="/requests">
-                {groupRequests} group{" "}
-                {groupRequests === 1 ? "request" : "requests"} to review{" "}
-                <span aria-hidden>↗</span>
-              </Link>
-            )}
-            {waiting.length > 0 && (
-              <Link className="turn-banner" href={"/c/" + waiting[0].share}>
+            {waiting.length > 0 ? (
+              <Link className="turn-banner" href={"/play/" + waiting[0].share}>
                 <span className="turn-banner-icon" aria-hidden>
                   ♟
                 </span>
@@ -668,10 +658,16 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   </strong>
                   <small>{waiting[0].question}</small>
                 </span>
-                <span className="turn-banner-cta">Play ↗</span>
+                <span className="btn btn-primary btn-sm">Play</span>
               </Link>
+            ) : groupRequests > 0 ? (
+              <Link className="request-inbox-shortcut" href="/requests">
+                {groupRequests} group{" "}
+                {groupRequests === 1 ? "request" : "requests"} to review
+              </Link>
+            ) : (
+              !selectedId && <PushPrompt context="inbox" />
             )}
-            {!selectedId && <PushPrompt context="inbox" />}
             <label className="chat-search">
               <span aria-hidden>⌕</span>
               <input
@@ -732,7 +728,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   <time>{formatWhen(c.latestAt)}</time>
                   {c.unread > 0 && (
                     <span
-                      className="chat-unread"
+                      className="pill pill-new"
                       aria-label={c.unread + " unread"}
                     >
                       {c.unread}
@@ -756,7 +752,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 </p>
                 {!query && filter === "all" && (
                   <Link className="chip" href="/people">
-                    Find friends ↗
+                    Find friends
                   </Link>
                 )}
               </div>

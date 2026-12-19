@@ -8,7 +8,7 @@ export default function Privacy() {
   return (
     <Flow back="/">
       <h1 className="title">
-        Privacy<span className="text-violet-deep">.</span>
+        Privacy<em>.</em>
       </h1>
       <p className="sub">SameMove is a small private beta. This page says plainly what it keeps and why.</p>
       <LegalSection title="What we store">
@@ -30,7 +30,7 @@ export default function Privacy() {
         <p>Google for sign-in, Vercel to host the app, Railway to host the database, and the public Chess.com and Lichess APIs to fetch games you ask us to import. We have no ads and no third-party analytics.</p>
       </LegalSection>
       <LegalSection title="Deleting your data">
-        <p>Use Settings, then Delete account. This removes your account, your games, positions, replies, comments and memberships. Copies can remain in database backups until those backups expire. Moderation reports filed by others about you may be kept.</p>
+        <p>Use Settings, then Delete account. This removes your account, your games, positions, moves, comments and memberships. Copies can remain in database backups until those backups expire. Moderation reports filed by others about you may be kept.</p>
       </LegalSection>
       <LegalSection title="Contact">
         <p>

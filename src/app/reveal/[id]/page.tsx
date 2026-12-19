@@ -14,6 +14,7 @@ import { RevealSummary } from "@/components/RevealSummary";
 import { useApp } from "@/lib/store";
 import { useLocalEvaluation } from "@/lib/use-local-evaluation";
 import { useSendBack } from "@/lib/use-send-back";
+import { relationship } from "@/lib/social-types";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -28,6 +29,8 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const chats = useMemo(() => buildConversations(app), [app]);
   const { evaluation, grading } = useLocalEvaluation(c, [mine.uci]);
   const sendBack = useSendBack(c);
+  const friendsWithOwner =
+    relationship(app.friends, app.user?.id ?? "", c.owner)?.status === "accepted";
   return (
     <PhoneShell bg="sunburst">
       <TopBar
@@ -52,25 +55,22 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
             )}
           </>
         )}
-        {c.threadId && (
-          <Button
-            variant="secondary"
-            href={threadChatHref(chats, c.threadId) ?? "/inbox"}
-          >
-            Reply in chat ↗
-          </Button>
-        )}
-        {!c.owner.startsWith("sample-") && (
-          <div className="panel text-left space-y-2">
-            <p className="eyebrow">Play with them again</p>
+        {!c.owner.startsWith("sample-") && !friendsWithOwner && (
+          <div className="flex items-center justify-center gap-2 text-sm font-bold">
+            <span>Play @{c.creator} again?</span>
             <FriendButton person={{ id: c.owner, handle: c.creator }} />
           </div>
         )}
         <div className="foot">
-          <Button href={"/ending/" + c.token}>See how it ended →</Button>
-          <Button href={sendBack} variant="ghost">
-            ↩ Send one back
+          <Button href={sendBack}>Send one back</Button>
+          <Button href={"/ending/" + c.token} variant="secondary">
+            See how the game ended
           </Button>
+          {c.threadId && (
+            <Button variant="ghost" href={threadChatHref(chats, c.threadId) ?? "/inbox"}>
+              Reply in chat
+            </Button>
+          )}
         </div>
       </main>
     </PhoneShell>
@@ -90,12 +90,10 @@ function ClassicReveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         ? "All different."
         : "Different ideas.";
   const copy = same
-    ? c.token === "maya32"
-      ? "You both took the queen."
-      : "You and " + c.creator + " chose the same move."
+    ? "You and @" + c.creator + " chose the same move."
     : match
       ? "You and " + match.handle + " both played " + mine.san + "."
-      : c.creator + " played " + c.answerSan + ". You played " + mine.san + ".";
+      : "@" + c.creator + " played " + c.answerSan + ". You played " + mine.san + ".";
   return (
     <>
       <div className="relative mx-auto flex items-center gap-1">
@@ -111,7 +109,7 @@ function ClassicReveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         <em>{title}</em>
       </h1>
       <p className="font-semibold">{copy}</p>
-      <div className="panel divide-y divide-ink/15 !bg-cream !py-1 text-left">
+      <div className="card divide-y divide-ink/15 !py-1 text-left">
         {[
           ["You", mine.san],
           [c.creator, c.answerSan],
@@ -132,8 +130,8 @@ function ClassicReveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
       </div>
       {!friends.length && <p className="sub">This is your shared result.</p>}
       {c.note && (
-        <blockquote className="panel !bg-violet-soft text-left">
-          <p className="eyebrow">{c.creator}’s note</p>
+        <blockquote className="card card-info text-left">
+          <p className="eyebrow">@{c.creator}’s note</p>
           <p className="mt-2 font-semibold">{c.note}</p>
         </blockquote>
       )}

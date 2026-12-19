@@ -8,6 +8,7 @@
  */
 import { useMemo, useState } from "react";
 import type { Square } from "chess.js";
+import { BestLine } from "@/components/BestLine";
 import { ChessBoard } from "@/components/ChessBoard";
 import { EvalChart, GradeBadge, GradeIcon } from "@/components/Grades";
 import { Practice } from "@/components/Practice";
@@ -15,6 +16,7 @@ import { tryMove } from "@/lib/chess-utils";
 import {
   formatScore,
   found,
+  foundNote,
   gradeText,
   verdict,
   type Evaluation,
@@ -80,6 +82,7 @@ export function RevealSummary({
     engine: { uci: e.best, label: "best" as const },
   }[view];
   const move = useMemo(() => moveAt(c.fen, shown.uci), [c.fen, shown.uci]);
+  const preview = e.line?.moves.slice(0, 3).map((m) => m.san).join(" ");
   return (
     <section className="reveal-summary text-left">
       {v && (
@@ -118,12 +121,22 @@ export function RevealSummary({
               <strong className="font-mono">{r.grade?.san}</strong>
               <GradeBadge grade={r.grade} />
             </div>
+            {foundNote(e, r.grade) && (
+              <p className="reveal-row-note !not-italic">{foundNote(e, r.grade)}</p>
+            )}
             {r.note && <p className="reveal-row-note">“{r.note}”</p>}
           </li>
         ))}
         <li className="reveal-row is-engine">
           <div className="reveal-row-main">
-            <span className="reveal-row-who">Engine</span>
+            <span className="reveal-row-who">
+              Engine
+              {preview && (
+                <span className="ml-2 font-mono text-xs font-semibold text-ink/60">
+                  {preview}…
+                </span>
+              )}
+            </span>
             <strong className="font-mono">{e.bestSan}</strong>
             <span className="font-mono text-xs font-bold">
               {formatScore(e.bestScore)}
@@ -144,7 +157,7 @@ export function RevealSummary({
               [
                 ["you", "Your move"],
                 ["sender", "@" + c.creator],
-                ["engine", "Engine move"],
+                ["engine", "Best line"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -157,25 +170,34 @@ export function RevealSummary({
               </button>
             ))}
           </div>
-          <div className="reveal-board">
-            <ChessBoard
-              fen={move?.fen || c.fen}
+          {view === "engine" ? (
+            <BestLine
+              fen={c.fen}
               orientation={c.sideToMove}
-              highlightLast={move || undefined}
-              marker={move ? { square: move.to, grade: shown.label } : undefined}
+              e={e}
+              people={people.map((p) => ({
+                name: p.id === mine.playerId ? "You" : "@" + p.handle,
+                uci: p.uci,
+              }))}
             />
-          </div>
+          ) : (
+            <div className="reveal-board">
+              <ChessBoard
+                fen={move?.fen || c.fen}
+                orientation={c.sideToMove}
+                highlightLast={move || undefined}
+                marker={move ? { square: move.to, grade: shown.label } : undefined}
+              />
+            </div>
+          )}
           {e.game && <EvalChart game={e.game} mark={c.plyIndex} />}
-          <button
-            className="chip w-full !min-h-12 !bg-lime !text-base"
-            onClick={() => setPractice(true)}
-          >
-            Practice this position ↻
+          <button className="chip self-center" onClick={() => setPractice(true)}>
+            Practice this position
           </button>
         </>
       )}
       <p className="sub text-center">
-        Graded by {e.engine} · depth {e.depth}
+        Stockfish analysis
       </p>
     </section>
   );

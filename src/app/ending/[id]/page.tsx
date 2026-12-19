@@ -21,7 +21,7 @@ export default function Page({
           back={"/reveal/" + id}
           heading={
             <h1 className="title !text-3xl">
-              {c.creator}’s <em>game.</em>
+              @{c.creator}’s <em>game.</em>
             </h1>
           }
           challenge={c}
@@ -35,5 +35,5 @@ export default function Page({
   );
 }
 function SendBack({ c }: { c: ChallengeView }) {
-  return <Button href={useSendBack(c)}>↩ Send one back</Button>;
+  return <Button href={useSendBack(c)}>Send one back</Button>;
 }

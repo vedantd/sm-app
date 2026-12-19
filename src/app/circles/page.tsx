@@ -120,8 +120,7 @@ function Create() {
           {busy
             ? "Creating…"
             : "Create group" +
-              (selected.length ? " · " + selected.length : "") +
-              " ↗"}
+              (selected.length ? " · " + selected.length : "")}
         </Button>
         <p className="sub text-center">
           Friends receive an invitation to join.

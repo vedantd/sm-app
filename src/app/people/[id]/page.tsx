@@ -38,13 +38,10 @@ export default function Profile({
     return (
       <Flow back="/people">
         <h1 className="title">
-          Player <em>search.</em>
+          Player not <em>found.</em>
         </h1>
-        <p className="sub">
-          Player not found or unavailable. Check their username or ask for their
-          profile link.
-        </p>
-        <Button href="/people">Find another player</Button>
+        <p className="sub">Check their username or ask for their profile link.</p>
+        <Button href="/people">Back to Friends</Button>
       </Flow>
     );
   const f = relationship(friends, user!.id, person.id),
@@ -60,7 +57,7 @@ export default function Profile({
       <Rook color="violet" size={110} className="mx-auto -rotate-6" />
       <h1 className="title text-center !text-3xl">@{person.handle}</h1>
       <CopyField
-        label="Player profile link"
+        label="Profile link"
         value={location.origin + "/people/" + person.id}
       />
       {own && (
@@ -73,7 +70,10 @@ export default function Profile({
           <div className="panel space-y-3">
             <FriendButton person={person} />
             {f?.status === "accepted" && !block && (
-              <Button href={chatUrl(personChat(person.id))}>Open chat ↗</Button>
+              <>
+                <Button href={"/games?friend=" + person.id}>Send a position</Button>
+                <Button variant="secondary" href={chatUrl(personChat(person.id))}>Open chat</Button>
+              </>
             )}
           </div>
           {shared.length > 0 && (
@@ -95,8 +95,7 @@ export default function Profile({
               (confirm === "remove" ? (
                 <div className="panel space-y-2">
                   <p className="sub">
-                    Remove @{person.handle} from your friends? Previous shared
-                    positions remain available unless you block them.
+                    Remove @{person.handle} from your friends? Positions you already shared stay available.
                   </p>
                   <Button
                     disabled={busy}
@@ -133,10 +132,9 @@ export default function Profile({
             {!block &&
               !person.id.startsWith("sample-") &&
               (confirm === "block" ? (
-                <div className="panel !bg-coral-soft space-y-2">
+                <div className="card card-error space-y-2">
                   <p className="sub">
-                    Blocking prevents direct challenges and hides this person’s
-                    content in shared circles.
+                    @{person.handle} won’t be able to send you positions, and you won’t see their moves in groups.
                   </p>
                   <Button
                     disabled={busy}

@@ -94,7 +94,7 @@ async def test_push_copy_preferences_and_cleanup(push_app):
         [(endpoint, message)] = sent
         assert endpoint == good and message["title"] == f"@pa_{suffix} sent you a position"
         assert isinstance(message["count"], int) and message["count"] >= 1
-        assert "Free queen?" in message["body"] and message["url"].startswith("/c/")
+        assert "Free queen?" in message["body"] and message["url"].startswith("/play/")
         # Discussions off: chat messages no longer push, but invites still do.
         sent.clear()
         await cmd(b, "preferences", discussions=False)
@@ -111,7 +111,7 @@ async def test_push_copy_preferences_and_cleanup(push_app):
         share = next(d["share"] for d in (await view(b))["deliveries"] if d["challenge"] == cid)
         assert (await b.post(f"/api/v1/shares/{share}/attempts", json={"uci": "g1f3"})).status_code == 200
         await push.drain()
-        assert [m["title"] for _, m in sent] == [f"@pb_{suffix} just answered your challenge"]
+        assert [m["title"] for _, m in sent] == [f"@pb_{suffix} played your position"]
         assert (await a.request("DELETE", "/api/v1/me/push-subscriptions", json={"endpoint": GOOD + "a" + suffix})).status_code == 200
         async with push_app.state.sessions() as db:
             assert await db.scalar(select(func.count()).select_from(PushSubscription).where(PushSubscription.user_id == UUID(aid))) == 0

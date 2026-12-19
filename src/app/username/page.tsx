@@ -9,12 +9,15 @@ import { Rook } from "@/components/Rook";
 import { nameError, normalizeName } from "@/lib/challenges";
 import { destination } from "@/lib/navigation";
 import { useApp } from "@/lib/store";
+import { v1Mode } from "@/lib/api/compat";
 function Username() {
   const params = useSearchParams(),
     router = useRouter();
   const next = destination(params.get("next")),
     existing = params.get("mode") === "return";
-  const { players, signIn, signOut, deleteProfile, demo, hostedDemo, needsName } = useApp();
+  const app = useApp();
+  const { players, signIn, signOut, deleteProfile, needsName } = app;
+  const demo = !v1Mode && app.demo, hostedDemo = !v1Mode && app.hostedDemo;
   const [name, setName] = useState(""),
     [error, setError] = useState(""),
     [password, setPassword] = useState(""),
@@ -102,7 +105,7 @@ function Username() {
             {saving
               ? "Signing in…"
               : next.startsWith("/play/")
-                ? "Play the challenge"
+                ? "Play the position"
                 : "Continue"}
           </Button>
           {needsName && !demo && (

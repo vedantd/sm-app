@@ -4,8 +4,9 @@ import Link from "next/link";
 import { Button } from "@/components/Button";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
-import { Logo } from "@/components/Logo";
+import { TabHeader } from "@/components/TabHeader";
 import { useApp } from "@/lib/store";
+import { Feedback, message } from "@/components/Flow";
 import { v1Mode,v1Request } from "@/lib/api/compat";
 import type { ChallengeView } from "@/lib/social-types";
 import { positionResults, resultDate } from "@/lib/position-results";
@@ -25,7 +26,7 @@ export default function Responses() {
     try{
       const page=await v1Request<{positions:ChallengeView[];nextCursor:string|null}>("/history/responses?before="+encodeURIComponent(cursor));
       setHistory({owner:user?.id,positions:[...(older?.positions||[]),...page.positions],cursor:page.nextCursor});
-    }catch(e){setHistoryError(e instanceof Error?e.message:"Could not load older positions.");}finally{setHistoryBusy(false);}
+    }catch(e){setHistoryError(message(e));}finally{setHistoryBusy(false);}
   }
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -37,16 +38,9 @@ export default function Responses() {
     [sent,older],
   );
   const newMoves = positions.reduce((n, { results: r }) => n + r.unread, 0);
-  const totalReplies = positions.reduce(
-    (n, { results: r }) => n + r.responses.length,
-    0,
-  );
-  const waiting = positions.filter(
-    ({ results: r }) => !r.closed && r.awaiting,
-  ).length;
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: "All" },
-    { id: "new", label: "New replies" },
+    { id: "new", label: newMoves ? "New moves · " + newMoves : "New moves" },
     { id: "waiting", label: "Waiting" },
     { id: "unshared", label: "Not shared" },
     { id: "closed", label: "Closed" },
@@ -69,50 +63,13 @@ export default function Responses() {
   return (
     <PhoneShell className="wide">
       <main className="results-dashboard">
-        <div className="mobile-only">
-          <Logo size="sm" />
-        </div>
+        <TabHeader />
         <header className="results-heading">
-          <div>
-            <h1 className="title">
-              Responses<em>.</em>
-            </h1>
-            <p className="sub">Track and compare the moves on your positions.</p>
-          </div>
-          <Button href="/games" className="!w-auto">
-            Share a position ↗
-          </Button>
+          <h1 className="title">
+            Results<em>.</em>
+          </h1>
+          <p className="sub">Who found it on each position you sent.</p>
         </header>
-        <section className="results-stats" aria-label="Position statistics">
-          <button
-            aria-pressed={filter === "all"}
-            onClick={() => setFilter("all")}
-            className="results-stat"
-          >
-            <strong>{positions.length}</strong>
-            <span>Positions</span>
-          </button>
-          <button
-            aria-pressed={filter === "new"}
-            onClick={() => setFilter("new")}
-            className="results-stat results-stat-new"
-          >
-            <strong>{newMoves}</strong>
-            <span>New moves</span>
-          </button>
-          <div className="results-stat">
-            <strong>{totalReplies}</strong>
-            <span>Moves received</span>
-          </div>
-          <button
-            aria-pressed={filter === "waiting"}
-            onClick={() => setFilter("waiting")}
-            className="results-stat"
-          >
-            <strong>{waiting}</strong>
-            <span>Positions waiting</span>
-          </button>
-        </section>
         <div className="results-toolbar">
           <div className="chat-filters !p-0" aria-label="Filter positions">
             {filters.map((f) => (
@@ -152,14 +109,14 @@ export default function Responses() {
                 : r.notShared
                   ? "Not shared"
                   : r.unread
-                    ? "New replies"
+                    ? "New moves"
                     : r.responses.length
-                      ? "Responses"
+                      ? "Played"
                       : r.awaiting
                         ? "Waiting"
                         : r.openLink
                           ? "Link ready"
-                          : "No active recipients";
+                          : "Not sent";
               return (
                 <Link
                   className="position-card"
@@ -169,8 +126,8 @@ export default function Responses() {
                   <div className="position-card-top">
                     <span
                       className={
-                        "position-status " +
-                        (r.unread ? "position-status-new" : "")
+                        "pill " +
+                        (r.unread ? "pill-new" : r.closed ? "" : "pill-info")
                       }
                     >
                       {r.unread ? r.unread + " new" : status}
@@ -187,13 +144,13 @@ export default function Responses() {
                       <h2>{c.question}</h2>
                       <p className="position-meta">
                         {r.closed
-                          ? "Closed to new attempts"
+                          ? "Closed"
                           : destinationNames.join(", ") ||
                             (r.openLink
                               ? "Share link"
                               : r.notShared
                                 ? "Ready to share"
-                                : "Shared previously")}
+                                : "Sent")}
                         {r.openLink && destinationNames.length ? " · Link" : ""}
                       </p>
                     </div>
@@ -213,7 +170,7 @@ export default function Responses() {
                           r.responses.length +
                           " of " +
                           known +
-                          " known players responded"
+                          " friends played"
                         }
                       >
                         <div
@@ -231,13 +188,13 @@ export default function Responses() {
                             (r.responses.length - r.matched) +
                             " different"
                           : r.notShared
-                            ? "Invite your friends"
+                            ? "Not sent yet"
                             : r.openLink && !known
-                              ? "Link recipients unknown until they join"
+                              ? "Waiting for someone to open the link"
                               : "No moves yet"}
                       </span>
                       <strong>
-                        {r.notShared ? "View position" : "View results"} ↗
+                        {r.notShared ? "View position" : "See results"}
                       </strong>
                     </div>
                   </div>
@@ -249,19 +206,19 @@ export default function Responses() {
           <div className="results-empty">
             <h2>
               {!positions.length
-                ? "No sent positions yet"
+                ? "No positions yet"
                 : query
                   ? "No matching positions"
                   : "Nothing here yet"}
             </h2>
             <p className="sub">
               {!positions.length
-                ? "Choose a moment from a finished game and send it to a friend. Their moves will land here."
+                ? "Send a position from one of your games. Your friends’ moves show up here."
                 : "Try another filter or search."}
             </p>
             {!positions.length ? (
               <Button href="/games" className="!w-auto">
-                Pick a game
+                Send a position
               </Button>
             ) : (
               <button
@@ -276,7 +233,7 @@ export default function Responses() {
             )}
           </div>
         )}
-        {historyError && <p className="feedback" role="alert">{historyError}</p>}
+        <Feedback error={historyError} />
         {v1Mode && cursor && <Button variant="secondary" disabled={historyBusy} onClick={()=>void loadOlder()}>{historyBusy?"Loading…":"Load older positions"}</Button>}
       </main>
       <BottomNav />

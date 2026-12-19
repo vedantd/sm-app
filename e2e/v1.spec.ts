@@ -28,39 +28,39 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await a.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
     await a.getByPlaceholder("Your chess username").fill("alice");
     await a.getByRole("button",{name:"Check PGN"}).click();
-    await a.getByRole("button",{name:"Pick a moment"}).click();
+    await a.getByRole("button",{name:"Pick a position"}).click();
     await a.getByRole("button",{name:"Use this position"}).click();
     await a.getByPlaceholder("What would you play?").fill("Browser smoke: What would you play?");
-    await a.getByRole("button",{name:"Continue to share"}).click();
-    await a.getByRole("button",{name:"Create share link"}).click();
-    await expect(a.getByRole("textbox",{name:"Challenge link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
-    const link=await a.getByRole("textbox",{name:"Challenge link"}).inputValue();
+    await a.getByRole("button",{name:"Continue"}).click();
+    // The share link is created automatically when the share page opens.
+    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
+    const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share=link.split("/").at(-1)!;
-    await expect(a.getByRole("link",{name:"Send on WhatsApp"})).toHaveAttribute("href",/https:\/\/wa.me/);
+    await expect(a.getByRole("link",{name:"WhatsApp"})).toHaveAttribute("href",/https:\/\/wa.me/);
 
     // Signed-out visitor sees only invitation and a Google sign-in path.
     await visitor.goto(link);
-    await expect(visitor.getByRole("link",{name:"Accept challenge"})).toBeVisible();
+    await expect(visitor.getByRole("link",{name:"Play your move"})).toBeVisible();
     const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
     expect((await preview.json()).current.answerUci).toBe("");
-    await visitor.getByRole("link",{name:"Accept challenge"}).click();
+    await visitor.getByRole("link",{name:"Play your move"}).click();
     await expect(visitor.getByRole("button",{name:"Continue with Google"})).toBeVisible();
 
     // This seeded session represents a Google callback before username creation.
     await b.goto(link);
-    await b.getByRole("link",{name:"Accept challenge"}).click();
+    await b.getByRole("link",{name:"Play your move"}).click();
     await b.getByRole("button",{name:"Continue with Google"}).click();
     await expect(b).toHaveURL(/\/username\?next=/);
     await b.getByPlaceholder("@username").fill(data.recipientHandle);
-    await b.getByRole("button",{name:"Play the challenge"}).click();
-    await b.getByRole("button",{name:"Accept and play"}).click();
+    await b.getByRole("button",{name:"Play the position"}).click();
+    // Opening the board accepts the link share; there is no second confirmation.
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Lock in move"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
     await expect(b.getByRole("heading",{name:"Different ideas.",exact:true})).toBeVisible();
     await expect(b.getByText(/You played d4/)).toBeVisible();
-    await b.getByRole("link",{name:"See how it ended"}).click();
+    await b.getByRole("link",{name:"See how the game ended"}).click();
     await expect(b).toHaveURL(/\/ending\//);
     await expect(b.getByRole("button",{name:"e4",exact:true}).first()).toBeVisible();
 
@@ -72,8 +72,8 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
 
     // A second visit to the same link can only show the locked move.
     await b.goto(link);
-    await expect(b.getByRole("link",{name:"View your move"})).toBeVisible();
-    await b.getByRole("link",{name:"View your move"}).click();
+    await expect(b.getByRole("link",{name:"See your move"})).toBeVisible();
+    await b.getByRole("link",{name:"See your move"}).click();
     await expect(b.getByText(/You played d4/)).toBeVisible();
     expect(failures).toEqual([]);
   } finally {
@@ -135,8 +135,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     const card=b.getByRole("article").filter({hasText:"Group puzzle"});
     await expect(card.getByText("Play to reply")).toBeVisible();
     await card.getByRole("link",{name:"Play position"}).click();
-    await b.getByRole("link",{name:"Accept challenge"}).click();
-    // Group/direct deliveries are already accepted, unlike external links.
+    await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Lock in move"}).click();
@@ -201,14 +200,15 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const banner=b.getByRole("link",{name:new RegExp("@"+sender.handle+" is waiting on your move")});
     await expect(banner).toBeVisible();
     await banner.click();
-    await expect(b).toHaveURL(/\/c\/[a-f0-9-]+$/);
-    await expect(b.getByText("@"+sender.handle+" challenges you")).toBeVisible();
-    await expect(b.getByRole("link",{name:"Accept challenge"})).toBeVisible();
-    // The chat card also lands on the same intro card.
+    // The banner opens the board directly.
+    await expect(b).toHaveURL(/\/play\/[a-f0-9-]+$/);
+    await expect(b.getByRole("button",{name:"Lock in move"})).toBeVisible();
+    // The chat card also goes straight to the board.
     await b.goto(origin+"/chat/person-"+sender.id);
     const card=b.getByRole("article").filter({hasText:"Direct puzzle"});
     await card.getByRole("link",{name:"Play position"}).click();
-    await expect(b.getByText("@"+sender.handle+" challenges you")).toBeVisible();
+    await expect(b).toHaveURL(/\/play\/[a-f0-9-]+$/);
+    await expect(b.getByRole("button",{name:"Lock in move"})).toBeVisible();
   } finally{
     for(const context of contexts)await context.close().catch(()=>{});
   }

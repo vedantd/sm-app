@@ -1130,7 +1130,7 @@ export function mutate(
         (ch) => ch.owner === p && ch.replies.some((r) => r.playerId === u),
       )
     )
-      fail("Invite a friend or someone who played your challenge.");
+      fail("Invite a friend or someone who played your position.");
     if (c.members.some((m) => m.player === u && m.status !== "left")) return;
     if (c.members.filter((m) => m.status !== "left").length >= 25)
       fail("Circles can have up to 25 people.");
@@ -1678,7 +1678,7 @@ export function mutate(
         c.owner,
         p,
         "move",
-        "played your challenge",
+        "played your position",
         resultsHref(c.token) + "?player=" + encodeURIComponent(p),
         {
           share: s.id,

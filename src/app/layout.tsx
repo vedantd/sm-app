@@ -28,7 +28,7 @@ export const metadata: Metadata = {
       "http://localhost:" + (process.env.PORT || 3000),
   ),
   title: {
-    default: "SameMove — One move. No engine. No retries.",
+    default: "SameMove — One move. No takebacks.",
     template: "%s · SameMove",
   },
   description: "One position, one move per friend. What would you play?",
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "SameMove · What would you play?",
     description:
-      "A friend sent you a chess position. One move. No engine. No retries.",
+      "A friend sent you a chess position. One move. No takebacks.",
   },
 };
 

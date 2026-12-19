@@ -24,7 +24,7 @@ export default function Updates() {
           key={n.id}
           href={destination(n.href)}
           onClick={() => void run("readActivity", { id: n.id })}
-          className={"panel block " + (!n.read ? "!bg-lime" : "")}
+          className={"card " + (!n.read ? "card-new" : "")}
         >
           <strong>
             @{players.find((p) => p.id === n.actor)?.handle || "Player"}{" "}

@@ -12,11 +12,11 @@ import {
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/Button";
 import { WebHeader } from "@/components/WebHeader";
+import { errorMessage, LOAD_FAILED } from "./errors";
 import { PhoneShell } from "@/components/PhoneShell";
 import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
-import { inboxUnread, responsesUnread } from "./conversations";
 import { signInHref } from "./navigation";
 import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, ApiError, type Bootstrap } from "./api/compat";
 import { disablePush, registerWorker, setBadge, syncPush } from "./push";
@@ -147,7 +147,7 @@ function useSocialApp() {
         cache: "no-store",
       });
       const v = await res.json();
-      if (!res.ok) throw Error(v.error || "Couldn’t load SameMove.");
+      if (!res.ok) throw Error(v.error || LOAD_FAILED);
       if (n === seq.current) apply(v, requestPath);
     } catch (e) {
       if (n === seq.current){
@@ -155,7 +155,7 @@ function useSocialApp() {
           pollFailures.current++;
           retryAt.current=Date.now()+Math.max(e instanceof ApiError?e.retryAfter*1000:0,Math.min(60000,2000*2**Math.min(5,pollFailures.current)));
         }
-        setError(e instanceof Error ? e.message : "Connection problem.");
+        setError(errorMessage(e));
       }
     }
   }, [apply]);
@@ -264,7 +264,7 @@ function useSocialApp() {
           else{await v1Request("/draft?expectedRevision="+revision.current,"DELETE");if(owner===currentId.current)revision.current=0;}
         });
         draftQueue.current=command;
-        void command.then(()=>{},e=>setError(e instanceof Error?e.message:"Draft could not be saved.")).finally(()=>{if(owner===currentId.current)draftPending.current=Math.max(0,draftPending.current-1);});
+        void command.then(()=>{},e=>setError(errorMessage(e))).finally(()=>{if(owner===currentId.current)draftPending.current=Math.max(0,draftPending.current-1);});
       }
       return;
     }
@@ -329,17 +329,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   return (
     <Context.Provider value={app}>
-      <WebHeader
-        path={path}
-        signedIn={!!app.user}
-        unread={inboxUnread(app.activity)}
-        newMoves={responsesUnread(app.sent)}
-        friendRequests={
-          app.requests.filter(
-            (r) => r.status === "pending" && r.direction === "incoming",
-          ).length
-        }
-      />
+      <WebHeader path={path} signedIn={!!app.user} />
       {v1Mode && app.error && <div role="status" className="fixed z-50 bottom-20 right-4 max-w-[18rem] rounded-xl border-2 border-ink bg-cream px-3 py-2 text-xs font-semibold shadow-hard-sm">{app.error} <button className="underline" onClick={()=>void app.refresh()}>Retry</button></div>}
       {!app.user && privatePage ? (
         <PhoneShell>

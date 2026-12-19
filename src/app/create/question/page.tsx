@@ -1,4 +1,5 @@
 "use client";
+import { TAGLINE } from "@/lib/copy";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
@@ -76,10 +77,10 @@ export default function QuestionPage() {
       }
     >
       {preview ? (
-        <p className="sub">One move. No engine. No retries.</p>
+        <p className="sub">{TAGLINE}</p>
       ) : (
         <>
-          <div className="panel flex items-center justify-between !bg-violet-soft">
+          <div className="card card-info flex items-center justify-between">
             <div>
               <p className="eyebrow">{draft.game.side} to move</p>
               <strong>Before {m.label}</strong>
@@ -119,7 +120,7 @@ export default function QuestionPage() {
             ))}
           </div>
           <label>
-            <span className="eyebrow">After they play · optional</span>
+            <span className="eyebrow">Note, shown after they play · optional</span>
             <textarea
               className="field h-20 resize-none !text-sm"
               placeholder="I only had eight seconds left…"
@@ -144,7 +145,7 @@ export default function QuestionPage() {
                 checked={includeLink}
                 onChange={(e) => setInclude(e.target.checked)}
               />
-              Show the original game link and player names after they reply
+              Show the original game and player names after they play
             </label>
           )}
         </>
@@ -152,16 +153,13 @@ export default function QuestionPage() {
       <Feedback error={error} />
       <div className="question-actions flex flex-col gap-4">
         <Button variant="secondary" onClick={() => setPreview(!preview)}>
-          {preview ? "Edit question" : "Preview challenge"}
+          {preview ? "Edit question" : "Preview"}
         </Button>
         <Button disabled={busy} onClick={create}>
-          {busy ? "Saving…" : "Continue to share"}
+          {busy ? "Saving…" : <>Continue <span aria-hidden>→</span></>}
         </Button>
       </div>
-      <p className="sub text-center">
-        Choose friends, circles, or a share link next. The note stays hidden
-        until they reply, and engine grades appear when analysis is available.
-      </p>
+      <p className="sub text-center">Next, choose friends or a group, or share a link.</p>
     </Flow>
   );
 }

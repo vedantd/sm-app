@@ -126,11 +126,11 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
             </p>
           </div>
           <Button className="!w-auto" href={chatUrl(groupChat(id))}>
-            Open chat ↗
+            Open chat
           </Button>
         </div>
         <section className="space-y-4">
-          <div className="panel !bg-violet-soft space-y-3">
+          <div className="card card-info space-y-3">
             <Rook size={65} color="lime" />
             <h2 className="text-xl font-extrabold">Group info</h2>
             <p className="sub">
@@ -144,7 +144,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
             <h2 className="eyebrow pb-2">Members & invitations</h2>
             {owner && !c.archived && (
               <Link href="/requests" className="text-sm font-bold block py-3">
-                Manage incoming requests ↗
+                Review requests
               </Link>
             )}
             {c.members.map((m) => (
@@ -152,7 +152,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                 {m.status === "requested" && owner ? (
                   <div className="flex flex-wrap gap-1">
                     <button
-                      className="chip !bg-lime"
+                      className="btn btn-primary"
                       disabled={busy}
                       onClick={() =>
                         void run("circleApprove", {
@@ -323,7 +323,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                         void run(
                           "circleArchive",
                           { circle: id },
-                          "Circle archived.",
+                          "Group archived.",
                         )
                       }
                     >

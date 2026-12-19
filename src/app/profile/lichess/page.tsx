@@ -1,4 +1,4 @@
-import { ImportGame } from "@/components/ImportGame";
+import { redirect } from "next/navigation";
 export default function Page() {
-  return <ImportGame mode="player" initial="lichess" />;
+  redirect("/create/import?source=lichess");
 }

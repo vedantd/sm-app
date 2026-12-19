@@ -1,5 +1,5 @@
 "use client";
-import { use, useState, useEffect } from "react";
+import { use, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
@@ -15,6 +15,8 @@ import { useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import { PushPrompt } from "@/components/PushPrompt";
+import { TAGLINE } from "@/lib/copy";
+
 export default function SharePage({
   searchParams,
 }: {
@@ -24,13 +26,14 @@ export default function SharePage({
     { token } = use(searchParams),
     c = token ? sent.find((s) => s.token === token) : sent[0];
   const { run, busy, error, notice } = useSocialAction();
+  const linkAction = useSocialAction();
   const [people, setPeople] = useState<string[]>([]),
     [groups, setGroups] = useState<string[]>([]),
     [query, setQuery] = useState(""),
-    [confirmation, setConfirmation] = useState(false),
     [done, setDone] = useState(false),
     [played, setPlayed] = useState<string[]>([]),
     [sentOnce, setSentOnce] = useState(false);
+  const askedForLink = useRef(false);
   const friendIds = friends
     .filter((f) => f.status === "accepted")
     .map((f) => (f.from === user!.id ? f.to : f.from));
@@ -47,16 +50,22 @@ export default function SharePage({
       sessionStorage.removeItem("samemove-share-target");
     }
   }, []);
+  const needsLink = !!c && !unavailable(c) && !c.linkId;
+  useEffect(() => {
+    if (!needsLink || askedForLink.current) return;
+    askedForLink.current = true;
+    void linkAction.run("makeLink", { challenge: c!.token });
+  }, [needsLink, c, linkAction]);
   if (!c || unavailable(c))
     return (
       <Notice
-        title="Challenge unavailable"
+        title="This position is closed"
         href="/responses"
-        action="Responses"
+        action="Go to Results"
       />
     );
   const link = c.linkId ? location.origin + "/c/" + c.linkId : "";
-  const text = "What would you play? One move. No engine. No retries.";
+  const text = "What would you play? " + TAGLINE;
   const chosen = [
     ...availableFriends
       .filter((p) => people.includes(p.id))
@@ -76,11 +85,10 @@ export default function SharePage({
           availableCircles.some((g) => g.id === id),
         ),
       },
-      "Sent. It’s waiting at the top of their inbox.",
+      "Sent to " + chosen.join(", ") + ".",
     );
     if (r !== undefined) {
       setPlayed((r?.alreadyPlayed ?? []).map((p) => "@" + p.handle));
-      setConfirmation(false);
       setPeople([]);
       setGroups([]);
       setSentOnce(true);
@@ -91,47 +99,39 @@ export default function SharePage({
       <TopBar
         center={<Logo />}
         right={
-          <IconButton label="Close" href="/games">
+          <IconButton label="Close" href="/responses">
             ✕
           </IconButton>
         }
       />
       <main className="flow dashboard social-dashboard">
-        <div className="social-span flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="eyebrow">Position ready · Move {c.moveNumber}</p>
-            <h1 className="title">
-              Send a <em>challenge.</em>
-            </h1>
-          </div>
-          <Link href={"/responses/" + c.token} className="chip">
-            Track position ↗
-          </Link>
+        <div className="social-span">
+          <p className="eyebrow">Position ready · Move {c.moveNumber}</p>
+          <h1 className="title">
+            Send your <em>position.</em>
+          </h1>
         </div>
         <section className="space-y-4">
-          <div className="panel !bg-violet-soft space-y-3">
+          <div className="card card-info space-y-3">
             <div className="flex items-center gap-3">
               <Rook size={54} />
               <div>
-                <p className="eyebrow">Your challenge</p>
+                <p className="eyebrow">Your question</p>
                 <strong className="text-xl">{c.question}</strong>
               </div>
             </div>
-            <p className="sub">
-              Each person gets one move. Your answer and notes stay hidden until
-              they play.
-            </p>
+            <p className="sub">Everyone gets one move. Your move stays hidden until they play.</p>
             <GameAnalysis c={c} />
           </div>
-          <h2 className="text-xl font-bold">Send inside SameMove</h2>
+          <h2 className="section-title">Send to friends</h2>
           <input
             className="field"
-            aria-label="Search recipients"
+            aria-label="Search friends and groups"
             placeholder="Search friends or groups"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div className="panel space-y-3">
+          <div className="card space-y-3">
             <h3 className="eyebrow">Friends</h3>
             {availableFriends
               .filter((p) => filter(p.handle))
@@ -144,14 +144,13 @@ export default function SharePage({
                     type="checkbox"
                     className="size-5 accent-ink"
                     checked={people.includes(p.id)}
-                    onChange={(e) => {
-                      setConfirmation(false);
+                    onChange={(e) =>
                       setPeople((v) =>
                         e.target.checked
                           ? [...v, p.id]
                           : v.filter((x) => x !== p.id),
-                      );
-                    }}
+                      )
+                    }
                   />
                   <Rook size={34} color="violet" />
                   <strong>@{p.handle}</strong>
@@ -159,7 +158,7 @@ export default function SharePage({
               ))}
             {!availableFriends.length && (
               <p className="sub">
-                Add a friend and they can receive challenges here.
+                No friends yet. <Link className="font-bold underline" href="/people">Add a friend</Link>
               </p>
             )}
             <h3 className="eyebrow pt-2">Groups</h3>
@@ -174,14 +173,13 @@ export default function SharePage({
                     type="checkbox"
                     className="size-5 accent-ink"
                     checked={groups.includes(g.id)}
-                    onChange={(e) => {
-                      setConfirmation(false);
+                    onChange={(e) =>
                       setGroups((v) =>
                         e.target.checked
                           ? [...v, g.id]
                           : v.filter((x) => x !== g.id),
-                      );
-                    }}
+                      )
+                    }
                   />
                   <Rook size={34} />
                   <strong>{g.name}</strong>
@@ -189,116 +187,77 @@ export default function SharePage({
               ))}
             {!availableCircles.length && (
               <p className="sub">
-                Create a private group to send to everyone at once.
+                No groups yet. <Link className="font-bold underline" href="/circles">Create a group</Link>
               </p>
             )}
-            <Link className="text-sm font-bold underline" href="/people">
-              Find friends →
-            </Link>
-            <Link className="text-sm font-bold underline" href="/circles">
-              Create group →
-            </Link>
           </div>
-          {confirmation ? (
-            <div className="panel space-y-3 !bg-lime">
-              <h2 className="font-extrabold">Send to {chosen.join(", ")}?</h2>
-              <p className="sub">
-                Friends receive separate private challenges. Group members can
-                compare moves together after playing.
-              </p>
-              <Button disabled={busy} onClick={send}>
-                Confirm send
-              </Button>
-              <button className="chip" onClick={() => setConfirmation(false)}>
-                Back
-              </button>
-            </div>
-          ) : (
-            <Button
-              disabled={busy || !chosen.length}
-              onClick={() => setConfirmation(true)}
-            >
-              Review send{chosen.length ? " · " + chosen.length : ""} ↗
-            </Button>
-          )}
+          <Button disabled={busy || !chosen.length} onClick={send}>
+            {busy ? "Sending…" : chosen.length ? "Send to " + (chosen.length === 1 ? chosen[0] : chosen.length + " friends and groups") : "Choose who to send to"}
+          </Button>
           <Status error={error} notice={notice} />
           {played.length > 0 && (
             <p className="sub" role="status">
-              {played.join(", ")} already played this one —{" "}
+              {played.join(", ")} already played this one.{" "}
               <Link className="font-bold underline" href={"/responses/" + c.token}>
-                see their move
+                See their move
               </Link>
-              .
             </p>
           )}
           {sentOnce && <PushPrompt context="sent" />}
         </section>
         <section className="space-y-4">
-          <div className="panel space-y-4 !bg-lime">
-            <h2 className="text-xl font-extrabold">Share anywhere</h2>
-            <p className="sub">
-              Anyone with the link can sign in and play. Their reply is private
-              between you and them.
-            </p>
+          <div className="card space-y-4">
+            <h2 className="section-title">Share a link</h2>
+            <p className="sub">Anyone with the link can sign in and play.</p>
             {link ? (
               <>
-                <CopyField label="Challenge link" value={link} />
+                <CopyField label="Share link" value={link} />
                 <Button
                   onClick={async () => {
                     if (navigator.share) {
                       try {
-                        await navigator.share({
-                          title: "SameMove",
-                          text,
-                          url: link,
-                        });
+                        await navigator.share({ title: "SameMove", text, url: link });
                       } catch {
                         setDone(true);
                       }
                     } else setDone(true);
                   }}
                 >
-                  Share link ↗
+                  Share link
                 </Button>
                 <div className="flex flex-wrap gap-2">
-                    {done && <a
-                      className="chip"
-                      href={
-                        "sms:?body=" + encodeURIComponent(text + " " + link)
-                      }
-                    >
+                  {done && (
+                    <a className="chip" href={"sms:?body=" + encodeURIComponent(text + " " + link)}>
                       Messages
-                    </a>}
-                    <a
-                      className="chip"
-                      rel="noreferrer"
-                      target="_blank"
-                      href={
-                        "https://wa.me/?text=" +
-                        encodeURIComponent(text + " " + link)
-                      }
-                    >
-                      Send on WhatsApp
                     </a>
-                  </div>
+                  )}
+                  <a
+                    className="chip"
+                    rel="noreferrer"
+                    target="_blank"
+                    href={"https://wa.me/?text=" + encodeURIComponent(text + " " + link)}
+                  >
+                    WhatsApp <span aria-hidden>↗</span>
+                  </a>
+                </div>
+              </>
+            ) : linkAction.error ? (
+              <>
+                <Status error={linkAction.error} notice="" />
+                <Button
+                  variant="secondary"
+                  disabled={linkAction.busy}
+                  onClick={() => void linkAction.run("makeLink", { challenge: c.token })}
+                >
+                  Try again
+                </Button>
               </>
             ) : (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void run(
-                    "makeLink",
-                    { challenge: c.token },
-                    "Share link ready.",
-                  )
-                }
-              >
-                Create share link
-              </Button>
+              <p className="sub" role="status">Creating your share link…</p>
             )}
           </div>
           <Button variant="secondary" href={"/responses/" + c.token}>
-            Track position
+            Track results
           </Button>
         </section>
       </main>

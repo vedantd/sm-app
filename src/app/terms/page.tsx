@@ -8,7 +8,7 @@ export default function Terms() {
   return (
     <Flow back="/">
       <h1 className="title">
-        Terms<span className="text-violet-deep">.</span>
+        Terms<em>.</em>
       </h1>
       <p className="sub">SameMove is a free private beta. By using it you agree to the following.</p>
       <LegalSection title="Fair play">

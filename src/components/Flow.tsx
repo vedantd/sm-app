@@ -1,8 +1,11 @@
+"use client";
 import { Button } from "./Button";
 import { Logo } from "./Logo";
 import { IconButton, PhoneShell, TopBar } from "./PhoneShell";
 import { Rook } from "./Rook";
 import type { ReactNode } from "react";
+import { errorAction, errorMessage } from "@/lib/errors";
+import { signInHref } from "@/lib/navigation";
 
 export function Flow({
   back,
@@ -83,14 +86,27 @@ export function Notice({
   );
 }
 export function Feedback({ error }: { error: string }) {
-  return error ? (
-    <p className="feedback" role="alert">
-      {error}
-    </p>
-  ) : null;
+  if (!error) return null;
+  const action = errorAction(error);
+  return (
+    <div className="feedback" role="alert">
+      <p>{error}</p>
+      {action === "signIn" && (
+        <a className="feedback-action" href={signInHref("/sign-in", location.pathname)}>
+          Sign in
+        </a>
+      )}
+      {action === "pgn" && (
+        <a className="feedback-action" href="/create/import?source=pgn">
+          Paste PGN instead
+        </a>
+      )}
+      {action === "retry" && (
+        <button type="button" className="feedback-action" onClick={() => location.reload()}>
+          Refresh
+        </button>
+      )}
+    </div>
+  );
 }
-export function message(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : "Something went wrong. Try again.";
-}
+export const message = errorMessage;

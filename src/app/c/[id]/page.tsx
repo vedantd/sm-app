@@ -6,7 +6,6 @@ import { Logo } from "@/components/Logo";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { CrownMark, Sparkle } from "@/components/Sparkles";
-import { useApp } from "@/lib/store";
 import { Unavailable } from "@/components/ChallengeAccess";
 import { useChallenge } from "@/lib/use-challenge";
 
@@ -16,15 +15,14 @@ export default function InvitationPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { signOut, demo } = useApp();
   const { challenge, owner, attempt, problem, user } = useChallenge(id);
   if (!challenge || (problem && !owner))
     return <Unavailable problem={problem} />;
   const action = owner
-    ? "View replies"
+    ? "See results"
     : attempt
-      ? "View your move"
-      : "Accept challenge";
+      ? "See your move"
+      : "Play your move";
   const path = owner
     ? "/responses/" + (challenge.canonicalId || id)
     : attempt
@@ -36,9 +34,9 @@ export default function InvitationPage({
     owner || attempt
       ? null
       : challenge.audience === "Personal chat"
-        ? "@" + challenge.creator + " challenges you"
+        ? "@" + challenge.creator + " sent you a position"
         : challenge.audience && challenge.audience !== "Private link"
-          ? "@" + challenge.creator + " challenged " + challenge.audience
+          ? "@" + challenge.creator + " sent this to " + challenge.audience
           : null;
   return (
     <PhoneShell bg="lime">
@@ -53,7 +51,7 @@ export default function InvitationPage({
           <Sparkle className="absolute -left-8 -top-2" size={16} />
           <Sparkle className="absolute -right-6 top-4" size={12} />
           <h1 className="rotate-[-3deg] text-center font-display text-[52px] font-extrabold leading-[0.95] tracking-tight text-ink">
-            {id === "maya32" ? "Free queen?" : "Your move."}
+            Your move.
           </h1>
           <Sparkle className="absolute -bottom-1 left-1/2" size={10} />
         </div>
@@ -71,8 +69,8 @@ export default function InvitationPage({
           <Rook color="violet" size={44} />
           <div>
             <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-              {challenge.creator} · MOVE {challenge.moveNumber} ·{" "}
-              {challenge.audience}
+              @{challenge.creator} · MOVE {challenge.moveNumber}
+              {challenge.audience && challenge.audience !== "Personal chat" ? " · " + challenge.audience : ""}
             </p>
             <p className="text-[18px] font-extrabold text-ink">
               {challenge.question}
@@ -82,24 +80,11 @@ export default function InvitationPage({
 
         <div className="mt-auto pt-6 w-full space-y-3">
           <Button href={path}>
-            {action}
-            <span aria-hidden className="text-lime">
-              ↗
-            </span>
+            {action} <span aria-hidden>→</span>
           </Button>
           <p className="text-center text-[13px] font-bold text-ink">
-            One move. No engine. No retries.
+            One move. No takebacks.
           </p>
-          {owner && demo && (
-            <button
-              className="w-full py-2 text-sm font-bold underline"
-              onClick={() => {
-                void signOut();
-              }}
-            >
-              Switch player in this tab
-            </button>
-          )}
         </div>
       </div>
     </PhoneShell>

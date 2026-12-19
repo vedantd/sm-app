@@ -162,10 +162,12 @@ async def test_oauth_replay_csrf_and_origin(app):
         start = await c.get("/api/v1/auth/google/start")
         state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
         flow = c.cookies.get("samemove_flow")
-        assert (await c.get("/api/v1/auth/google/callback", params={"state":"bad","code":"x"})).status_code == 400
+        bad = await c.get("/api/v1/auth/google/callback", params={"state":"bad","code":"x"})
+        assert bad.status_code == 303 and bad.headers["location"] == "/sign-in?error=OAUTH_FLOW_INVALID"
         assert (await c.get("/api/v1/auth/google/callback", params={"state":state,"code":suffix})).status_code == 303
         c.cookies.set("samemove_flow", flow)
-        assert (await c.get("/api/v1/auth/google/callback", params={"state":state,"code":suffix})).status_code == 400
+        replay = await c.get("/api/v1/auth/google/callback", params={"state":state,"code":suffix})
+        assert replay.status_code == 303 and replay.headers["location"] == "/sign-in?error=OAUTH_FLOW_INVALID"
         assert (await c.put("/api/v1/me/username", json={"handle":"tester_"+suffix})).status_code == 403
         c.headers["x-csrf-token"] = (await c.get("/api/v1/session")).json()["csrfToken"]
         assert (await c.put("/api/v1/me/username", json={"handle":"tester_"+suffix}, headers={"origin":"https://evil.test"})).status_code == 403

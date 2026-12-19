@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { v1Mode } from "@/lib/api/compat";
-import { PhoneShell, TopBar } from "@/components/PhoneShell";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { PageLoading, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/Button";
 import { Rook } from "@/components/Rook";
@@ -15,21 +16,26 @@ const steps = [
     "Enter your Chess.com or Lichess username, paste a game link or a PGN.",
   ],
   [
-    "Pick a moment",
-    "Choose the position that made you think, or take one of the suggested moments.",
+    "Pick a position",
+    "Choose the move that made you think, or take a suggested one.",
   ],
   [
     "Send it to friends",
-    "Share with friends, a group or a WhatsApp link. Each person gets one move, no engine.",
+    "Send it to friends or a group, or share a link. Everyone gets one move.",
   ],
   [
-    "See the reveal",
-    "Compare moves with engine grades, practice the line and track every reply in Responses.",
+    "See who found it",
+    "See who found the best move and the line that follows, all in Results.",
   ],
 ];
 
 export default function Home() {
-  const { user, unread } = useApp();
+  const { user } = useApp();
+  const router = useRouter();
+  useEffect(() => {
+    if (user) router.replace("/inbox");
+  }, [user, router]);
+  if (user) return <PageLoading />;
   return (
     <PhoneShell className="home">
       <TopBar center={<Logo />} />
@@ -46,24 +52,10 @@ export default function Home() {
               See who thinks like you.
             </p>
             <div className="hero-actions">
-              <Button
-                variant="lime"
-                href={user ? "/games" : "/sign-in?next=/games"}
-              >
-                {user ? "Your games" : "Create a challenge"}{" "}
-                <span aria-hidden>↗</span>
+              <Button href="/sign-in?next=/games">
+                Send a position <span aria-hidden>→</span>
               </Button>
-              {user ? (
-                <Button variant="secondary" href="/inbox">
-                  Inbox{unread ? " · " + unread + " new" : ""}
-                </Button>
-              ) : v1Mode ? (
-                <Button variant="secondary" href="#how-it-works">How it works</Button>
-              ) : (
-                <Button variant="secondary" href="/c/maya32">
-                  Try Maya’s challenge
-                </Button>
-              )}
+              <Button variant="secondary" href="#how-it-works">How it works</Button>
             </div>
           </div>
           <div className="hero-art" aria-hidden>
@@ -91,12 +83,6 @@ export default function Home() {
               </li>
             ))}
           </ol>
-          {!v1Mode && <Link
-            className="mobile-only block pb-8 text-center font-bold underline"
-            href="/map"
-          >
-            Explore demo screens
-          </Link>}
         </section>
         <footer className="home-footer">
           <Link href="/privacy">Privacy</Link>

@@ -6,7 +6,7 @@ import { useApp } from "@/lib/store";
 import { chatUrl, groupChat, personChat } from "@/lib/conversations";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
-import { Logo } from "@/components/Logo";
+import { TabHeader } from "@/components/TabHeader";
 import { ChatAvatar } from "./ChatInbox";
 import { Status, useSocialAction } from "./Controls";
 import { pendingRequests, type SocialRequest } from "@/lib/social-types";
@@ -122,7 +122,7 @@ function RequestRow({ request: r }: { request: SocialRequest }) {
           {incoming ? (
             <>
               <button
-                className="request-primary"
+                className="btn btn-primary"
                 disabled={busy}
                 onClick={() => answer(true)}
               >
@@ -133,7 +133,7 @@ function RequestRow({ request: r }: { request: SocialRequest }) {
                     : "Approve"}
               </button>
               <button
-                className="request-secondary"
+                className="btn btn-secondary"
                 disabled={busy}
                 onClick={() => answer(false)}
               >
@@ -142,7 +142,7 @@ function RequestRow({ request: r }: { request: SocialRequest }) {
             </>
           ) : (
             <button
-              className="request-secondary"
+              className="btn btn-secondary"
               disabled={busy}
               onClick={cancel}
             >
@@ -156,12 +156,12 @@ function RequestRow({ request: r }: { request: SocialRequest }) {
           className="request-result-link"
           href={chatUrl(personChat(r.person.id))}
         >
-          Open chat ↗
+          Open chat
         </Link>
       )}
       {!pending && r.status === "accepted" && group?.accessible && (
         <Link className="request-result-link" href={chatUrl(groupChat(group.id))}>
-          Open group ↗
+          Open group
         </Link>
       )}
       <Status error={error} notice={notice} />
@@ -230,14 +230,12 @@ export function RequestCenter({
     <PhoneShell className="wide friends-shell">
       <main className="friends-main request-main">
         <header className="friends-heading">
-          <div className="mobile-only mb-3">
-            <Logo size="sm" />
-          </div>
+          <TabHeader className="mb-2" />
           <Link className="request-back" href="/people">
             ← Friends
           </Link>
           <h1 className="title">
-            Requests<span className="text-violet-deep">.</span>
+            Requests<em>.</em>
           </h1>
           <nav className="request-tabs" aria-label="Request direction">
             <Link

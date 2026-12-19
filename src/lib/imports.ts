@@ -2,6 +2,7 @@ import { v1Mode, importV1 } from "./api/compat";
 import { readGame } from "./chess-utils";
 import type { Game } from "./mock-data";
 import { parseTimeControl } from "./time-control";
+import { NO_GAMES, PROVIDER_DOWN } from "./errors";
 
 export type Provider = "chesscom" | "lichess";
 export const providerName = { chesscom: "Chess.com", lichess: "Lichess" };
@@ -95,7 +96,7 @@ async function request(url: string, accept: string) {
     });
   } catch {
     throw Error(
-      "Couldn’t reach the chess site. Retry or paste the PGN instead.",
+      PROVIDER_DOWN,
     );
   }
   if (res.status === 403)
@@ -130,11 +131,11 @@ export async function importGames(
         signal: AbortSignal.timeout(65_000),
       });
     } catch {
-      throw Error("Couldn’t reach the import server. Try again or paste the PGN.");
+      throw Error(PROVIDER_DOWN);
     }
     const data = await response.json() as { games?: Game[]; error?: string };
     if (!response.ok || !Array.isArray(data.games) || !data.games.length)
-      throw Error(data.error || "No public Chess.com games found.");
+      throw Error(data.error || NO_GAMES);
     return data.games;
   }
   if (source === "lichess" && link) {
@@ -169,7 +170,7 @@ export async function importGames(
     throw Error(
       link
         ? "Game missing from the archive. Check the player and month. New games can take time to appear."
-        : "No finished standard games found. Try another player or paste a PGN.",
+        : NO_GAMES,
     );
   return games;
 }

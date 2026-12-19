@@ -9,9 +9,8 @@ import { categoryName, type TimeCategory } from "@/lib/time-control";
 import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
 import { gameDetails } from "@/lib/game-meta";
 import { BottomNav } from "@/components/BottomNav";
-import { Logo } from "@/components/Logo";
+import { TabHeader } from "@/components/TabHeader";
 import { PhoneShell } from "@/components/PhoneShell";
-import { Rook } from "@/components/Rook";
 import { mockGames } from "@/lib/mock-data";
 import { v1Mode, v1Request, gameDto, importOlderV1 } from "@/lib/api/compat";
 import type { Game as ApiGame } from "@/lib/api/v1";
@@ -27,8 +26,10 @@ const resultTone = {
 } as const;
 
 export default function GamesPage() {
-  const { games, user, sent, save, editProfile, refresh } = useApp();
+  const { games, user, save, editProfile, refresh } = useApp();
   const [username, setUsername] = useState(user?.chesscom || "");
+  const [editing, setEditing] = useState(false);
+  const saved = editing ? "" : user?.chesscom || "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -71,14 +72,15 @@ export default function GamesPage() {
     setBusy(true);
     setError("");
     setNotice("");
-    const name = username.trim().replace(/^@/, "").toLowerCase();
+    const name = (saved || username).trim().replace(/^@/, "").toLowerCase();
     try {
       const records = await importGames("chesscom", name);
       if(v1Mode){setHistory(null);await refresh();}
       else {await editProfile({ chesscom: name });
       save({ games: [...records, ...games.filter((g) => g.source !== "chesscom")].slice(0, 30), draft: undefined });}
       setUsername(name);
-      setNotice(records.length + " finished games imported from @" + name + ".");
+      setEditing(false);
+      setNotice(records.length + " games imported from @" + name + ".");
       setToast(records.length);
     } catch (e) {
       setError(message(e));
@@ -86,10 +88,6 @@ export default function GamesPage() {
       setBusy(false);
     }
   }
-  const newMoves = sent.reduce(
-    (n, c) => n + c.replies.filter((r) => !r.read).length,
-    0,
-  );
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const circle = params.get("circle"),
@@ -102,78 +100,71 @@ export default function GamesPage() {
   }, [user?.id]);
   return (
     <PhoneShell className="wide">
-      <div className="mobile-only flex items-center justify-between px-4 py-2">
-        <Logo size="sm" />
-        <Link href="/profile" aria-label="Profile">
-          <Rook color="lime" size={32} />
-        </Link>
-      </div>
-
       <main className="dashboard games-layout px-5 pb-4">
         <section>
-          <h1 className="text-[42px] font-extrabold leading-none tracking-tight text-ink">
-            Your <span className="font-display italic font-bold">games.</span>
+          <TabHeader />
+          <h1 className="title">
+            Send a <em>position.</em>
           </h1>
-          <p className="mt-2 text-[14px] font-medium text-ink/60">
-            Pick a finished game to share a moment.
-          </p>
-
-          <form className="panel mt-5 space-y-3" onSubmit={(e) => { e.preventDefault(); void importRecent(); }}>
-            <label className="block">
-              <span className="eyebrow">Chess.com username</span>
-              <input
-                className="field"
-                placeholder="Your chess username"
-                aria-label="Chess.com username"
-                value={username}
-                onChange={(e) => { setUsername(e.target.value); setError(""); setNotice(""); }}
-                autoCapitalize="none"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={31}
-                disabled={busy}
-                required
-              />
-            </label>
-            <Button type="submit" disabled={busy || !username.trim()}>
-              {busy ? "Importing games…" : games.some((g) => g.source === "chesscom" && g.importedFor === username.toLowerCase()) ? "Refresh Chess.com games" : "Import my games →"}
-            </Button>
-            {busy && <p className="sub" role="status">Fetching your recent finished games from Chess.com.</p>}
-            {notice && <p className="text-sm font-bold" role="status">{notice}</p>}
-            <Feedback error={error} />
-            {!busy && <p className="sub">Public game history only. No Chess.com password needed.</p>}
-          </form>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link href="/create/link" className="chip">Paste game link</Link>
-            <Link href="/create/pgn" className="chip">Paste PGN</Link>
-            <Link href="/create/find" className="chip">Other player / Lichess</Link>
-          </div>
-          <Link href="/responses" className="results-inbox-shortcut">
-            <span className="result-shortcut-icon" aria-hidden>
-              ♟
-            </span>{" "}
-            Responses{" "}
-            <span className="result-shortcut-count">
-              {newMoves
-                ? newMoves + (newMoves === 1 ? " new move" : " new moves")
-                : "Track replies"}
-            </span>
-            <span aria-hidden>›</span>
+          <p className="sub">Pick a finished game, then the moment you want friends to try.</p>
+          {saved && !editing ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Button className="!w-auto" disabled={busy} onClick={() => void importRecent()}>
+                {busy ? "Importing games…" : "Import new games"}
+              </Button>
+              <span className="sub">
+                from @{saved} ·{" "}
+                {v1Mode ? (
+                  <Link className="underline" href="/profile/edit">Change</Link>
+                ) : (
+                  <button type="button" className="underline" onClick={() => setEditing(true)}>Change</button>
+                )}
+              </span>
+            </div>
+          ) : (
+            <form className="panel mt-5 space-y-3" onSubmit={(e) => { e.preventDefault(); void importRecent(); }}>
+              <label className="block">
+                <span className="eyebrow">Chess.com username</span>
+                <input
+                  className="field"
+                  placeholder="Your Chess.com username"
+                  aria-label="Chess.com username"
+                  value={username}
+                  onChange={(e) => { setUsername(e.target.value); setError(""); setNotice(""); }}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={31}
+                  disabled={busy}
+                  required
+                />
+              </label>
+              <Button type="submit" disabled={busy || !username.trim()}>
+                {busy ? "Importing games…" : "Import my games"}
+              </Button>
+              {!busy && <p className="sub">Public games only. No password needed.</p>}
+            </form>
+          )}
+          {busy && <p className="sub mt-2" role="status">Fetching your recent games from Chess.com.</p>}
+          {notice && <p className="mt-2 text-sm font-bold" role="status">{notice}</p>}
+          <Feedback error={error} />
+          <Link href="/create/import?source=lichess" className="mt-3 inline-block text-sm font-bold underline">
+            More ways to import
           </Link>
           {v1Mode && <PushPrompt context="games" />}
         </section>
         <section className="game-list">
           <div className="flex items-center justify-between">
             <p className="eyebrow">{games.length ? "Imported games" : "Your imported games"}</p>
-            {toast > 0 && <span className="games-toast" role="status">+<CountUp to={toast} /> games</span>}
+            {toast > 0 && <span className="pill pill-success" role="status">+<CountUp to={toast} /> games</span>}
           </div>
           {busy && <GameSkeleton />}
           {games.length ? (
             <FilteredGames games={allGames} />
           ) : (
             <div className="panel mt-3 space-y-2">
-              <h2 className="text-lg font-extrabold">Find your first position.</h2>
-              <p className="sub">Enter your Chess.com username to load actual games, then pick a move to share with friends.</p>
+              <h2 className="text-lg font-extrabold">No games yet.</h2>
+              <p className="sub">Import your games above, then pick a position to send.</p>
             </div>
           )}
           {v1Mode && (cursor || moreInArchive) && <Button variant="secondary" disabled={historyBusy} onClick={()=>void loadOlder()}>{historyBusy?"Loading older games…":"Load older games"}</Button>}

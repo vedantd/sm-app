@@ -80,7 +80,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
             <div className="flex items-center gap-2 px-1">
               <Rook color="violet" size={28} />
               <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-                {challenge.creator} · ONE TRY · {challenge.audience}
+                @{challenge.creator} · ONE MOVE · {challenge.audience}
               </p>
             </div>
             <h1 className="px-1 text-[28px] font-extrabold leading-tight text-ink">

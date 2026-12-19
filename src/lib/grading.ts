@@ -12,6 +12,7 @@
  *
  * verdict() turns the graded moves into the reveal headline and snarky line.
  */
+import type { EngineLine } from "./engine";
 import type { GameEval, PositionEval } from "./mock-data";
 
 export type GradeLabel =
@@ -38,7 +39,16 @@ export type Evaluation = {
   bestScore: number;
   grades: Record<string, Grade>;
   game?: GameEval;
+  /** Other moves within the "great" margin of the best, best first (max 2). */
+  alternatives?: { uci: string; san: string; score: number }[];
+  /** The runner-up gives up at least ONLY_MOVE_DROP points of winning chance. */
+  onlyMove?: boolean;
+  legalCount?: number;
+  /** The engine's line starting with `best`, once computed. */
+  line?: EngineLine;
 };
+export const ONLY_MOVE_DROP = 10;
+const FOUND_DROP = 2;
 
 export const gradeText: Record<GradeLabel, string> = {
   best: "Best move",
@@ -104,6 +114,10 @@ export function evaluationFor(
     if (g) grades[uci] = g;
   }
   const best = e.moves.find((m) => m.uci === e.best) ?? e.moves[0];
+  const top = winChance(scoreOf(best));
+  const others = e.moves.filter((m) => m.uci !== best.uci);
+  const drop = (m: { cp?: number; mate?: number }) =>
+    Math.max(0, top - winChance(scoreOf(m)));
   return {
     engine: e.engine,
     depth: e.depth,
@@ -112,7 +126,61 @@ export function evaluationFor(
     bestScore: scoreOf(best),
     grades,
     game,
+    alternatives: others
+      .filter((m) => drop(m) < FOUND_DROP)
+      .slice(0, 2)
+      .map((m) => ({ uci: m.uci, san: m.san, score: scoreOf(m) })),
+    onlyMove: others.length > 0 && others.every((m) => drop(m) >= ONLY_MOVE_DROP),
+    legalCount: e.moves.length,
   };
+}
+
+/** Moves to mate from a mover-relative score, if it is a mate score. */
+export function mateIn(score: number) {
+  if (Math.abs(score) < 9000) return;
+  return Math.max(1, Math.round((10000 - Math.abs(score)) / 10));
+}
+
+export type LineSummary = {
+  /** "Best move", "Mate in 2", "Best defence", "Only legal move". */
+  title: string;
+  tag?: "Only move";
+  /** Shown under the line: how it ends or what follows. */
+  note?: string;
+};
+/** Headline and footnote for the engine's line, from the mover's point of view. */
+export function describeLine(e: Evaluation, line?: EngineLine): LineSummary {
+  const n = mateIn(e.bestScore);
+  const moves = line?.moves ?? [];
+  const mover = moves[0]?.color;
+  const shownMoverMoves = moves.filter((m) => m.color === mover).length;
+  const note =
+    line?.end === "draw"
+      ? "The line ends in a draw."
+      : n && e.bestScore > 0 && line && line.end !== "mate" && n > shownMoverMoves
+        ? `Mate follows in ${n - shownMoverMoves} more move${n - shownMoverMoves === 1 ? "" : "s"}.`
+        : undefined;
+  if (e.legalCount === 1) return { title: "Only legal move", note };
+  const tag = e.onlyMove ? ("Only move" as const) : undefined;
+  if (n && e.bestScore > 0) return { title: `Mate in ${n}`, tag, note };
+  if (n && e.bestScore < 0) {
+    const side = mover === "b" ? "Black" : mover === "w" ? "White" : "The side to move";
+    return {
+      title: "Best defence",
+      tag,
+      note: note ?? `${side} is mated in ${n} with best play.`,
+    };
+  }
+  return { title: "Best move", tag, note };
+}
+
+/** Why a move that isn't the engine's first choice still counts as found. */
+export function foundNote(e: Evaluation, g?: Grade) {
+  if (!g || g.uci === e.best || !found(g)) return;
+  const n = mateIn(g.score);
+  if (n && g.score > 0 && mateIn(e.bestScore))
+    return `Found a mate too (mate in ${n})`;
+  return "Found a good alternative";
 }
 /** "+1.2", "-0.4", "M3" from a mover-relative centipawn score. */
 export function formatScore(score: number) {
@@ -178,7 +246,7 @@ export function verdict(
           [
             `${graded.length > 2 ? "You all" : "You both"} should improve. The engine wanted ${best}.`,
             `The board won this round. ${best} was hiding in plain sight.`,
-            `Back to puzzles, everyone. The move was ${best}.`,
+            `Nobody saw it. The move was ${best}.`,
           ],
           seed + viewer,
         ),
@@ -209,7 +277,7 @@ export function verdict(
       title: sender.id === viewer ? "You called it." : `${name(sender)} called it.`,
       line: pick(
         [
-          `${best} was the move. ${list(friends.map(name))} missed it. Back to the puzzle rush.`,
+          `${best} was the move. ${list(friends.map(name))} missed it.`,
           `${name(sender)} knew. ${list(friends.map(lower))} didn't.`,
           `${name(sender)} found ${best} over the board. ${list(friends.map(name))} had all the time in the world and still didn't.`,
         ],

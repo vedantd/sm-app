@@ -1,4 +1,4 @@
-import { ImportGame } from "@/components/ImportGame";
+import { redirect } from "next/navigation";
 export default function Page() {
-  return <ImportGame mode="player" />;
+  redirect("/create/import?source=chesscom");
 }

@@ -14,8 +14,8 @@ export default function ErrorPage({ retry }: { error: unknown; retry: () => void
         </h1>
         <p className="sub">That didn’t load. Your games and moves are safe.</p>
         <Button onClick={() => retry()}>Try again</Button>
-        <Button variant="ghost" href="/games">
-          Go to your games
+        <Button variant="ghost" href="/inbox">
+          Go to your inbox
         </Button>
       </div>
     </Flow>

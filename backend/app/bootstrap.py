@@ -266,15 +266,19 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
             if n.kind in {"comment","reaction","message"} and not v["preferences"]["discussions"]:continue
             if n.kind=="move" and not v["preferences"]["activity"]:continue
             kind=n.kind if n.kind!="message" else "comment"
-            label={"move":"played your challenge","friend":"updated a friend request","circle":"updated a group request","invite":"sent you a position","comment":"replied to a position","reaction":"reacted to a position","message":"sent a message"}.get(n.kind,"updated")
+            label={"move":"played your position","friend":"updated a friend request","circle":"updated a group request","invite":"sent you a position","comment":"replied to a position","reaction":"reacted to a position","message":"sent a message"}.get(n.kind,"updated")
             href="/inbox"
             if n.kind=="friend":
                 f=await db.get(Friendship,n.request_id) if n.request_id else None
                 if f and f.status=="pending":label="sent a friend request"
                 href="/requests"
-            elif n.kind=="circle":href="/requests"
+            elif n.kind=="circle":
+                m=await db.get(Membership,n.request_id) if n.request_id else None
+                if m and m.state=="active" and m.user_id==uid and n.group_id:
+                    label="added you to the group";href="/chat/group-"+str(n.group_id)
+                else:href="/requests"
             elif n.kind=="move":href="/responses/"+str(n.challenge_id)+"?player="+str(n.actor_id)
-            elif n.share_id:href="/c/"+str(n.share_id)
+            elif n.share_id:href="/play/"+str(n.share_id)
             chat=None
             if n.conversation_id:
                 conv=await db.get(Conversation,n.conversation_id);chat=chat_key(conv,uid);href="/chat/"+chat

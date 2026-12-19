@@ -11,62 +11,68 @@ import {
   importGames,
   parseGame,
   providerName,
-  type Provider,
 } from "@/lib/imports";
 import { readGame } from "@/lib/chess-utils";
 import { type Game, NIGHTOWL_PGN } from "@/lib/mock-data";
+import { importSources, type ImportSource } from "@/lib/import-sources";
 
-export function ImportGame({
-  mode,
-  initial = "chesscom",
-}: {
-  mode: "link" | "pgn" | "player";
-  initial?: Provider;
-}) {
+const sourceName: Record<ImportSource, string> = {
+  chesscom: "Chess.com",
+  lichess: "Lichess",
+  link: "Game link",
+  pgn: "PGN",
+};
+const hint: Record<ImportSource, string> = {
+  chesscom: "Your recent public games. No password needed.",
+  lichess: "Your recent public games. No password needed.",
+  link: "On Chess.com, tap Share and copy the game link. Lichess links work too.",
+  pgn: "Paste one finished game, including its result.",
+};
+
+export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource }) {
   const { user, save, editProfile, games, refresh } = useApp();
   const router = useRouter();
-  const [pgnName,setPgnName]=useState(user?.chesscom||user?.lichess||"");
-  const [text, setText] = useState(""),
-    [names, setNames] = useState({
-      chesscom: user?.chesscom || "",
-      lichess: user?.lichess || "",
-    });
-  const [provider, setProvider] = useState(initial),
-    [month, setMonth] = useState("");
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<ImportSource>(initial);
+  const [pgnName, setPgnName] = useState(user?.chesscom || user?.lichess || "");
+  const [text, setText] = useState("");
+  const [names, setNames] = useState({
+    chesscom: user?.chesscom || "",
+    lichess: user?.lichess || "",
+  });
+  const [month, setMonth] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<Game | null>(null);
-  const link = mode === "link" ? gameLink(text) : null;
-  const source = link?.source || provider;
-  const isName = mode === "player";
+  const link = tab === "link" ? gameLink(text) : null;
+  const isName = tab === "chesscom" || tab === "lichess";
+  const source = isName ? tab : link?.source || "chesscom";
   function change() {
     setError("");
     setFound(null);
+  }
+  function switchTab(next: ImportSource) {
+    change();
+    setText("");
+    setTab(next);
   }
   async function lookup() {
     setError("");
     setBusy(true);
     try {
-      if (mode === "pgn") {
-        if(v1Mode){const records=await importV1("pgn",pgnName.trim(),{pgn:text});setFound(records[0]);}
+      if (tab === "pgn") {
+        if (v1Mode) setFound((await importV1("pgn", pgnName.trim(), { pgn: text }))[0]);
         else setFound(parseGame(text, "pgn"));
         return;
       }
-      if (!isName && !link)
-        throw Error(
-          "Paste a Chess.com or Lichess game link, including the game ID.",
-        );
+      if (!isName && !link) throw Error("Paste a Chess.com or Lichess game link.");
       const name = names[source].trim().replace(/^@/, "").toLowerCase();
       const records = await importGames(source, name, link || undefined, month);
       if (isName) {
-        if(v1Mode)await refresh();
-        else {await editProfile({ [source]: name });
-        save({
-          games: [
-            ...records,
-            ...games.filter((g) => g.source !== source),
-          ].slice(0, 30),
-        });}
+        if (v1Mode) await refresh();
+        else {
+          if (!user?.[source]) await editProfile({ [source]: name });
+          save({ games: [...records, ...games.filter((g) => g.source !== source)].slice(0, 30) });
+        }
         router.push("/games");
       } else setFound(records[0]);
     } catch (e) {
@@ -77,7 +83,7 @@ export function ImportGame({
   }
   function pick(game: Game) {
     try {
-      save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode?100:30), ...(!v1Mode ? {draft:undefined} : {}) });
+      save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode ? 100 : 30), ...(!v1Mode ? { draft: undefined } : {}) });
       router.push("/create/moment/" + game.id);
     } catch (e) {
       setError(message(e));
@@ -87,36 +93,31 @@ export function ImportGame({
   return (
     <Flow back="/games">
       <h1 className="title">
-        {isName ? (
-          <>
-            Find <em>games.</em>
-          </>
-        ) : mode === "link" ? (
-          <>
-            Paste a <em>link.</em>
-          </>
-        ) : (
-          <>
-            Paste a <em>game.</em>
-          </>
-        )}
+        Import a <em>game.</em>
       </h1>
-      <p className="sub">
-        {isName
-          ? "Look up a public profile and save its username here."
-          : mode === "link"
-            ? "On Chess.com, choose Share Game and copy the link. Lichess links work here too."
-            : "Copy one finished standard game, including its recorded result. PGN imports are unverified."}
-      </p>
+      <div className="import-tabs" role="tablist" aria-label="Import from">
+        {importSources.map((s) => (
+          <button
+            key={s}
+            type="button"
+            role="tab"
+            aria-selected={tab === s}
+            onClick={() => switchTab(s)}
+          >
+            {sourceName[s]}
+          </button>
+        ))}
+      </div>
+      <p className="sub">{hint[tab]}</p>
       <form
         className="flex flex-1 flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!busy && !found) lookup();
+          if (!busy && !found) void lookup();
         }}
       >
         <fieldset className="space-y-4" disabled={busy}>
-          {mode === "link" && (
+          {tab === "link" && (
             <label className="block">
               <span className="eyebrow">Game link</span>
               <input
@@ -132,10 +133,10 @@ export function ImportGame({
               />
             </label>
           )}
-          {mode === "pgn" && (
+          {tab === "pgn" && (
             <>
               <label className="block">
-                <span className="eyebrow">Game notation / PGN</span>
+                <span className="eyebrow">PGN</span>
                 <textarea
                   className="field h-44 font-mono text-xs"
                   placeholder="1. e4 e5 2. Nf3 …"
@@ -147,46 +148,43 @@ export function ImportGame({
                   }}
                 />
               </label>
-              {v1Mode && <label className="block"><span className="eyebrow">Your player name in the PGN</span><input className="field" value={pgnName} onChange={e=>{change();setPgnName(e.target.value);}} placeholder="Your chess username"/></label>}
-              {!v1Mode && <button
-                type="button"
-                className="chip"
-                onClick={() => {
-                  change();
-                  setText(NIGHTOWL_PGN);
-                }}
-              >
-                Load sample PGN
-              </button>}
-            </>
-          )}
-          {isName && (
-            <div className="flex gap-2">
-              {(["chesscom", "lichess"] as const).map((p) => (
+              {v1Mode && (
+                <label className="block">
+                  <span className="eyebrow">Your name in this game</span>
+                  <input
+                    className="field"
+                    value={pgnName}
+                    onChange={(e) => {
+                      change();
+                      setPgnName(e.target.value);
+                    }}
+                    placeholder="Your chess username"
+                  />
+                </label>
+              )}
+              {!v1Mode && (
                 <button
                   type="button"
-                  key={p}
-                  className="chip flex-1"
-                  aria-pressed={source === p}
+                  className="chip"
                   onClick={() => {
                     change();
-                    setProvider(p);
+                    setText(NIGHTOWL_PGN);
                   }}
                 >
-                  {providerName[p]}
+                  Load sample PGN
                 </button>
-              ))}
-            </div>
+              )}
+            </>
           )}
-          {(isName || (link && (v1Mode || link.source==="chesscom"))) && (
+          {(isName || (link && (v1Mode || link.source === "chesscom"))) && (
             <label className="block">
-              <span className="eyebrow">{providerName[source]} username</span>
+              <span className="eyebrow">Your {providerName[source]} username</span>
               <input
                 className="field"
                 autoCapitalize="none"
                 spellCheck={false}
                 value={names[source]}
-                placeholder="Player name"
+                placeholder="Your username"
                 onChange={(e) => {
                   change();
                   setNames({ ...names, [source]: e.target.value });
@@ -196,11 +194,9 @@ export function ImportGame({
           )}
           {link?.source === "chesscom" && (
             <details>
-              <summary className="sub cursor-pointer">
-                Searching recent archive months. Older game?
-              </summary>
+              <summary className="sub cursor-pointer">Older game?</summary>
               <label className="mt-2 block">
-                <span className="eyebrow">Month the game ended (UTC)</span>
+                <span className="eyebrow">Month the game ended</span>
                 <input
                   className="field"
                   type="month"
@@ -215,44 +211,34 @@ export function ImportGame({
           )}
         </fieldset>
         {found && headers && (
-          <section className="panel space-y-3 !bg-violet-soft">
-            <p className="eyebrow">
-              Game found · {headers.Result || "Finished"}
-            </p>
-            <h2 className="text-xl font-extrabold">{v1Mode?"Your side: "+found.side:"Which side did you play?"}</h2>
-            {!v1Mode && (["white", "black"] as const).map((side) => (
-              <button
-                type="button"
-                className="chip w-full"
-                key={side}
-                aria-pressed={found.side === side}
-                onClick={() => setFound(asPlayer(found, side))}
-              >
-                {side === "white"
-                  ? "♔ White · " + (headers.White || "White")
-                  : "♚ Black · " + (headers.Black || "Black")}
-              </button>
-            ))}
+          <section className="card card-info space-y-3">
+            <p className="eyebrow">Game found · {headers.Result || "Finished"}</p>
+            <h2 className="text-xl font-extrabold">
+              {v1Mode ? "You played " + found.side : "Which side did you play?"}
+            </h2>
+            {!v1Mode &&
+              (["white", "black"] as const).map((side) => (
+                <button
+                  type="button"
+                  className="chip w-full"
+                  key={side}
+                  aria-pressed={found.side === side}
+                  onClick={() => setFound(asPlayer(found, side))}
+                >
+                  {side === "white" ? "White · " + (headers.White || "White") : "Black · " + (headers.Black || "Black")}
+                </button>
+              ))}
           </section>
         )}
         <Feedback error={error} />
         <div className="foot">
           {found ? (
-            <Button onClick={() => pick(found)}>Pick a moment →</Button>
+            <Button onClick={() => pick(found)}>
+              Pick a position <span aria-hidden>→</span>
+            </Button>
           ) : (
             <Button type="submit" disabled={busy}>
-              {busy
-                ? "Looking up games…"
-                : isName
-                  ? "Find my games"
-                  : mode === "link"
-                    ? "Load game"
-                    : "Check PGN"}
-            </Button>
-          )}
-          {mode !== "pgn" && (
-            <Button variant="ghost" href="/create/pgn">
-              Paste a PGN instead
+              {busy ? "Looking up games…" : isName ? "Import games" : tab === "link" ? "Load game" : "Check PGN"}
             </Button>
           )}
         </div>

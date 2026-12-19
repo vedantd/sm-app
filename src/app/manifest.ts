@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "SameMove",
     short_name: "SameMove",
     description: "One position, one move per friend.",
-    start_url: "/games",
+    start_url: "/inbox",
     display: "standalone",
     background_color: "#FFF8E7",
     theme_color: "#FFF8E7",

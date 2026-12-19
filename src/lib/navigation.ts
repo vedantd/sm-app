@@ -1,9 +1,9 @@
-const allowedPath = /^\/(?:c\/[\w-]+|play\/[\w-]+|reveal\/[\w-]+|ending\/[\w-]+|games|create\/(?:find|link|pgn|moment\/[\w-]+|question|share)|profile(?:\/(?:settings|edit|delete|lichess))?|inbox(?:\/[\w-]+)?|responses(?:\/[\w-]+)?|requests(?:\/sent)?|people(?:\/[\w-]+)?|circles(?:\/[\w-]+)?|join\/[\w-]+|talk\/[\w-]+|chat\/[\w-]+|privacy|terms)$/;
-const allowedQuery = new Set(["token","friend","circle","player","position","line","from"]);
+const allowedPath = /^\/(?:c\/[\w-]+|play\/[\w-]+|reveal\/[\w-]+|ending\/[\w-]+|games|create\/(?:import|find|link|pgn|moment\/[\w-]+|question|share)|profile(?:\/(?:settings|edit|delete|lichess))?|inbox(?:\/[\w-]+)?|responses(?:\/[\w-]+)?|requests(?:\/sent)?|people(?:\/[\w-]+)?|circles(?:\/[\w-]+)?|join\/[\w-]+|talk\/[\w-]+|chat\/[\w-]+|privacy|terms)$/;
+const allowedQuery = new Set(["token","friend","circle","player","position","line","from","source"]);
 export function destination(value: string | null) {
-  if (!value || value.length>500 || /[\\%\x00-\x20\x7f]/.test(value) || value.includes("#"))return "/games";
+  if (!value || value.length>500 || /[\\%\x00-\x20\x7f]/.test(value) || value.includes("#"))return "/inbox";
   const [path,query,...rest]=value.split("?");
-  if(rest.length || !allowedPath.test(path))return "/games";
+  if(rest.length || !allowedPath.test(path))return "/inbox";
   const params=new URLSearchParams();
   for(const [key,val] of new URLSearchParams(query)) {
     if(allowedQuery.has(key)&&/^[a-zA-Z0-9_-]{1,100}$/.test(val))params.set(key,val);

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
-import { Logo } from "@/components/Logo";
+import { TabHeader } from "@/components/TabHeader";
 import { Button } from "@/components/Button";
 import { CopyField } from "@/components/social/Controls";
 import { RequestLinks } from "@/components/social/RequestCenter";
@@ -32,12 +32,10 @@ export default function People() {
     <PhoneShell className="wide friends-shell">
       <main className="friends-main">
         <header className="friends-heading">
-          <div className="mobile-only mb-3">
-            <Logo size="sm" />
-          </div>
+          <TabHeader className="mb-2" />
           <div className="flex items-center justify-between gap-3">
             <h1 className="title">
-              Friends<span className="text-violet-deep">.</span>
+              Friends<em>.</em>
             </h1>
             <button
               className="chat-new-button"
@@ -85,7 +83,7 @@ export default function People() {
               disabled={!/^[a-z0-9_]{3,18}$/.test(normalizeName(find))}
               type="submit"
             >
-              Find player ↗
+              Find player
             </Button>
             <CopyField
               label="Your profile link"
@@ -104,7 +102,7 @@ export default function People() {
                 <strong>@{p.handle}</strong>
               </Link>
               <Link className="chip" href={chatUrl(personChat(p.id))}>
-                Chat ↗
+                Chat
               </Link>
             </div>
           ))}

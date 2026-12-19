@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Flow, Feedback, message } from "@/components/Flow";
-import { v1Mode } from "@/lib/api/compat";
+import { ApiError, v1Mode } from "@/lib/api/compat";
+import { errorText } from "@/lib/errors";
 import { useApp } from "@/lib/store";
 
 export default function DeleteAccount() {
@@ -12,22 +13,22 @@ export default function DeleteAccount() {
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    const code = new URLSearchParams(location.search).get("error");
+    if (code) setError(errorText(code));
+  }, []);
+  const [reauth, setReauth] = useState(false);
   return (
     <Flow back="/profile/settings">
       <h1 className="title">
         Delete <em>account.</em>
       </h1>
-      <section className="panel !bg-coral-soft space-y-3">
+      <section className="card card-error space-y-3">
         <h2 className="font-extrabold text-xl">This cannot be undone.</h2>
         <p className="sub">
-          Deleting @{user?.handle} removes your SameMove profile, published
-          challenges, replies, comments, friendships and pending requests. You
-          will be signed out everywhere.
-        </p>
-        <p className="sub">
-          Groups with other active members stay with a new owner. Other players’
-          content and private moderation reports submitted by others may remain.
-          Your Google, Chess.com and Lichess accounts are unaffected.
+          This removes @{user?.handle}, your positions, moves, messages and
+          friends, and signs you out everywhere. Groups you own pass to another
+          member. Your Google, Chess.com and Lichess accounts aren’t affected.
         </p>
       </section>
       <form
@@ -42,13 +43,14 @@ export default function DeleteAccount() {
             router.replace("/");
           } catch (e) {
             setError(message(e));
+            setReauth(e instanceof ApiError && e.code === "REAUTH_REQUIRED");
             setBusy(false);
           }
         }}
       >
         <label className="block">
           <span className="text-sm font-bold">
-            Type your username, {user?.handle}, to confirm.
+            Type {user?.handle} to confirm.
           </span>
           <input
             className="field"
@@ -60,11 +62,12 @@ export default function DeleteAccount() {
             onChange={(e) => {
               setConfirm(e.target.value);
               setError("");
+              setReauth(false);
             }}
           />
         </label>
         <Feedback error={error} />
-        {v1Mode && error.includes("Sign in again") && <Button onClick={()=>window.location.assign("/api/v1/auth/google/start?purpose=reauth&next=/profile/delete")}>Confirm your Google account</Button>}
+        {v1Mode && reauth && <Button onClick={()=>window.location.assign("/api/v1/auth/google/start?purpose=reauth&next=/profile/delete")}>Confirm your Google account</Button>}
         <div className="foot">
           <button
             className="account-danger-button"

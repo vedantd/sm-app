@@ -1,25 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { BottomNav } from "@/components/BottomNav";
-import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { providerName } from "@/lib/imports";
-import {
-  CopyField,
-  Status,
-  useSocialAction,
-} from "@/components/social/Controls";
+import { CopyField } from "@/components/social/Controls";
 
 export default function Profile() {
-  const { user, games, draft } = useApp();
-  const [confirm, setConfirm] = useState(false);
-  const router = useRouter();
-  const { run, busy, error, notice } = useSocialAction();
+  const { user } = useApp();
   return (
     <PhoneShell>
       <TopBar center={<Logo />} />
@@ -32,21 +22,15 @@ export default function Profile() {
           />
         </div>
         <h1 className="title text-center !text-4xl">@{user?.handle}</h1>
-        <Button href="/profile/edit" variant="secondary">
-          Edit profile
-        </Button>
         <section className="account-section">
           <h2>Your profile link</h2>
-          <CopyField
-            label="Your profile link"
-            value={location.origin + "/people/" + user!.id}
-          />
+          <CopyField label="Your profile link" value={location.origin + "/people/" + user!.id} />
         </section>
         <section className="account-section">
           <div className="flex items-center justify-between gap-2">
-            <h2>Saved chess profiles</h2>
+            <h2>Chess usernames</h2>
             <Link href="/profile/edit" className="text-sm font-bold underline">
-              Manage
+              Edit
             </Link>
           </div>
           <div className="account-list">
@@ -54,75 +38,26 @@ export default function Profile() {
               <div key={p} className="account-row">
                 <div className="min-w-0 flex-1">
                   <strong>{providerName[p]}</strong>
-                  <small>{user?.[p] || "Not added"}</small>
+                  <small>{user?.[p] ? "@" + user[p] : "Not added"}</small>
                 </div>
                 <Link
                   className="chip"
-                  href={
-                    user?.[p]
-                      ? p === "chesscom"
-                        ? "/create/find"
-                        : "/profile/lichess"
-                      : "/profile/edit"
-                  }
+                  href={user?.[p] ? (p === "chesscom" ? "/games" : "/create/import?source=lichess") : "/profile/edit"}
                 >
-                  {user?.[p] ? "Find games ↗" : "Add +"}
+                  {user?.[p] ? "Import games" : "Add"}
                 </Link>
               </div>
             ))}
           </div>
-          <p className="sub">Public usernames only. No chess account access.</p>
+          <p className="sub">Public usernames only. No password needed.</p>
         </section>
         <section className="account-section">
-          <h2>Account</h2>
           <div className="account-list">
-            <Link href="/people" className="account-row">
-              <strong>Friends</strong>
-              <span aria-hidden>›</span>
-            </Link>
             <Link href="/profile/settings" className="account-row">
               <strong>Settings</strong>
               <span aria-hidden>›</span>
             </Link>
-            <button
-              className="account-row"
-              disabled={busy}
-              onClick={async () => {
-                if (games.length || draft) {
-                  setConfirm(true);
-                  return;
-                }
-                if (await run("logout")) router.replace("/");
-              }}
-            >
-              <strong>{busy ? "Signing out…" : "Sign out"}</strong>
-              <span aria-hidden>›</span>
-            </button>
-            {confirm && (
-              <div className="account-confirm">
-                <p className="sub">
-                  Signing out clears imported games and any unfinished draft in
-                  this tab. Published challenges stay on SameMove.
-                </p>
-                <Button
-                  disabled={busy}
-                  onClick={async () => {
-                    if (await run("logout")) router.replace("/");
-                  }}
-                >
-                  {busy ? "Signing out…" : "Sign out"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => setConfirm(false)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            )}
           </div>
-          <Status error={error} notice={notice} />
         </section>
       </main>
       <BottomNav />

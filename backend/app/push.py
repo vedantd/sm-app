@@ -117,11 +117,11 @@ async def copy(db, n):
             return None
     if n.kind == "invite":
         title = f"{group.name}: {who} shared a position" if group else f"{who} sent you a position"
-        body = (f"“{question}” " if question else "") + "One move. No engine. No retries."
-        return {"title": title, "body": body, "url": f"/c/{n.share_id}", "tag": f"invite-{n.share_id}"}
+        body = (f"“{question}” " if question else "") + "One move. No takebacks."
+        return {"title": title, "body": body, "url": f"/play/{n.share_id}", "tag": f"invite-{n.share_id}"}
     if n.kind == "move":
         body = (f"“{question}” — see" if question else "See") + " if they found your move."
-        return {"title": f"{who} just answered your challenge", "body": body,
+        return {"title": f"{who} played your position", "body": body,
                 "url": f"/responses/{n.challenge_id}?player={n.actor_id}", "tag": f"move-{n.challenge_id}"}
     chat = None
     if n.conversation_id:
@@ -149,21 +149,21 @@ async def copy(db, n):
         if f.status == "pending":
             return {"title": f"{who} wants to be friends", "body": "Accept and start sending positions.",
                     "url": "/requests", "tag": f"friend-{n.actor_id}"}
-        return {"title": f"You and {who} are now friends", "body": "Send them a position to solve.",
+        return {"title": f"You and {who} are now friends", "body": "Send them a position.",
                 "url": f"/people/{n.actor_id}", "tag": f"friend-{n.actor_id}"}
     if n.kind == "circle" and group:
         m = await db.get(Membership, n.request_id) if n.request_id else None
         if not m:
             return None
         if m.state == "invited" and m.user_id == recipient:
-            return {"title": f"{who} invited you to {group.name}", "body": "Join to play the group’s positions together.",
+            return {"title": f"{who} invited you to {group.name}", "body": "Join to play the group’s positions.",
                     "url": f"/circles/{group.id}", "tag": f"group-{group.id}"}
         if m.state == "requested":
             return {"title": f"{who} wants to join {group.name}", "body": "Review the request.",
                     "url": "/requests", "tag": f"group-{group.id}"}
         if m.state == "active" and m.user_id == recipient:
             return {"title": f"You’re in {group.name}", "body": f"{who} approved your request. Say hi!",
-                    "url": f"/circles/{group.id}", "tag": f"group-{group.id}"}
+                    "url": f"/chat/group-{group.id}", "tag": f"group-{group.id}"}
         return None
     return None
 
@@ -319,7 +319,7 @@ async def test_device(body: EndpointBody, request: Request, db: AsyncSession = D
     if not s:
         fail(404, "NOT_FOUND")
     payload = json.dumps({"title": "Notifications are on", "icon": "/icon", "tag": "push-test", "url": "/profile/settings",
-                          "body": f"This {s.label or 'device'} will ping you when friends send or answer positions."})
+                          "body": f"This {s.label or 'device'} will let you know when friends send or play positions."})
     status = await send(config, s, payload)
     if status in {404, 410}:
         await db.delete(s)

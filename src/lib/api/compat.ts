@@ -3,6 +3,7 @@ import type { Game, Draft, Reply } from "../mock-data";
 import type { SocialView } from "../social-types";
 import type { Game as ApiGame } from "./v1";
 import { parseTimeControl } from "../time-control";
+import { errorText, NO_GAMES } from "../errors";
 
 export const v1Mode = process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1";
 type Workspace = {games: ApiGame[]; draft: {gameId: string; plyIndex: number; question: string; note: string; includeLink: boolean} | null; revision: number};
@@ -13,7 +14,7 @@ export class ApiError extends Error {
 }
 let csrf: string | undefined;
 let identity: string | undefined;
-export async function v1Request<T>(path: string, method="GET", body?: unknown, key?: string, signal?: AbortSignal): Promise<T> {
+export async function v1Request<T>(path: string, method="GET", body?: unknown, key?: string, signal?: AbortSignal, retried=false): Promise<T> {
   const headers: Record<string,string> = {};
   if (body!==undefined) headers["Content-Type"]="application/json";
   if (csrf && method!=="GET") headers["X-CSRF-Token"]=csrf;
@@ -23,11 +24,15 @@ export async function v1Request<T>(path: string, method="GET", body?: unknown, k
   const result=await response.json().catch(()=>null);
   if (!response.ok) {
     if(response.status===401){csrf=undefined;identity=undefined;}
-    const code=result?.detail?.code;
-    const friendly:Record<string,string>={RATE_LIMITED:"Too many requests. Try again shortly.", BUSY:"SameMove is busy. Try again in a few seconds.", TEMPORARILY_UNAVAILABLE:"SameMove is temporarily unavailable. Try again.", AUTH_REQUIRED:"Your session expired. Sign in again.", DRAFT_CHANGED:"Your draft changed in another tab. Review it before publishing.", BACKEND_UNAVAILABLE:"Cannot reach SameMove. Try again."};
-    throw new ApiError(friendly[code] || result?.detail?.message || code?.replaceAll("_"," ") || "Request failed. Try again.",response.status,Math.min(600,Math.max(0,Number(response.headers.get("Retry-After"))||0)),code);
+    const code:string|undefined=result?.detail?.code;
+    if(code==="CSRF_INVALID"&&!retried&&method!=="GET"){
+      // A stale token after another tab signed in or the session rotated: fetch a fresh one and retry once.
+      applySession(await v1Request<Bootstrap>("/bootstrap","GET",undefined,undefined,signal,true));
+      return v1Request<T>(path,method,body,key,signal,true);
+    }
+    throw new ApiError(errorText(code,result?.detail?.message),response.status,Math.min(600,Math.max(0,Number(response.headers.get("Retry-After"))||0)),code);
   }
-  if(result===null)throw new ApiError("Unexpected response. Try again.",502,5);
+  if(result===null)throw new ApiError(errorText(),502,5);
   return result as T;
 }
 export async function bootstrap(query:string, known?:string, signal?:AbortSignal) {
@@ -55,7 +60,7 @@ export function positionBody(d:Draft){return {gameId:d.game.id,plyIndex:d.plyInd
 export async function importV1(source:Game["source"],username:string,options:{url?:string;month?:string;pgn?:string}={}){
   const data=await v1Request<{games:ApiGame[]}>("/games/import","POST",{mode:options.pgn?"pgn":options.url?"link":"player",provider:source,username,
     ...options,saveShortcut:source!=="pgn"});
-  if(!data.games.length)throw Error("No finished standard games found.");
+  if(!data.games.length)throw Error(NO_GAMES);
   return data.games.map(gameDto);
 }
 /** The next page of a player's archive before `before` (epoch ms); nextBefore is null once nothing older is left. */

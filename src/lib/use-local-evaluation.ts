@@ -1,16 +1,15 @@
-"use client";
 /**
  * V1 never stores engine grades on the server, so the reveal grades the
  * played moves in the viewer's own browser. It only runs after the viewer has
  * played (the reveal is gated on their attempt), so it cannot spoil anything,
  * and nothing is sent back. The position is graded first so the summary shows
- * quickly; the whole-game eval for the chart follows. Results are cached per
- * challenge for the session.
+ * quickly, then the engine's best line, then the whole-game eval for the
+ * chart. Results are cached per challenge for the session.
  */
 import { useEffect, useState } from "react";
 import { v1Mode } from "./api/compat";
 import { readGame } from "./chess-utils";
-import { analyzeGame, analyzePosition } from "./engine";
+import { analyzeGame, analyzePosition, bestLine, type EngineLine } from "./engine";
 import { evaluationFor, type Evaluation } from "./grading";
 import type { GameEval, PositionEval } from "./mock-data";
 import type { ChallengeView } from "./social-types";
@@ -18,6 +17,7 @@ import type { ChallengeView } from "./social-types";
 const MAX_CHART_PLIES = 160;
 const positions = new Map<string, Promise<PositionEval>>();
 const games = new Map<string, Promise<GameEval | undefined>>();
+const lines = new Map<string, Promise<EngineLine>>();
 
 function cached<T>(map: Map<string, Promise<T>>, key: string, run: () => Promise<T>) {
   let job = map.get(key);
@@ -27,6 +27,11 @@ function cached<T>(map: Map<string, Promise<T>>, key: string, run: () => Promise
     job.catch(() => map.delete(key));
   }
   return job;
+}
+
+/** The engine line after `uci` in `fen`, shared by every view in the session. */
+export function cachedLine(fen: string, uci: string) {
+  return cached(lines, fen + "|" + uci, () => bestLine(fen, uci));
 }
 
 function gameEval(pgn: string) {
@@ -44,6 +49,14 @@ export type LocalEvaluation = {
   retry: () => void;
 };
 
+type State = {
+  key: string;
+  position?: PositionEval;
+  line?: EngineLine;
+  game?: GameEval;
+  done: boolean;
+};
+
 /** Grades for the moves in `c`, from the server when present, else computed here. */
 export function useLocalEvaluation(
   c: ChallengeView,
@@ -53,20 +66,22 @@ export function useLocalEvaluation(
   const local = enabled && v1Mode && !c.evaluation;
   const ucis = [c.answerUci, ...c.replies.map((r) => r.uci), ...extra];
   const key = ucis.join(",");
-  const [state, setState] = useState<{ key: string; position?: PositionEval; game?: GameEval; done: boolean }>();
+  const [state, setState] = useState<State>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!local) return;
     let live = true;
+    const update = (s: Partial<State>) =>
+      live && setState((prev) => ({ ...(prev?.key === key ? prev : {}), key, done: false, ...s }));
     cached(positions, c.fen, () => analyzePosition(c.fen))
-      .then((position) => {
-        if (!live) return;
-        setState({ key, position, done: false });
-        return cached(games, c.token, () => gameEval(c.gamePgn)).then(
-          (game) => live && setState({ key, position, game, done: true }),
-        );
+      .then(async (position) => {
+        update({ position });
+        const line = await cachedLine(c.fen, position.best).catch(() => undefined);
+        update({ line });
+        const game = await cached(games, c.token, () => gameEval(c.gamePgn));
+        update({ game, done: true });
       })
-      .catch(() => live && setState((s) => ({ key, position: s?.position, game: s?.game, done: true })));
+      .catch(() => update({ done: true }));
     return () => {
       live = false;
     };
@@ -77,8 +92,10 @@ export function useLocalEvaluation(
   };
   if (!local) return { evaluation: c.evaluation, grading: false, failed: false, retry };
   const current = state?.key === key ? state : undefined;
+  const evaluation =
+    current?.position && evaluationFor(current.position, ucis, current.game);
   return {
-    evaluation: current?.position && evaluationFor(current.position, ucis, current.game),
+    evaluation: evaluation && { ...evaluation, line: current?.line },
     grading: !current?.done,
     failed: !!current?.done && !current.position,
     retry,
