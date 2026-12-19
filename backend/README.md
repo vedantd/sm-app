@@ -20,7 +20,7 @@ uv run --locked alembic upgrade head
 uv run --locked uvicorn app.main:application --factory --port 8000 --no-access-log
 ```
 
-## Railway and Vercel (no deployment performed)
+## Railway and Vercel
 
 1. Create a Railway project with a managed PostgreSQL service and a backend service linked to this repository/branch. Set backend root directory to `/backend`, config file to `/backend/railway.toml` if the service does not detect it automatically. Use the Dockerfile; Railway pre-deploy runs `alembic upgrade head`; use `/readyz` for health checks. The container listens on Railway's injected PORT. Generate a public HTTPS backend domain for Vercel.
 2. Create the Vercel frontend project from the same branch, root directory of the repository, Next.js preset, Node 24. Set the final HTTPS public frontend origin, without a trailing slash, in both services. Use one stable testing/production domain; OAuth does not support arbitrary preview domains.
@@ -67,7 +67,7 @@ After credentials/domain setup: two independent Google accounts, finish onboardi
 
 ## Implementation boundaries
 
-The existing UI is wired to V1 when the build flag is enabled, using a scoped compatibility projection and social-action adapter. Core auth, game, draft, share, attempt and response endpoints are native typed routes. This is intentionally a small-beta architecture: the compatibility projection has bounded recent windows, with cursor-based game and response history; graph mutations serialize through a PostgreSQL advisory transaction lock to avoid relationship races; rate limits are per anonymous client network and per authenticated account. No offline private-data caching, push/email notifications, verified ownership of chess accounts, or production-scale observability. The manifest provides home-screen metadata; install behavior depends on browser support. Real Google credentials, deployment-level backup/restore and physical device tests still need validation. Public Chess.com and Lichess imports have been smoke-tested against live provider APIs.
+The existing UI is wired to V1 when the build flag is enabled, using a scoped compatibility projection and social-action adapter. Core auth, game, draft, share, attempt and response endpoints are native typed routes. This is intentionally a small-beta architecture: the compatibility projection has bounded recent windows, with cursor-based game and response history; graph mutations serialize through a PostgreSQL advisory transaction lock to avoid relationship races; rate limits are per anonymous client network and per authenticated account. Per-device web push notifications are supported (VAPID keys in `env.example`); there is no email, offline private-data caching, verified ownership of chess accounts, or production-scale observability. The manifest provides home-screen metadata; install behavior depends on browser support. Real Google credentials, deployment-level backup/restore and physical device tests still need validation. Public Chess.com and Lichess imports have been smoke-tested against live provider APIs.
 
 ## Pre-production controls (migration 0003)
 

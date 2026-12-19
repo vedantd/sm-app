@@ -208,7 +208,7 @@ test("one move across multiple audiences; explicit attach and revocation are sco
   const direct = share(db, ch, "direct", b),
     group = share(db, ch, "circle", circle);
   action(db, b, "lock", { share: direct, uci: answer(db, ch) });
-  let v = view(db, b, { token: group }, config);
+  const v = view(db, b, { token: group }, config);
   assert.equal(v.current?.alreadyPlayed, true);
   assert.equal(v.current?.answerUci, "");
   assert.equal(v.threads.length, 1);

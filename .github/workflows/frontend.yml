@@ -1,11 +1,14 @@
 name: Frontend and browser contracts
 on:
   push:
-    paths: ["src/**", "e2e/**", "backend/**", "scripts/**", "tests/**", "package*.json", "playwright.config.ts", "next.config.ts", ".github/workflows/frontend.yml"]
+    paths: ["src/**", "e2e/**", "backend/**", "scripts/**", "server/**", "tests/**", "public/**", "package*.json", ".nvmrc", "playwright.config.ts", "next.config.ts", "tsconfig.json", "tailwind.config.ts", "postcss.config.mjs", "eslint.config.mjs", ".github/workflows/frontend.yml"]
   pull_request:
-    paths: ["src/**", "e2e/**", "backend/**", "scripts/**", "tests/**", "package*.json", "playwright.config.ts", "next.config.ts", ".github/workflows/frontend.yml"]
+    paths: ["src/**", "e2e/**", "backend/**", "scripts/**", "server/**", "tests/**", "public/**", "package*.json", ".nvmrc", "playwright.config.ts", "next.config.ts", "tsconfig.json", "tailwind.config.ts", "postcss.config.mjs", "eslint.config.mjs", ".github/workflows/frontend.yml"]
 permissions:
   contents: read
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   v1:
     runs-on: ubuntu-latest
@@ -20,7 +23,7 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U samemove -d samemove_test" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
-      SAMEMOVE_DATABASE_URL: postgresql://samemove:test-only@localhost:5432/samemove_test
+      SAMEMOVE_DATABASE_URL: postgresql+asyncpg://samemove:test-only@localhost:5432/samemove_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,6 +34,8 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.15"
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm test
       - run: NEXT_PUBLIC_SAMEMOVE_V1=1 npm run build

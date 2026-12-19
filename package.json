@@ -2,12 +2,15 @@
   "name": "samemove-frontend",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "postinstall": "node scripts/copy-engine.mjs",
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint src",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "tsc tests/*.test.ts --outDir node_modules/.cache/samemove-tests --target es2022 --module commonjs --strict --skipLibCheck && node node_modules/.cache/samemove-tests/tests/flows.test.js && node node_modules/.cache/samemove-tests/tests/social.test.js && node node_modules/.cache/samemove-tests/tests/database.test.js && node node_modules/.cache/samemove-tests/tests/grading.test.js && node node_modules/.cache/samemove-tests/tests/moments.test.js && node node_modules/.cache/samemove-tests/tests/chesscom.test.js && node node_modules/.cache/samemove-tests/tests/hosted.test.js && node node_modules/.cache/samemove-tests/tests/time-control.test.js && node node_modules/.cache/samemove-tests/tests/device.test.js && node node_modules/.cache/samemove-tests/tests/engine-line.test.js && node node_modules/.cache/samemove-tests/tests/errors.test.js",
     "demo:server": "tsc server/index.ts --outDir node_modules/.cache/samemove-server --target es2022 --module commonjs --strict --skipLibCheck && node node_modules/.cache/samemove-server/server/index.js",
@@ -23,13 +26,12 @@
     "stockfish": "19.0.2"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
     "@playwright/test": "1.62.1",
     "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.1.0",
+    "eslint-config-next": "^16.5.3",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
     "typescript": "^5"

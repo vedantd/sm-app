@@ -1,5 +1,7 @@
 # SameMove — Backend V1 engineering specification
 
+> **Current state (v0.1.0):** this is the original V1 contract and is kept for history. Since it was written, V1 shipped to production from `main`, per-device web push was added, and navigation became four tabs (Inbox, Send, Results, Friends) with Profile behind the avatar. Where this document and the code disagree, the code and the root [README](../README.md) are current.
+
 **Status:** V1 product/API/authentication decisions locked. First backend tranche implemented on the backend working branch: see [backend/README.md](../backend/README.md) for implemented scope and remaining work. Full production cutover is not complete.
 **Baseline:** [c4d9014](https://github.com/vedantd/sm-app/commit/c4d9014cd1b42172fe3b8501baf9bd6d443ea4b4), branch `codex/v1-missing-flows`; audited 2026-12-19.
 **Goal:** make the existing SameMove frontend work with a durable, secure, real multi-user backend, without redesigning the product.
