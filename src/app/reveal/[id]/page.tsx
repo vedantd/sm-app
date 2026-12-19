@@ -6,7 +6,9 @@ import { Logo } from "@/components/Logo";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { Sparkle } from "@/components/Sparkles";
-import type { Challenge, Reply } from "@/lib/mock-data";
+import type { Reply } from "@/lib/mock-data";
+import type { ChallengeView } from "@/lib/social-types";
+import { FriendButton } from "@/components/social/Controls";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -16,7 +18,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
     </ChallengeAccess>
   );
 }
-function Reveal({ c, mine }: { c: Challenge; mine: Reply }) {
+function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const same = c.answerUci === mine.uci;
   const friends = c.replies.filter((r) => r.playerId !== mine.playerId);
   const match = friends.find((r) => r.uci === mine.uci);
@@ -78,13 +80,22 @@ function Reveal({ c, mine }: { c: Challenge; mine: Reply }) {
             </div>
           ))}
         </div>
-        {!friends.length && <p className="sub">You’re the first to reply.</p>}
+        {!friends.length && <p className="sub">This is your shared result.</p>}
         {c.note && (
           <blockquote className="panel !bg-violet-soft text-left">
             <p className="eyebrow">{c.creator}’s note</p>
             <p className="mt-2 font-semibold">{c.note}</p>
           </blockquote>
         )}
+        {c.threadId && (
+          <Button variant="secondary" href={"/talk/" + c.threadId}>
+            Join the discussion ↗
+          </Button>
+        )}
+        <div className="panel text-left space-y-2">
+          <p className="eyebrow">Play with them again</p>
+          <FriendButton person={{ id: c.owner, handle: c.creator }} />
+        </div>
         <div className="foot">
           <Button href={"/ending/" + c.token}>See how it ended →</Button>
           <Button href="/games" variant="ghost">

@@ -2,7 +2,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Flow, Feedback, message } from "@/components/Flow";
+import { Flow, Feedback, message, Notice } from "@/components/Flow";
 import { Button } from "@/components/Button";
 import { Rook } from "@/components/Rook";
 import { nameError, normalizeName } from "@/lib/challenges";
@@ -13,12 +13,20 @@ function Username() {
     router = useRouter();
   const next = destination(params.get("next")),
     existing = params.get("mode") === "return";
-  const { players, signIn } = useApp();
+  const { players, signIn, demo, needsName } = useApp();
   const [name, setName] = useState(""),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false);
   const handle = normalizeName(name);
   const invalid = existing ? "" : nameError(handle, players);
+  if (!demo && !needsName)
+    return (
+      <Notice
+        title="Sign in first"
+        href={"/sign-in?next=" + encodeURIComponent(next)}
+        action="Sign in"
+      />
+    );
   return (
     <Flow back={"/sign-in?next=" + encodeURIComponent(next)}>
       <Rook size={100} className="mx-auto -rotate-6" />
@@ -35,7 +43,7 @@ function Username() {
       </h1>
       <p className="sub">
         {existing
-          ? "Enter a username you’ve used in this browser."
+          ? "Enter an existing demo username."
           : "Friends will see this name next to your move."}
       </p>
       <form
@@ -72,7 +80,7 @@ function Username() {
         <Feedback error={error || (name && invalid)} />
         {!existing && handle && !invalid && (
           <p role="status" className="sub">
-            ✓ Available on this device
+            Username format looks good
           </p>
         )}
         <div className="foot text-center">
@@ -83,17 +91,19 @@ function Username() {
                 ? "Play the challenge"
                 : "Continue"}
           </Button>
-          <Link
-            className="block py-3 text-sm font-bold underline"
-            href={
-              "/username?mode=" +
-              (existing ? "new" : "return") +
-              "&next=" +
-              encodeURIComponent(next)
-            }
-          >
-            {existing ? "Create a local profile" : "I already have a username"}
-          </Link>
+          {demo && (
+            <Link
+              className="block py-3 text-sm font-bold underline"
+              href={
+                "/username?mode=" +
+                (existing ? "new" : "return") +
+                "&next=" +
+                encodeURIComponent(next)
+              }
+            >
+              {existing ? "Create a demo profile" : "I already have a username"}
+            </Link>
+          )}
         </div>
       </form>
     </Flow>

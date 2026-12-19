@@ -6,7 +6,16 @@ import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
 import { nameError, normalizeName } from "@/lib/challenges";
 export default function Settings() {
-  const { players, user, editProfile, deleteProfile } = useApp(),
+  const {
+      players,
+      user,
+      editProfile,
+      deleteProfile,
+      preferences,
+      blocks,
+      act,
+      demo,
+    } = useApp(),
     router = useRouter();
   const [value, setValue] = useState(user?.handle || ""),
     [confirm, setConfirm] = useState(false),
@@ -49,14 +58,69 @@ export default function Settings() {
         Your new name will appear on previous replies. Your locked moves stay
         the same.
       </p>
+      <div className="panel space-y-3">
+        <h2 className="text-xl font-bold">Notifications</h2>
+        <p className="sub">
+          Choose which in-app activity appears in Inbox. Your turn stays
+          available.
+        </p>
+        {(["invites", "activity", "discussions"] as const).map((k) => (
+          <label key={k} className="flex items-center gap-2 text-sm font-bold">
+            <input
+              type="checkbox"
+              className="size-5 accent-ink"
+              checked={preferences[k]}
+              onChange={async (e) => {
+                try {
+                  await act("preferences", { [k]: e.target.checked });
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+            />
+            {k === "invites"
+              ? "Invitations and requests"
+              : k === "activity"
+                ? "Challenge replies"
+                : "Discussion replies and reactions"}
+          </label>
+        ))}
+      </div>
+      <div className="panel space-y-2">
+        <h2 className="text-xl font-bold">Blocked players</h2>
+        {blocks.map((b) => (
+          <div key={b.id} className="flex items-center justify-between gap-2">
+            <strong>
+              @{players.find((p) => p.id === b.to)?.handle || "Player"}
+            </strong>
+            <button
+              className="chip"
+              onClick={async () => {
+                try {
+                  await act("unblock", { target: b.to });
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+            >
+              Unblock
+            </button>
+          </div>
+        ))}
+        {!blocks.length && <p className="sub">No blocked players.</p>}
+      </div>
+      <p className="sub">
+        {demo
+          ? "Demo sign-in is for isolated testing only."
+          : "Sign back in with the same Google account to restore access."}
+      </p>
       <div className="foot">
         {confirm ? (
           <div className="panel space-y-4 !bg-coral-soft">
             <h2 className="text-xl font-bold">Delete @{user?.handle}?</h2>
             <p className="sub">
-              This removes your local profile, challenges and replies from this
-              browser. It leaves your chess accounts untouched. This can’t be
-              undone.
+              This removes your SameMove profile, challenges and replies. It
+              leaves your chess accounts untouched. This can’t be undone.
             </p>
             <Button
               onClick={async () => {
@@ -76,7 +140,7 @@ export default function Settings() {
           </div>
         ) : (
           <Button variant="secondary" onClick={() => setConfirm(true)}>
-            Delete local profile
+            Delete account
           </Button>
         )}
       </div>

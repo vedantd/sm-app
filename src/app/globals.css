@@ -311,3 +311,7 @@ body {
   .web-header nav { gap: .4rem; }
   .web-header nav a { padding-inline: .9rem; }
 }
+@media (min-width:820px) {
+ .social-dashboard { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); }
+ .social-span { grid-column: 1/-1; margin-bottom: 1rem; }
+}

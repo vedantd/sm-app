@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "tsc tests/flows.test.ts --outDir node_modules/.cache/samemove-tests --target es2022 --module commonjs --strict --skipLibCheck && node node_modules/.cache/samemove-tests/tests/flows.test.js"
+    "test": "tsc tests/*.test.ts --outDir node_modules/.cache/samemove-tests --target es2022 --module commonjs --strict --skipLibCheck && node node_modules/.cache/samemove-tests/tests/flows.test.js && node node_modules/.cache/samemove-tests/tests/social.test.js && node node_modules/.cache/samemove-tests/tests/database.test.js"
   },
   "dependencies": {
     "chess.js": "^1.0.0",
@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

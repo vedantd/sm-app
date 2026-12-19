@@ -16,7 +16,7 @@ export default function InvitationPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { signOut } = useApp();
+  const { signOut, demo } = useApp();
   const { challenge, owner, attempt, problem, user } = useChallenge(id);
   if (!challenge || (problem && !owner))
     return <Unavailable problem={problem} />;
@@ -26,7 +26,7 @@ export default function InvitationPage({
       ? "View your move"
       : "Accept challenge";
   const path = owner
-    ? "/inbox/" + id
+    ? "/inbox/" + (challenge.canonicalId || id)
     : attempt
       ? "/reveal/" + id
       : user
@@ -58,7 +58,8 @@ export default function InvitationPage({
           <Rook color="violet" size={44} />
           <div>
             <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-              {challenge.creator} · MOVE {challenge.moveNumber}
+              {challenge.creator} · MOVE {challenge.moveNumber} ·{" "}
+              {challenge.audience}
             </p>
             <p className="text-[18px] font-extrabold text-ink">
               {challenge.question}
@@ -76,11 +77,11 @@ export default function InvitationPage({
           <p className="text-center text-[13px] font-bold text-ink">
             One move. No engine. No retries.
           </p>
-          {owner && (
+          {owner && demo && (
             <button
               className="w-full py-2 text-sm font-bold underline"
               onClick={() => {
-                signOut();
+                void signOut();
               }}
             >
               Switch player in this tab

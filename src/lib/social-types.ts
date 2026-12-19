@@ -1,0 +1,165 @@
+import type { Player } from "./challenges";
+import type { Challenge, Reply } from "./mock-data";
+export type Person = Pick<Player, "id" | "handle">;
+export type Friendship = {
+  id: string;
+  from: string;
+  to: string;
+  status: "pending" | "accepted" | "declined";
+  at: number;
+};
+export type Block = { id: string; from: string; to: string };
+export type Member = {
+  id: string;
+  player: string;
+  status: "invited" | "requested" | "active" | "left";
+  joinedAt?: number;
+  invitedBy: string;
+  muted?: boolean;
+};
+export type Circle = {
+  id: string;
+  name: string;
+  owner: string;
+  invite: string;
+  archived?: boolean;
+  members: Member[];
+};
+export type CircleView = Omit<Circle, "invite" | "members"> & {
+  invite?: string;
+  members: Member[];
+  myStatus?: Member["status"];
+  muted?: boolean;
+};
+export type Share = {
+  id: string;
+  challenge: string;
+  kind: "link" | "direct" | "circle";
+  target?: string;
+  eligible: Array<{ player: string; membership?: string }>;
+  revoked?: boolean;
+  at: number;
+};
+export type Delivery = {
+  id: string;
+  share: string;
+  player: string;
+  thread: string;
+  read: boolean;
+  dismissed?: boolean;
+  posted?: boolean;
+  at: number;
+};
+export type Message = {
+  id: string;
+  author: string;
+  text: string;
+  kind: "comment" | "reaction";
+  at: number;
+};
+export type Thread = {
+  id: string;
+  share: string;
+  recipient?: string;
+  messages: Message[];
+  mutedBy: string[];
+};
+export type ThreadView = Thread & {
+  title: string;
+  audience: string;
+  challenge: string;
+  members: Person[];
+  moves: Reply[];
+  mine: boolean;
+};
+export type ChallengeView = Challenge & {
+  audience?: string;
+  canonicalId?: string;
+  shareId?: string;
+  accepted?: boolean;
+  alreadyPlayed?: boolean;
+  threadId?: string;
+  linkId?: string;
+  progress?: string;
+  unavailableReason?: string;
+  sourceUnverified?: boolean;
+};
+export type DeliveryView = Delivery & {
+  challenge: string;
+  question: string;
+  creator: Person;
+  audience: string;
+  circleId?: string;
+  played: boolean;
+  available: boolean;
+  shared: boolean;
+  progress?: string;
+  owner?: boolean;
+};
+export type Activity = {
+  id: string;
+  player: string;
+  actor: string;
+  kind: "invite" | "move" | "comment" | "reaction" | "friend" | "circle";
+  text: string;
+  href: string;
+  share?: string;
+  thread?: string;
+  circle?: string;
+  read: boolean;
+  at: number;
+};
+export type Preferences = {
+  activity: boolean;
+  invites: boolean;
+  discussions: boolean;
+};
+export const defaultPreferences: Preferences = {
+  activity: true,
+  invites: true,
+  discussions: true,
+};
+export type SocialView = {
+  user?: Player;
+  needsName: boolean;
+  demo: boolean;
+  google: boolean;
+  players: Person[];
+  challenges: ChallengeView[];
+  current?: ChallengeView;
+  friends: Friendship[];
+  blocks: Block[];
+  circles: CircleView[];
+  circleInvite?: {
+    id: string;
+    name: string;
+    owner: Person;
+    status?: Member["status"];
+  };
+  deliveries: DeliveryView[];
+  threads: ThreadView[];
+  activity: Activity[];
+  preferences: Preferences;
+  unread: number;
+  profile?: Person;
+};
+export const emptyView: SocialView = {
+  needsName: false,
+  demo: false,
+  google: false,
+  players: [],
+  challenges: [],
+  friends: [],
+  blocks: [],
+  circles: [],
+  deliveries: [],
+  threads: [],
+  activity: [],
+  preferences: defaultPreferences,
+  unread: 0,
+};
+export function relationship(friends: Friendship[], a: string, b: string) {
+  return friends.find(
+    (f) => (f.from === a && f.to === b) || (f.from === b && f.to === a),
+  );
+}

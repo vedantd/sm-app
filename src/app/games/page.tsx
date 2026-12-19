@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Button } from "@/components/Button";
 import { Piece } from "@/components/Piece";
 import Link from "next/link";
@@ -17,7 +18,17 @@ const resultTone = {
 } as const;
 
 export default function GamesPage() {
-  const { games } = useApp();
+  const { games, user } = useApp();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const circle = params.get("circle"),
+      friend = params.get("friend");
+    if (circle || friend)
+      sessionStorage.setItem(
+        "samemove-share-target",
+        circle ? "circle:" + circle : "friend:" + friend,
+      );
+  }, [user?.id]);
   return (
     <PhoneShell className="wide">
       <div className="mobile-only flex items-center justify-between px-4 py-2">

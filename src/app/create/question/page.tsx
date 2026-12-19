@@ -138,12 +138,12 @@ export default function QuestionPage() {
           {preview ? "Edit question" : "Preview challenge"}
         </Button>
         <Button disabled={busy} onClick={create}>
-          {busy ? "Saving…" : "Create link"}
+          {busy ? "Saving…" : "Continue to share"}
         </Button>
       </div>
       <p className="sub text-center">
-        Anyone with this link in the local demo can sign in to play. The note
-        stays hidden until they reply.
+        Choose friends, circles, or a share link next. The note stays hidden
+        until they reply.
       </p>
     </Flow>
   );

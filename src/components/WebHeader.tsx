@@ -12,8 +12,16 @@ export function WebHeader({
   unread: number;
 }) {
   const invite = path.startsWith("/c/");
-  const next = invite ? path.replace("/c/", "/play/") : path;
-  const active = path.startsWith("/create/") ? "/games" : path;
+  const next = invite
+    ? path.replace("/c/", "/play/")
+    : path === "/"
+      ? "/inbox"
+      : path;
+  const active = path.startsWith("/create/")
+    ? "/games"
+    : /^\/(people|circles|talk)/.test(path)
+      ? "/inbox"
+      : path;
   return (
     <header className="web-header">
       <div>

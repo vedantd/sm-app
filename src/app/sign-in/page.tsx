@@ -12,11 +12,18 @@ import { destination } from "@/lib/navigation";
 function SignInInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = destination(params.get("next"));
-  const { user } = useApp();
+  const next = destination(params.get("next") || "/inbox");
+  const { user, google, demo, needsName } = useApp();
 
   function continueGoogle() {
     if (user) return router.push(next);
+    if (google) {
+      window.location.assign(
+        "/api/auth/google?next=" + encodeURIComponent(next),
+      );
+      return;
+    }
+    if (!demo && !needsName) return;
     router.push(`/username?next=${encodeURIComponent(next)}`);
   }
 
@@ -56,18 +63,39 @@ function SignInInner() {
         </p>
 
         <div className="mt-auto pt-6 space-y-4">
-          <p className="sub text-center">Local demo · Sign-in is simulated.</p>
-          <Button variant="white" onClick={continueGoogle}>
-            <GoogleMark />
-            Continue with Google
-          </Button>
-          <button
-            type="button"
-            onClick={existingUsername}
-            className="w-full text-center text-[15px] font-bold text-ink"
+          {params.get("error") && (
+            <p className="feedback">
+              Google sign-in was interrupted. Try again.
+            </p>
+          )}
+          <p className="sub text-center">
+            {google
+              ? "Sign in securely with Google."
+              : demo
+                ? "Demo mode · Test accounts only."
+                : "Google sign-in is not configured."}
+          </p>
+          <Button
+            variant="white"
+            disabled={!google && !demo && !needsName}
+            onClick={continueGoogle}
           >
-            I already have a username
-          </button>
+            {google && <GoogleMark />}
+            {google
+              ? "Continue with Google"
+              : demo
+                ? "Create a demo profile"
+                : "Pick a username"}
+          </Button>
+          {demo && (
+            <button
+              type="button"
+              onClick={existingUsername}
+              className="w-full text-center text-[15px] font-bold text-ink"
+            >
+              I already have a demo username
+            </button>
+          )}
         </div>
       </div>
     </PhoneShell>

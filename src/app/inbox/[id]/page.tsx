@@ -13,17 +13,19 @@ export default function RepliesPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { sent, manage } = useApp();
+  const { sent, manage, threads, act } = useApp();
   const sample = id === "inbox-risk";
   const c = sample
     ? sampleReplies
     : sent.find((challenge) => challenge.token === id);
   const [confirm, setConfirm] = useState(false),
+    [close, setClose] = useState(false),
     [error, setError] = useState("");
   const unread = c?.replies.some((r) => !r.read);
   useEffect(() => {
-    if (unread) manage(id, "read").catch((e) => setError(message(e)));
-  }, [id, manage, unread]);
+    if (unread && !sample)
+      manage(id, "read").catch((e) => setError(message(e)));
+  }, [id, manage, unread, sample]);
   if (!c)
     return (
       <Notice title="Challenge unavailable" href="/inbox" action="Go to inbox">
@@ -69,6 +71,30 @@ export default function RepliesPage({
       }
     >
       <Feedback error={error} />
+      {!sample && (
+        <div className="space-y-2">
+          <p className="eyebrow">Conversations</p>
+          {threads
+            .filter((t) => t.challenge === id)
+            .map((t) => (
+              <Button key={t.id} variant="secondary" href={"/talk/" + t.id}>
+                {t.audience === "Private link" ||
+                t.audience === "Private challenge"
+                  ? t.members
+                      .filter((m) => m.id !== c.owner)
+                      .map((m) => "@" + m.handle)
+                      .join(", ") || "Awaiting reply"
+                  : t.audience}{" "}
+                · {t.messages.length} replies
+              </Button>
+            ))}
+          {!!c.replies.length && (
+            <Button variant="secondary" href={"/circles?from=" + id}>
+              Start a circle with these players
+            </Button>
+          )}
+        </div>
+      )}
       {sample ? (
         <Button href="/games">Pick your own game</Button>
       ) : closed ? (
@@ -79,13 +105,14 @@ export default function RepliesPage({
         <div className="panel space-y-3 !bg-coral-soft">
           <h2 className="text-xl font-bold">Disable this link?</h2>
           <p className="sub">
-            Friends will lose access. Your replies stay here. This can’t be
-            undone.
+            This disables the public invitation link. Direct and circle posts
+            stay active. Completed replies remain visible.
           </p>
           <Button
             onClick={async () => {
               try {
                 await manage(id, "revoke");
+                setConfirm(false);
               } catch (e) {
                 setError(message(e));
               }
@@ -102,9 +129,38 @@ export default function RepliesPage({
           <Button href={"/create/share?token=" + c.token}>
             Share with more friends
           </Button>
-          <Button variant="ghost" onClick={() => setConfirm(true)}>
-            Disable link
-          </Button>
+          {"linkId" in c && !!c.linkId && (
+            <Button variant="ghost" onClick={() => setConfirm(true)}>
+              Disable public link
+            </Button>
+          )}
+          {close ? (
+            <div className="panel space-y-2 !bg-coral-soft">
+              <p>
+                Close this position to all new attempts? Existing moves remain
+                available.
+              </p>
+              <Button
+                onClick={async () => {
+                  try {
+                    await act("close", { challenge: id });
+                    setClose(false);
+                  } catch (e) {
+                    setError(message(e));
+                  }
+                }}
+              >
+                Confirm close
+              </Button>
+              <button className="chip" onClick={() => setClose(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button className="chip" onClick={() => setClose(true)}>
+              Close challenge
+            </button>
+          )}
         </div>
       )}
     </Replay>

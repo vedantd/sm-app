@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -12,171 +13,152 @@ import { usePathname } from "next/navigation";
 import { Button } from "@/components/Button";
 import { WebHeader } from "@/components/WebHeader";
 import { PhoneShell } from "@/components/PhoneShell";
-import { maya, type Draft, type Game } from "./mock-data";
-import {
-  challengeFromDraft,
-  commitMove,
-  nameError,
-  type LocalData,
-  type Player,
-} from "./challenges";
+import type { Draft, Game } from "./mock-data";
+import type { Player } from "./challenges";
+import { emptyView, type SocialView } from "./social-types";
 
-// Profiles and replies are shared by tabs. Each tab keeps its own active player and draft.
-const KEY = "samemove-mock-v2";
-const ACTIVE = "samemove-active";
-function read(): LocalData {
-  const raw = localStorage.getItem(KEY);
-  return raw
-    ? JSON.parse(raw)
-    : { players: [], challenges: [structuredClone(maya)] };
-}
+const ACTIVE = "samemove-demo-session";
 type Workspace = { draft?: Draft; games: Game[] };
-function workspaceKey(id: string) {
-  return "samemove-work-" + id;
-}
+const workspaceKey = (id: string) => "samemove-work-" + id;
 function work(id: string): Workspace {
-  return JSON.parse(sessionStorage.getItem(workspaceKey(id)) || '{"games":[]}');
+  try {
+    return JSON.parse(
+      sessionStorage.getItem(workspaceKey(id)) || '{"games":[]}',
+    );
+  } catch {
+    return { games: [] };
+  }
 }
-
-function useLocalApp() {
-  const [data, setData] = useState<LocalData>({ players: [], challenges: [] });
-  const [id, setId] = useState("");
-  const [workspace, setWorkspace] = useState<Workspace>({ games: [] });
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    try {
-      const current = sessionStorage.getItem(ACTIVE) || "";
-      setData(read());
-      setId(current);
-      setWorkspace(work(current));
-      setReady(true);
-    } catch {
-      setError("Enable browser storage and reload to use this local demo.");
-    }
-    function sync(e: StorageEvent) {
-      if (e.key === KEY || !e.key) setData(read());
-    }
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, []);
-
-  const update = useCallback(async <T,>(edit: (db: LocalData) => T) => {
-    const write = () => {
-      const db = read();
-      const result = edit(db);
-      try {
-        localStorage.setItem(KEY, JSON.stringify(db));
-      } catch {
-        throw Error("Couldn’t save. Check browser storage and try again.");
-      }
-      setData(db);
-      return result;
-    };
-    return navigator.locks ? navigator.locks.request(KEY, write) : write();
-  }, []);
-  const user = data.players.find((p) => p.id === id);
-  const sent = user ? data.challenges.filter((c) => c.owner === id) : [];
-  const unread = sent.reduce(
-    (n, c) => n + c.replies.filter((r) => !r.read).length,
-    0,
+function endpoint(path: string) {
+  const match = path.match(
+    /^\/(c|play|reveal|ending|inbox|people|join)\/([\w-]+)$/,
   );
-
-  function activate(playerId: string) {
-    sessionStorage.setItem(ACTIVE, playerId);
-    setId(playerId);
-    setWorkspace(work(playerId));
-  }
-  async function signIn(handle: string, existing: boolean) {
-    const playerId = await update((db) => {
-      if (existing) {
-        const p = db.players.find((p) => p.handle === handle);
-        if (!p)
-          throw Error("No local profile with that name. Create one first.");
-        return p.id;
-      }
-      const err = nameError(handle, db.players);
-      if (err) throw Error(err);
-      const p = { id: crypto.randomUUID(), handle };
-      db.players.push(p);
-      return p.id;
-    });
-    activate(playerId);
-  }
-  function editProfile(patch: Partial<Omit<Player, "id">>) {
-    return update((db) => {
-      const p = db.players.find((p) => p.id === id);
-      if (!p) throw Error("Please sign in again.");
-      if (patch.handle !== undefined) {
-        const err = nameError(patch.handle, db.players, id);
-        if (err) throw Error(err);
-        for (const c of db.challenges) {
-          if (c.owner === id) c.creator = patch.handle;
-          for (const r of c.replies)
-            if (r.playerId === id) r.handle = patch.handle;
-        }
-      }
-      Object.assign(p, patch);
-    });
-  }
-  async function deleteProfile() {
-    await update((db) => {
-      db.players = db.players.filter((p) => p.id !== id);
-      db.challenges = db.challenges.filter((c) => c.owner !== id);
-      for (const c of db.challenges)
-        c.replies = c.replies.filter((r) => r.playerId !== id);
-    });
-    sessionStorage.removeItem(workspaceKey(id));
-    activate("");
-  }
+  const params = new URLSearchParams();
+  if (match)
+    params.set(
+      match[1] === "people"
+        ? "profile"
+        : match[1] === "join"
+          ? "invite"
+          : "token",
+      match[2],
+    );
+  return "/api/social?" + params;
+}
+function headers() {
+  const token = sessionStorage.getItem(ACTIVE);
+  return {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: "Bearer " + token } : {}),
+  };
+}
+function useSocialApp() {
+  const path = usePathname();
+  const pathRef = useRef(path);
+  pathRef.current = path;
+  const [data, setData] = useState<SocialView>(emptyView);
+  const [workspace, setWorkspace] = useState<Workspace>({ games: [] });
+  const [ready, setReady] = useState(false),
+    [error, setError] = useState(""),
+    [loaded, setLoaded] = useState("");
+  const currentId = useRef(""),
+    seq = useRef(0);
+  const apply = useCallback((v: SocialView, requestPath: string) => {
+    setLoaded(requestPath);
+    setData(v);
+    setReady(true);
+    setError("");
+    const id = v.user?.id || "";
+    if (currentId.current !== id) {
+      currentId.current = id;
+      setWorkspace(work(id));
+    }
+  }, []);
+  const refresh = useCallback(async () => {
+    const n = ++seq.current,
+      requestPath = pathRef.current;
+    try {
+      const res = await fetch(endpoint(requestPath), {
+        headers: headers(),
+        cache: "no-store",
+      });
+      const v = await res.json();
+      if (!res.ok) throw Error(v.error || "Couldn’t load SameMove.");
+      if (n === seq.current) apply(v, requestPath);
+    } catch (e) {
+      if (n === seq.current)
+        setError(e instanceof Error ? e.message : "Connection problem.");
+    }
+  }, [apply]);
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(refresh, 3500);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [path, refresh]);
+  const act = useCallback(
+    async <T = unknown,>(
+      action: string,
+      input: Record<string, unknown> = {},
+    ): Promise<T> => {
+      ++seq.current;
+      const requestPath = pathRef.current;
+      const res = await fetch(endpoint(requestPath), {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ action, input }),
+      });
+      const result = await res.json();
+      if (!res.ok) throw Error(result.error || "Try again.");
+      if (result.demoToken) sessionStorage.setItem(ACTIVE, result.demoToken);
+      if (result.logout) sessionStorage.removeItem(ACTIVE);
+      ++seq.current;
+      apply(result.view, requestPath);
+      if (requestPath !== pathRef.current) void refresh();
+      return result.value as T;
+    },
+    [apply, refresh],
+  );
+  const signIn = (handle: string, existing: boolean) =>
+    act(data.needsName ? "name" : "demoLogin", { handle, existing });
+  const signOut = () => act("logout");
+  const editProfile = (patch: Partial<Omit<Player, "id">>) =>
+    act(
+      "profile",
+      Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? null])),
+    );
+  const deleteProfile = () => act("delete");
   function save(patch: Partial<Workspace>) {
     const next = { ...workspace, ...patch };
-    try {
-      sessionStorage.setItem(workspaceKey(id), JSON.stringify(next));
-      setWorkspace(next);
-    } catch {
-      throw Error("Couldn’t save your game. Check browser storage.");
-    }
+    sessionStorage.setItem(
+      workspaceKey(currentId.current),
+      JSON.stringify(next),
+    );
+    setWorkspace(next);
   }
-  function publish(draft: Draft) {
-    return update((db) => {
-      const player = db.players.find((p) => p.id === id);
-      if (!player) throw Error("Please sign in again.");
-      const c = challengeFromDraft(player, draft, crypto.randomUUID());
-      db.challenges.unshift(c);
-      return c.token;
-    });
-  }
-  function lockMove(token: string, uci: string) {
-    return update((db) => {
-      const player = db.players.find((p) => p.id === id);
-      const c = db.challenges.find((c) => c.token === token);
-      if (!player || !c) throw Error("Reopen the link and sign in again.");
-      return commitMove(c, player, uci);
-    });
-  }
+  const publish = (draft: Draft) => act<string>("publish", { draft });
+  const lockMove = (share: string, uci: string) => act("lock", { share, uci });
   const manage = useCallback(
-    (token: string, action: "read" | "revoke") =>
-      update((db) => {
-        const c = db.challenges.find(
-          (c) => c.token === token && c.owner === id,
-        );
-        if (!c) throw Error("Challenge unavailable.");
-        if (action === "revoke") c.revoked = true;
-        else for (const r of c.replies) r.read = true;
-      }),
-    [id, update],
+    (challenge: string, action: "read" | "revoke") =>
+      act(action === "read" ? "readChallenge" : "revoke", { challenge }),
+    [act],
+  );
+  const sent = data.challenges.filter(
+    (c) => c.owner === data.user?.id && !c.shareId,
   );
   return {
     ...data,
     ...workspace,
-    ready,
-    error,
-    user,
     sent,
-    unread,
+    ready: ready && endpoint(loaded) === endpoint(path),
+    error,
+    refresh,
+    act,
     signIn,
-    signOut: () => activate(""),
+    signOut,
     editProfile,
     deleteProfile,
     save,
@@ -185,17 +167,23 @@ function useLocalApp() {
     manage,
   };
 }
-const Context = createContext<ReturnType<typeof useLocalApp> | null>(null);
+const Context = createContext<ReturnType<typeof useSocialApp> | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
-  const app = useLocalApp();
-  const path = usePathname();
-  const privatePage = /^\/(games|create|inbox|profile)(\/|$)/.test(path);
+  const app = useSocialApp(),
+    path = usePathname();
+  const privatePage =
+    /^\/(games|create|inbox|profile|people|circles|talk)(\/|$)/.test(path);
   if (!app.ready)
     return (
       <PhoneShell>
         <p role="status" className="m-auto p-6 font-semibold">
           {app.error || "Loading SameMove…"}
         </p>
+        {app.error && (
+          <div className="p-6">
+            <Button onClick={() => void app.refresh()}>Retry</Button>
+          </div>
+        )}
       </PhoneShell>
     );
   return (
@@ -203,13 +191,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       <WebHeader path={path} signedIn={!!app.user} unread={app.unread} />
       {!app.user && privatePage ? (
         <PhoneShell>
-          <div className="m-auto space-y-6 p-6">
+          <div className="m-auto max-w-md space-y-6 p-6">
             <h1 className="title">
               Make it <em>yours.</em>
             </h1>
-            <p>Choose a username to save your games and see replies.</p>
-            <Button href={"/sign-in?next=" + encodeURIComponent(path)}>
-              Sign in
+            <p>Sign in to connect with friends and save your games.</p>
+            <Button
+              href={
+                (app.needsName ? "/username" : "/sign-in") +
+                "?next=" +
+                encodeURIComponent(path)
+              }
+            >
+              {app.needsName ? "Pick a name" : "Sign in"}
             </Button>
             <Button variant="ghost" href="/">
               Back home

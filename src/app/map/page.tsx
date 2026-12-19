@@ -21,6 +21,9 @@ const createFlow = [
   { href: "/create/link", label: "Game link" },
   { href: "/inbox/inbox-risk", label: "Sample replies" },
   { href: "/profile/settings", label: "Settings" },
+  { href: "/people", label: "Friends and circles" },
+  { href: "/circles", label: "Create circle" },
+  { href: "/inbox", label: "Social Inbox" },
 ];
 
 export default function ScreenMapPage() {

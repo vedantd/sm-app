@@ -11,7 +11,7 @@ import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { BoardLayout, Feedback, message } from "@/components/Flow";
-import type { Challenge } from "@/lib/mock-data";
+import type { ChallengeView } from "@/lib/social-types";
 
 export default function PlayPage({
   params,
@@ -25,7 +25,7 @@ export default function PlayPage({
     </ChallengeAccess>
   );
 }
-function Play({ challenge }: { challenge: Challenge }) {
+function Play({ challenge }: { challenge: ChallengeView }) {
   const { lockMove } = useApp(),
     router = useRouter();
   const [error, setError] = useState(""),
@@ -49,7 +49,9 @@ function Play({ challenge }: { challenge: Challenge }) {
     }
   }
   const hint = move
-    ? "Once you lock it in, that’s your move."
+    ? "Once you lock it in, your move is shared with " +
+      (challenge.audience || "the sender") +
+      "."
     : "Select a piece, then its destination.";
   return (
     <PhoneShell className="wide">
@@ -61,7 +63,7 @@ function Play({ challenge }: { challenge: Challenge }) {
         }
         center={<Logo />}
         right={
-          <IconButton label="Close" href="/">
+          <IconButton label="Close" href="/inbox">
             ✕
           </IconButton>
         }
@@ -72,7 +74,7 @@ function Play({ challenge }: { challenge: Challenge }) {
             <div className="flex items-center gap-2 px-1">
               <Rook color="violet" size={28} />
               <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-                {challenge.creator} · ONE TRY
+                {challenge.creator} · ONE TRY · {challenge.audience}
               </p>
             </div>
             <h1 className="px-1 text-[28px] font-extrabold leading-tight text-ink">
@@ -90,6 +92,9 @@ function Play({ challenge }: { challenge: Challenge }) {
           />
         }
       >
+        {challenge.sourceUnverified && (
+          <p className="sub">Shared from a user-provided game record.</p>
+        )}
         <MoveMeta
           sideToMove={challenge.sideToMove}
           moveNumber={challenge.moveNumber}

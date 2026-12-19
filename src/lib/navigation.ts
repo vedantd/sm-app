@@ -1,6 +1,6 @@
 export function destination(path: string | null) {
   return path &&
-    /^\/(play\/[\w-]+|games|create\/(find|link|pgn|moment\/[\w-]+|question|share)|profile(\/(settings|lichess))?|inbox(\/[\w-]+)?)$/.test(
+    /^\/(c\/[\w-]+|play\/[\w-]+|games|create\/(find|link|pgn|moment\/[\w-]+|question|share)|profile(\/(settings|lichess))?|inbox(\/[\w-]+)?|people(\/[\w-]+)?|circles(\/[\w-]+)?|join\/[\w-]+|talk\/[\w-]+)$/.test(
       path,
     )
     ? path

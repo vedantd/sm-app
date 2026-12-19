@@ -63,14 +63,21 @@ export default function Profile() {
         </p>
         <Feedback error={error} />
         <div className="foot">
+          <Button href="/people" variant="secondary">
+            Friends and circles
+          </Button>
           <Button href="/profile/settings" variant="secondary">
             Account settings
           </Button>
           <Button
             variant="ghost"
-            onClick={() => {
-              signOut();
-              router.replace("/");
+            onClick={async () => {
+              try {
+                await signOut();
+                router.replace("/");
+              } catch (e) {
+                setError(message(e));
+              }
             }}
           >
             Sign out
