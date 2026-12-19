@@ -1,3 +1,4 @@
+import { positionResults } from "../src/lib/position-results";
 import {
   buildConversations,
   personChat,
@@ -728,4 +729,121 @@ test("unfinished Google sign-up can be deleted and can start again with a fresh 
   assert.equal(mutate(db, a, "delete", { confirm: "DELETE" }).logout, true);
   assert.equal(playerFor(db, token), "");
   assert.notEqual(googleAccount(db, "unfinished"), a);
+});
+
+test("sent position tracking counts one move per friend across direct, group and link audiences", () => {
+  const { db, a, b, c, d } = setup();
+  for (const p of [b, c, d]) connect(db, a, p);
+  const group = action(db, a, "circleCreate", {
+    name: "Blitz crew",
+    targets: [b, c],
+  });
+  for (const p of [b, c])
+    action(db, p, "circleAnswer", { circle: group, accept: true });
+  const ch = publish(db, a);
+  const sent = () =>
+    view(db, a, {}, config).challenges.find((c) => c.token === ch)!;
+  assert.equal(positionResults(sent()).notShared, true);
+  action(db, a, "send", { challenge: ch, targets: [b, d], circles: [group] });
+  const direct = share(db, ch, "direct", b),
+    circle = share(db, ch, "circle", group);
+  const link = action(db, a, "makeLink", { challenge: ch });
+  assert.equal(positionResults(sent()).waiting.length, 3);
+  assert.equal(
+    sent().tracking?.destinations.find((d) => d.id === link)?.recipients.length,
+    0,
+  );
+  assert.equal(
+    view(db, b, { token: direct }, config).current?.tracking,
+    undefined,
+  );
+  const carolDelivery = db.deliveries.find(
+    (x) => x.share === circle && x.player === c,
+  )!;
+  action(db, c, "readDelivery", { delivery: carolDelivery.id });
+  assert.equal(
+    positionResults(sent()).waiting.find((p) => p.person.id === c)?.status,
+    "opened",
+  );
+  action(db, c, "dismiss", { delivery: carolDelivery.id });
+  assert.equal(
+    positionResults(sent()).waiting.find((p) => p.person.id === c)?.status,
+    "opened",
+  );
+  action(db, b, "lock", { share: direct, uci: answer(db, ch) });
+  action(db, b, "attach", { share: circle });
+  action(db, b, "accept", { share: link });
+  action(db, b, "attach", { share: link });
+  let r = positionResults(sent());
+  assert.equal(r.responses.length, 1);
+  assert.equal(r.waiting.length, 2);
+  assert.equal(r.matched, 1);
+  assert.equal(r.unread, 1);
+  assert.equal(r.responses[0].destinations.length, 3);
+  assert.ok(r.responses[0].reply?.at);
+  assert.ok(
+    view(db, a, {}, config).activity.some(
+      (n) => n.href === "/inbox/" + ch + "?player=" + b,
+    ),
+  );
+  assert.equal(
+    view(db, b, { token: circle }, config).current?.tracking,
+    undefined,
+  );
+  action(db, a, "readChallenge", { challenge: ch });
+  assert.equal(positionResults(sent()).unread, 0);
+  assert.equal(
+    view(db, a, {}, config).activity.filter((n) => n.kind === "move" && !n.read)
+      .length,
+    0,
+  );
+  action(db, a, "revoke", { challenge: ch });
+  r = positionResults(sent());
+  assert.equal(r.openLink, false);
+  assert.equal(r.closed, false);
+  assert.equal(r.responses.length, 1);
+  assert.equal(r.waiting.length, 2);
+  action(db, a, "close", { challenge: ch });
+  r = positionResults(sent());
+  assert.equal(r.closed, true);
+  assert.equal(r.waiting.length, 0);
+  assert.equal(r.unavailablePlayers.length, 2);
+  assert.equal(r.responses.length, 1);
+});
+
+test("sent tracking respects group snapshot, removals, and blocks", () => {
+  const { db, a, b, c, d } = setup();
+  for (const p of [b, c, d]) connect(db, a, p);
+  const group = action(db, a, "circleCreate", {
+    name: "Weekend",
+    targets: [b, c],
+  });
+  for (const p of [b, c])
+    action(db, p, "circleAnswer", { circle: group, accept: true });
+  const ch = publish(db, a);
+  action(db, a, "send", { challenge: ch, circles: [group] });
+  const sent = () =>
+    view(db, a, {}, config).challenges.find((c) => c.token === ch)!;
+  action(db, a, "circleInvite", { circle: group, targets: [d] });
+  action(db, d, "circleAnswer", { circle: group, accept: true });
+  assert.equal(
+    positionResults(sent()).players.some((p) => p.person.id === d),
+    false,
+  );
+  action(db, a, "circleRemove", { circle: group, target: c });
+  assert.equal(
+    positionResults(sent()).unavailablePlayers.some((p) => p.person.id === c),
+    true,
+  );
+  action(db, b, "lock", {
+    share: share(db, ch, "circle", group),
+    uci: answer(db, ch),
+  });
+  assert.equal(positionResults(sent()).responses.length, 1);
+  action(db, b, "block", { target: a });
+  assert.equal(
+    positionResults(sent()).players.some((p) => p.person.id === b),
+    false,
+  );
+  assert.equal(positionResults(sent()).responses.length, 0);
 });

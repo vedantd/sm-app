@@ -65,7 +65,14 @@ function stamp(at: number) {
 }
 
 function positionHref(d: ChatPosition) {
-  if (d.owner) return "/inbox/" + d.challenge;
+  if (d.owner)
+    return (
+      "/inbox/" +
+      d.challenge +
+      (d.shared && d.conversationId.startsWith("person-")
+        ? "?player=" + encodeURIComponent(d.conversationId.slice(7))
+        : "")
+    );
   return (d.shared ? "/reveal/" : d.played ? "/play/" : "/c/") + d.share;
 }
 
@@ -78,13 +85,21 @@ function PositionBubble({
   group: boolean;
   reply?: (id: string) => void;
 }) {
-  const { user } = useApp();
+  const { user, sent } = useApp();
+  const played =
+    d.owner && !group && d.shared
+      ? sent
+          .find((c) => c.token === d.challenge)
+          ?.replies.find((r) => r.playerId === d.conversationId.slice(7))
+      : undefined;
   const { run, busy, error } = useSocialAction();
   const label = d.owner
     ? group
       ? d.progress || "Shared to group"
       : d.shared
-        ? "Move received"
+        ? played
+          ? "Played " + played.san
+          : "Move received"
         : d.available
           ? "Awaiting move"
           : "Closed"
@@ -96,7 +111,9 @@ function PositionBubble({
           ? "Your turn"
           : "Closed";
   const action = d.owner
-    ? "View results"
+    ? played
+      ? "View their move"
+      : "View results"
     : d.shared
       ? "Compare moves"
       : d.played
@@ -471,6 +488,10 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
     ["groups", "Groups"],
     ["turn", "Your turn"],
   ];
+  const newMoves = app.sent.reduce(
+    (n, c) => n + c.replies.filter((r) => !r.read).length,
+    0,
+  );
   const groupRequests = app.requests.filter(
     (r) =>
       r.direction === "incoming" &&
@@ -498,14 +519,6 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 Inbox<span>.</span>
               </h1>
               <div className="chat-head-actions">
-                <Link
-                  className="chat-round-button"
-                  href="/inbox/moments"
-                  aria-label="My positions"
-                  title="My positions"
-                >
-                  ♟
-                </Link>
                 <Link
                   className="chat-round-button"
                   href="/inbox/updates"
@@ -540,6 +553,18 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 </Link>
               </div>
             )}
+            <Link href="/inbox/moments" className="results-inbox-shortcut">
+              <span className="result-shortcut-icon" aria-hidden>
+                ♟
+              </span>{" "}
+              Sent positions{" "}
+              <span className="result-shortcut-count">
+                {newMoves
+                  ? newMoves + (newMoves === 1 ? " new move" : " new moves")
+                  : "Track replies"}
+              </span>
+              <span aria-hidden>›</span>
+            </Link>
             {groupRequests > 0 && (
               <Link className="request-inbox-shortcut" href="/requests">
                 {groupRequests} group{" "}

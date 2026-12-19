@@ -18,7 +18,11 @@ const resultTone = {
 } as const;
 
 export default function GamesPage() {
-  const { games, user } = useApp();
+  const { games, user, sent } = useApp();
+  const newMoves = sent.reduce(
+    (n, c) => n + c.replies.filter((r) => !r.read).length,
+    0,
+  );
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const circle = params.get("circle"),
@@ -60,6 +64,18 @@ export default function GamesPage() {
               </Link>
             </div>
           </div>
+          <Link href="/inbox/moments" className="results-inbox-shortcut">
+            <span className="result-shortcut-icon" aria-hidden>
+              ♟
+            </span>{" "}
+            Sent positions{" "}
+            <span className="result-shortcut-count">
+              {newMoves
+                ? newMoves + (newMoves === 1 ? " new move" : " new moves")
+                : "Track replies"}
+            </span>
+            <span aria-hidden>›</span>
+          </Link>
         </section>
         <section className="game-list">
           <div className="flex items-center justify-between">

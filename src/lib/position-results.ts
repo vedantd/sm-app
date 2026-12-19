@@ -1,0 +1,112 @@
+import type {
+  ChallengeView,
+  PositionDestination,
+  RecipientStatus,
+  Person,
+} from "./social-types";
+import type { Reply } from "./mock-data";
+import { unavailable } from "./challenges";
+
+const priority: Record<RecipientStatus, number> = {
+  responded: 3,
+  opened: 2,
+  waiting: 1,
+  unavailable: 0,
+};
+export type TrackedPlayer = {
+  person: Person;
+  status: RecipientStatus;
+  destinations: PositionDestination[];
+  reply?: Reply;
+};
+
+export function positionResults(c: ChallengeView) {
+  const destinations = c.tracking?.destinations ?? [];
+  const players = new Map<string, TrackedPlayer>();
+  for (const audience of destinations)
+    for (const r of audience.recipients) {
+      const previous = players.get(r.person.id);
+      if (previous) {
+        if (priority[r.status] > priority[previous.status])
+          previous.status = r.status;
+        previous.destinations.push(audience);
+      } else
+        players.set(r.person.id, {
+          person: r.person,
+          status: r.status,
+          destinations: [audience],
+        });
+    }
+  // The server's scoped replies are authoritative. Dedupe one move per person
+  // even if they explicitly posted that move in several destinations.
+  for (const r of c.replies) {
+    const previous = players.get(r.playerId);
+    if (previous) {
+      previous.status = "responded";
+      previous.reply = r;
+    } else
+      players.set(r.playerId, {
+        person: { id: r.playerId, handle: r.handle },
+        status: "responded",
+        destinations: [],
+        reply: r,
+      });
+  }
+  const all = [...players.values()];
+  const responses = all
+    .filter((p) => !!p.reply)
+    .sort(
+      (a, b) =>
+        (b.reply!.at ?? 0) - (a.reply!.at ?? 0) ||
+        a.person.handle.localeCompare(b.person.handle),
+    );
+  const waiting = all
+    .filter((p) => p.status === "opened" || p.status === "waiting")
+    .sort(
+      (a, b) =>
+        priority[b.status] - priority[a.status] ||
+        a.person.handle.localeCompare(b.person.handle),
+    );
+  const unavailablePlayers = all.filter((p) => p.status === "unavailable");
+  const unread = responses.filter((r) => !r.reply!.read).length;
+  const matched = responses.filter((r) => r.reply!.uci === c.answerUci).length;
+  const openLink = destinations.some((d) => d.kind === "link" && d.open);
+  const closed = !!unavailable(c);
+  const notShared = !c.tracking?.everShared && !destinations.length;
+  const awaiting = waiting.length > 0 || (!responses.length && openLink);
+  const lastShared = Math.max(0, ...destinations.map((d) => d.at));
+  const latest = Math.max(
+    c.createdAt ?? 0,
+    lastShared,
+    ...responses.map((r) => r.reply!.at ?? 0),
+  );
+  return {
+    destinations,
+    players: all,
+    responses,
+    waiting,
+    unavailablePlayers,
+    unread,
+    matched,
+    openLink,
+    closed,
+    notShared,
+    awaiting,
+    latest,
+    lastShared,
+  };
+}
+export function audienceLabel(d: PositionDestination) {
+  return d.kind === "direct" ? "Direct" : d.kind === "circle" ? d.name : "Link";
+}
+export function resultDate(at: number) {
+  if (!at) return "";
+  const date = new Date(at);
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== new Date().getFullYear()
+      ? { year: "numeric" }
+      : {}),
+  });
+}

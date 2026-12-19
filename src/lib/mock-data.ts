@@ -18,6 +18,7 @@ export type Reply = {
   san: string;
   uci: string;
   read: boolean;
+  at?: number;
 };
 export type Challenge = {
   token: string;
@@ -36,6 +37,7 @@ export type Challenge = {
   replies: Reply[];
   revoked?: boolean;
   expiresAt?: number;
+  createdAt?: number;
 };
 export type Draft = {
   game: Game;

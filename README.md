@@ -70,3 +70,9 @@ npm run build
 ```
 
 Tests cover chess legality, provider fixtures, identity, friends, private invitations, group eligibility, duplicate attempts, discussion visibility, moderation and SQL transaction rollback. Real OAuth and real chess-provider requests require provider access; unit tests use fixtures.
+
+### Sent positions QA
+- From Games or Inbox, open **Sent positions**. Create an unshared position, send another to a friend/group, receive a move and confirm the status, filters and new-move count reflect real replies.
+- On the detail page select a friend, compare the starting position, your recorded move and their submitted move; try side-by-side, board flip and original-game replay. Different moves are not marked incorrect.
+- Send a position to the same person directly and through a group/link; after they post their existing move to multiple audiences, confirm there is still only one response in the totals, with per-destination counts.
+- Confirm a link has no known recipients until a signed-in player accepts. Disable the link and verify direct/group posts still work; close a position and verify old responses remain visible. Check recipient views contain no author tracking details.

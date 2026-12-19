@@ -90,6 +90,32 @@ export type ThreadView = Thread & {
   moves: Reply[];
   mine: boolean;
 };
+/** Only the position's author receives this view. One destination may contain
+ * multiple recipients; one recipient may appear in multiple destinations. */
+export type RecipientStatus =
+  | "responded"
+  | "opened"
+  | "waiting"
+  | "unavailable";
+export type PositionRecipient = {
+  person: Person;
+  status: RecipientStatus;
+  at: number;
+};
+export type PositionDestination = {
+  id: string;
+  kind: Share["kind"];
+  name: string;
+  target?: string;
+  at: number;
+  open: boolean;
+  threadId?: string;
+  recipients: PositionRecipient[];
+};
+export type PositionTracking = {
+  everShared: boolean;
+  destinations: PositionDestination[];
+};
 export type ChallengeView = Challenge & {
   audience?: string;
   canonicalId?: string;
@@ -101,6 +127,7 @@ export type ChallengeView = Challenge & {
   progress?: string;
   unavailableReason?: string;
   sourceUnverified?: boolean;
+  tracking?: PositionTracking;
 };
 export type DeliveryView = Delivery & {
   challenge: string;

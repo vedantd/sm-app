@@ -91,7 +91,7 @@ export default function SharePage({
             </h1>
           </div>
           <Link href={"/inbox/" + c.token} className="chip">
-            View replies ↗
+            Track position ↗
           </Link>
         </div>
         <section className="space-y-4">
@@ -275,7 +275,7 @@ export default function SharePage({
             )}
           </div>
           <Button variant="secondary" href={"/inbox/" + c.token}>
-            View replies
+            Track position
           </Button>
         </section>
       </main>

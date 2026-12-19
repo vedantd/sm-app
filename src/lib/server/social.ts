@@ -23,6 +23,8 @@ import {
   type Delivery,
   type Friendship,
   type Person,
+  type PositionTracking,
+  type RecipientStatus,
   type Preferences,
   type Share,
   type SentDelivery,
@@ -240,6 +242,70 @@ function threadPlayers(db: DB, t: Thread) {
       .map((d) => d.player),
   ];
 }
+/** Author-only tracking, derived from deliveries/snapshot eligibility, not the
+ * current friend/group graph. Unknown anonymous link visitors are not counted. */
+function trackingFor(db: DB, c: Challenge, p: string): PositionTracking {
+  const shares = db.shares.filter((s) => s.challenge === c.token);
+  return {
+    everShared: shares.length > 0,
+    destinations: shares
+      .flatMap((s) => {
+        if (!canAccess(db, s, p)) return [];
+        if (
+          s.kind === "direct" &&
+          (!s.target ||
+            blocked(db, p, s.target) ||
+            !db.accounts.some((a) => a.id === s.target && a.handle))
+        )
+          return [];
+        const circle =
+          s.kind === "circle" ? findCircle(db, s.target) : undefined;
+        const participants = db.deliveries.filter(
+          (d) =>
+            d.share === s.id &&
+            d.player !== p &&
+            !blocked(db, p, d.player) &&
+            db.accounts.some((a) => a.id === d.player && a.handle),
+        );
+        const open = !unavailable(c) && !s.revoked && !circle?.archived;
+        const t =
+          s.kind === "circle"
+            ? threadFor(db, s, p)
+            : s.kind === "direct"
+              ? threadFor(db, s, s.target!)
+              : undefined;
+        return [
+          {
+            id: s.id,
+            kind: s.kind,
+            name:
+              circle?.name ??
+              (s.kind === "direct"
+                ? "@" + person(db, s.target!).handle
+                : "Share link"),
+            target: s.target,
+            at: s.at,
+            open,
+            threadId: t && threadAllowed(db, t, p) ? t.id : undefined,
+            recipients: participants.map((d) => {
+              // A response belongs to this audience only after explicit posting.
+              // Do not reveal the recipient's private dismiss decision.
+              const status: RecipientStatus =
+                d.posted && c.replies.some((r) => r.playerId === d.player)
+                  ? "responded"
+                  : !active(db, s, d.player)
+                    ? "unavailable"
+                    : d.read
+                      ? "opened"
+                      : "waiting";
+              return { person: person(db, d.player), status, at: d.at };
+            }),
+          },
+        ];
+      })
+      .sort((a, b) => b.at - a.at),
+  };
+}
 function replyView(db: DB, c: Challenge, p: string, share?: Share) {
   const d = share && delivery(db, share, p);
   const own = c.owner === p;
@@ -285,6 +351,17 @@ function replyView(db: DB, c: Challenge, p: string, share?: Share) {
     replies: allowed.map((r) => ({
       ...r,
       handle: person(db, r.playerId).handle,
+      at:
+        r.at ??
+        (own
+          ? db.activity.find(
+              (n) =>
+                n.kind === "move" &&
+                n.player === p &&
+                n.actor === r.playerId &&
+                n.href.split("?")[0] === "/inbox/" + c.token,
+            )?.at
+          : undefined),
     })),
     sourceUnverified: c.token !== "maya32",
   };
@@ -312,6 +389,11 @@ function replyView(db: DB, c: Challenge, p: string, share?: Share) {
   if (own) {
     out.canonicalId = c.token;
     out.revoked = c.revoked;
+    out.expiresAt = c.expiresAt;
+    if (!share) {
+      out.createdAt = c.createdAt;
+      out.tracking = trackingFor(db, c, p);
+    }
     out.linkId = db.shares.find(
       (s) => s.challenge === c.token && s.kind === "link" && !s.revoked,
     )?.id;
@@ -820,7 +902,7 @@ function deleteAccount(db: DB, p: string) {
       !removedShares.has(n.share || "") &&
       !removedThreads.has(n.thread || "") &&
       !removedCircles.has(n.circle || "") &&
-      !owned.has(n.href.replace(/^\/inbox\//, "")) &&
+      !owned.has(n.href.split("?")[0].replace(/^\/inbox\//, "")) &&
       !removedCircles.has(n.href.replace(/^\/circles\//, "")),
   );
   // Preserve other reporters' restricted moderation records; remove the
@@ -1429,7 +1511,7 @@ export function mutate(
         p,
         "move",
         "played your challenge",
-        "/inbox/" + c.token,
+        "/inbox/" + c.token + "?player=" + encodeURIComponent(p),
         {
           share: s.id,
           thread: d.thread,
@@ -1479,7 +1561,8 @@ export function mutate(
     case "readChallenge": {
       const c = ownChallenge();
       for (const n of db.activity)
-        if (n.player === p && n.href === "/inbox/" + c.token) n.read = true;
+        if (n.player === p && n.href.split("?")[0] === "/inbox/" + c.token)
+          n.read = true;
       for (const r of c.replies) r.read = true;
       return {};
     }

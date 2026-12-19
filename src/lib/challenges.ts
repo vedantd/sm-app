@@ -62,6 +62,7 @@ export function challengeFromDraft(
     answerSan: m.san,
     answerUci: m.uci,
     replies: [],
+    createdAt: Date.now(),
   };
 }
 
@@ -91,6 +92,7 @@ export function commitMove(c: Challenge, player: Player, uci: string) {
     san: move.san,
     uci,
     read: false,
+    at: Date.now(),
   };
   c.replies.push(reply);
   return reply;
