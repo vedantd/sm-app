@@ -1,6 +1,6 @@
 # SameMove — Backend V1 engineering specification
 
-**Status:** product decisions locked; one implementation-sensitive question remains in §13. Not an implemented backend.
+**Status:** V1 product and API/authentication decisions locked; ready for implementation. Not an implemented backend.
 **Baseline:** [c4d9014](https://github.com/vedantd/sm-app/commit/c4d9014cd1b42172fe3b8501baf9bd6d443ea4b4), branch `codex/v1-missing-flows`; audited 2026-12-19.
 **Goal:** make the existing SameMove frontend work with a durable, secure, real multi-user backend, without redesigning the product.
 
@@ -12,7 +12,7 @@ The product has five primary navigation destinations: Games, Inbox, Responses, F
 
 Required for beta: real Google OIDC; imported games recoverable across devices; positions, deliveries, attempts, conversations, requests and notifications persist in PostgreSQL; no spoiler before play; responses deduplicated across channels; revocation, blocking, ownership, privacy, logout and deletion work. Keep the existing visual language and mobile-first screens.
 
-Not in scope: playing live chess, public feeds, followers, matchmaking, engines during an attempt, global puzzle rankings, automatic friendship from a link, unrestricted messaging to strangers, push/email, mandatory verified chess-account ownership, paid plans, separate microservices. Comparing different moves does not imply one is wrong. Optional engine analysis is a post-attempt enhancement; no engine dependency for sharing or responding.
+Not in scope: playing live chess, public feeds, followers, matchmaking, engines during an attempt, global puzzle rankings, automatic friendship from a link, unrestricted messaging to strangers, push/email, mandatory verified chess-account ownership, paid plans, native iOS/Android authentication clients, separate microservices. Comparing different moves does not imply one is wrong. Optional engine analysis is a post-attempt enhancement; no engine dependency for sharing or responding.
 
 ## 1.1 Locked product decisions (Vedant's review)
 
@@ -20,6 +20,7 @@ These supersede the pilot's explicit cross-audience attach and arbitrary public-
 
 | Decision | Locked V1 behavior |
 |---|---|
+| Client and authentication | Mobile-first web/PWA only for V1; Google OIDC via confidential web client, same-origin BFF and opaque secure HTTP-only session cookies backed by PostgreSQL. Native client OAuth/token adapters deferred; stable user UUIDs and REST business APIs remain reusable. |
 | Challenge identity | Each intentional publication is independent. The same game/ply may be published again as a new challenge; sharing an existing publication never creates another challenge. The idempotency key distinguishes retries from deliberate republishes. |
 | Cross-audience response | One canonical attempt, automatically visible in every eligible group where the **same challenge** has been shared; no second turn or separate “share my existing move” step. Group participants see participation before playing; all eligible group moves are revealed only after their own move is locked. |
 | External-link recipient | May discuss only that played position; prompt both parties to Add friend (if appropriate) after play or in the position chat. Friendship remains request + acceptance. No implicit friendship or unrestricted stranger DMs. |
@@ -582,20 +583,16 @@ Keep existing TS legality/presentation tests. Port `tests/social.test.ts` scenar
 **Cutover:** do not replace the live demo automatically or merge main. Build in separate backend working branch based on audited branch; staging environment isolated. Existing demo password accounts are **not verified Google identities**. Default beta starts fresh; do not import demo passwords/session tokens or claim an account merely because Google/user selected same username. If actual demo users want to retain challenges, explicitly authorize a one-time secured export/import, verify each source account owner by authenticated demo session plus new OAuth account (no handle matching), map user IDs and all foreign keys with dry-run validation; preserve share token IDs only if privacy/consent allow; disable demo sessions, check orphan/duplicate counts, compare known moves, back up before cutover, no dual-write. Imported tab-local games must be reimported or explicitly uploaded by owner; no promise they exist in server snapshot.
 **Definition of done:** every production frontend page has real API contract and relevant policy tests; 42 non-demo action names covered or intentionally replaced (engine jobs, manual attach removal); actual Postgres persists and deduplicates the core loop under concurrent writes; real multi-device OAuth/WhatsApp flow verified; all user data flows from API, no direct client DB write, no fabricated demo responses; deployed health/monitoring/backups/basic abuse control confirmed. Document deviations before release.
 
-## 13. Remaining decisions / intentional defaults (pre-implementation)
+## 13. Implementation defaults and release prerequisites
 
-- Keep Next.js on Vercel; backend host and managed PostgreSQL provider remain choices (no provisioning assumed). One origin via BFF and a server cookie; not browser-stored JWT. Google only for V1 auth.
+- Keep Next.js on Vercel; backend host and managed PostgreSQL provider remain choices (no provisioning assumed). Web/PWA scope is locked: one origin via BFF and a server cookie; not browser-stored JWT. Google only for V1 auth. Keep business endpoints, authorization and user identity independent of transport/session adapter so a future native client can reuse them.
 - Persist user game library and one resumable server draft. Own-games-only is locked: self-declared chess account with server-side participant/side match; verified account ownership is deferred. Public provider fetch alone cannot prove possession of account.
 - Use normalized relational DB + audience deliveries/thread boundary, not a separate discussion destination. Link-only position discussion plus Add friend prompt; no arbitrary DMs.
 - Automatic association across eligible deliveries is locked; no separate response notification or extra turn. Block revokes pending direct delivery; existing reveal respects current access. Close-only for published positions; recent reauth for account deletion. See §1.1 for all locked product decisions.
 - Fresh beta DB by default; migration opt-in only with ownership proof. Keep engine grading optional, server-authoritative if displayed; classic compare/replay required regardless.
 - Proposed limits, retention and latency targets are starting values, not measured promises or final product/retention policy. Confirm actual hosting, public origin, privacy policy/consent and provider testing before launch.
 
-### One outstanding implementation-sensitive question
-
-1. API client scope: existing mobile-first web/PWA only with same-origin secure cookie sessions and versioned REST (recommended), or native mobile OAuth/token clients in V1 too? If native required, add native OAuth app registration, PKCE redirect handling, device tokens/rotation/revocation to auth spec before implementation.
-
-This is a question, not approval of its provisional default. Decide it before implementing authentication. Unrelated infrastructure may be planned against the existing contract. Other engineering details remain recommendations, not user-facing choices.
+All product and API/authentication scope questions have been resolved. Native OAuth registration, device-token issuance/rotation/revocation and native redirect handling are explicitly deferred. Hosting provider, real OAuth configuration, deployment origin and release testing are environmental prerequisites rather than unresolved V1 product decisions.
 
 ### Primary references checked during audit
 
