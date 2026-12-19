@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Square } from "chess.js";
 import { Button } from "@/components/Button";
@@ -12,6 +12,8 @@ import { useApp } from "@/lib/store";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { BoardLayout, Feedback, message } from "@/components/Flow";
 import type { ChallengeView } from "@/lib/social-types";
+import { v1Mode } from "@/lib/api/compat";
+import { warmEngine } from "@/lib/engine";
 
 export default function PlayPage({
   params,
@@ -37,6 +39,10 @@ function Play({ challenge }: { challenge: ChallengeView }) {
     uci: string;
     fen: string;
   } | null>(null);
+  // V1 grades on the reveal in this browser; load the engine while they think.
+  useEffect(() => {
+    if (v1Mode) warmEngine();
+  }, []);
   async function onLock() {
     if (busy || !move) return;
     setBusy(true);
@@ -132,7 +138,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
           </Button>
           <p className="text-center text-[13px] font-semibold text-ink/55">
             {hint}
-            {challenge.graded && " Engine-graded after you play."}
+            {(challenge.graded || v1Mode) && " Engine-graded after you play."}
           </p>
         </div>
       </BoardLayout>

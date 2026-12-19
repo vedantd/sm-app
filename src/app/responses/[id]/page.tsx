@@ -13,6 +13,7 @@ import { CopyField, FriendButton } from "@/components/social/Controls";
 import { sampleReplies } from "@/lib/sample-replies";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
+import { useLocalEvaluation } from "@/lib/use-local-evaluation";
 import { readGame, tryMove } from "@/lib/chess-utils";
 import { analyzePosition } from "@/lib/engine";
 import { formatScore, found } from "@/lib/grading";
@@ -25,7 +26,13 @@ import {
   type TrackedPlayer,
 } from "@/lib/position-results";
 import type { ChallengeView } from "@/lib/social-types";
-import { buildConversations, threadChatHref } from "@/lib/conversations";
+import {
+  buildConversations,
+  chatUrl,
+  groupChat,
+  personChat,
+  threadChatHref,
+} from "@/lib/conversations";
 
 type Mode = "position" | "your" | "friend" | "compare" | "game";
 function moveAt(fen: string, uci: string) {
@@ -98,6 +105,7 @@ function Results({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [localEngine, setLocalEngine] = useState(false);
   const [origin, setOrigin] = useState("");
   const boardRef = useRef<HTMLElement>(null);
   const player =
@@ -171,7 +179,13 @@ function Results({
       setAnalyzing(false);
     }
   }
-  const ev = c.evaluation;
+  const local = useLocalEvaluation(
+    c,
+    results.responses.map((p) => p.reply!.uci),
+    localEngine,
+  );
+  const ev = local.evaluation;
+  const analyzingNow = analyzing || (localEngine && local.grading);
   const engineFound = ev
     ? results.responses.filter((p) => found(ev.grades[p.reply!.uci])).length
     : 0;
@@ -255,17 +269,21 @@ function Results({
             </div>
           )}
         </section>
-        {!v1Mode && !sample && !ev && (
+        {!sample && !ev && (
           <div className="panel flex flex-wrap items-center gap-3">
-            <p className="sub flex-1">
-              Grade every move with Stockfish. It runs in your browser.
+            <p className="sub flex-1" role={local.failed ? "alert" : undefined}>
+              {local.failed
+                ? "The engine couldn’t load in this browser. Try again."
+                : "Grade every move with Stockfish. It runs in your browser."}
             </p>
             <button
               className="chip"
-              disabled={analyzing}
-              onClick={() => void analyze()}
+              disabled={analyzingNow}
+              onClick={() =>
+                !v1Mode ? void analyze() : localEngine ? local.retry() : setLocalEngine(true)
+              }
             >
-              {analyzing ? "Analyzing…" : "Analyze with engine"}
+              {analyzingNow ? "Analyzing…" : local.failed ? "Retry" : "Analyze with engine"}
             </button>
           </div>
         )}
@@ -613,11 +631,11 @@ function Results({
                       {d.target && d.open && d.kind !== "link" ? (
                         <Link
                           className="results-text-link"
-                          href={
-                            "/chat/" +
-                            (d.kind === "circle" ? "group-" : "person-") +
-                            d.target
-                          }
+                          href={chatUrl(
+                            d.kind === "circle"
+                              ? groupChat(d.target)
+                              : personChat(d.target),
+                          )}
                         >
                           Chat ↗
                         </Link>

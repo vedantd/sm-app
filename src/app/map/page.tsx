@@ -25,7 +25,7 @@ const createFlow = [
   { href: "/profile/settings", label: "Settings" },
   { href: "/people", label: "Friends" },
   { href: "/circles", label: "Create group" },
-  { href: "/inbox", label: "Social Inbox" },
+  { href: "/inbox/updates", label: "Updates" },
 ];
 
 export default function ScreenMapPage() {

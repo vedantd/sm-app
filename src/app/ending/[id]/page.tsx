@@ -3,6 +3,8 @@ import { use } from "react";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { Button } from "@/components/Button";
 import { Replay } from "@/components/Replay";
+import type { ChallengeView } from "@/lib/social-types";
+import { useSendBack } from "@/lib/use-send-back";
 export default function Page({
   params,
   searchParams,
@@ -26,9 +28,12 @@ export default function Page({
           viewer={attempt!.playerId}
           initial={line === "leo" ? "sample-leo" : undefined}
         >
-          <Button href="/games">Send one back ↗</Button>
+          <SendBack c={c} />
         </Replay>
       )}
     </ChallengeAccess>
   );
+}
+function SendBack({ c }: { c: ChallengeView }) {
+  return <Button href={useSendBack(c)}>↩ Send one back</Button>;
 }

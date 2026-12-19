@@ -21,7 +21,11 @@ const nextConfig: NextConfig = {
       {key: "X-Frame-Options", value: "DENY"},
       {key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"},
       {key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()"},
-    ]}];
+    ]}, {
+      // Engine filenames carry the Stockfish version (scripts/copy-engine.mjs), so an upgrade changes the URL.
+      source: "/engine/:file*",
+      headers: [{key: "Cache-Control", value: "public, max-age=31536000, immutable"}],
+    }];
   },
 };
 export default nextConfig;

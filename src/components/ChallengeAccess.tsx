@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useChallenge } from "@/lib/use-challenge";
 import { useApp } from "@/lib/store";
 import { Button } from "./Button";
+import { PhoneShell } from "./PhoneShell";
 import { Notice, Flow, Feedback, message } from "./Flow";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
@@ -78,9 +79,11 @@ export function ChallengeAccess({
   }, [redirect, router]);
   if (redirect)
     return (
-      <p className="m-auto p-8 text-center text-white" role="status">
-        Opening challenge…
-      </p>
+      <PhoneShell>
+        <p className="m-auto p-8 text-center font-semibold text-ink/70" role="status">
+          Opening challenge…
+        </p>
+      </PhoneShell>
     );
   if (!challenge || problem) return <Unavailable problem={problem} />;
   if (pending || shareExisting)

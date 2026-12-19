@@ -27,7 +27,10 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_APP_URL ||
       "http://localhost:" + (process.env.PORT || 3000),
   ),
-  title: "SameMove — One move. No engine. No retries.",
+  title: {
+    default: "SameMove — One move. No engine. No retries.",
+    template: "%s · SameMove",
+  },
   description: "One position, one move per friend. What would you play?",
   openGraph: {
     title: "SameMove · What would you play?",

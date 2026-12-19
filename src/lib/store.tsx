@@ -17,6 +17,7 @@ import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
 import { inboxUnread, responsesUnread } from "./conversations";
+import { signInHref } from "./navigation";
 import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, ApiError, type Bootstrap } from "./api/compat";
 
 const ACTIVE = "samemove-demo-session";
@@ -329,11 +330,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             </h1>
             <p>Sign in to connect with friends and save your games.</p>
             <Button
-              href={
-                (app.needsName ? "/username" : "/sign-in") +
-                "?next=" +
-                encodeURIComponent(path)
-              }
+              href={signInHref(app.needsName ? "/username" : "/sign-in", path)}
             >
               {app.needsName ? "Pick a name" : "Sign in"}
             </Button>
@@ -347,6 +344,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       )}
     </Context.Provider>
   );
+}
+/** The app state when rendered inside AppProvider, otherwise null. */
+export function useOptionalApp() {
+  return useContext(Context);
 }
 export function useApp() {
   const value = useContext(Context);

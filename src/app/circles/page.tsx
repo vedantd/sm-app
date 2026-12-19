@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { Flow } from "@/components/Flow";
 import { Button } from "@/components/Button";
+import { PageLoading } from "@/components/PhoneShell";
 import { Status, useSocialAction } from "@/components/social/Controls";
 import { ChatAvatar } from "@/components/social/ChatInbox";
 import { chatUrl, groupChat } from "@/lib/conversations";
@@ -131,7 +132,7 @@ function Create() {
 }
 export default function Page() {
   return (
-    <Suspense>
+    <Suspense fallback={<PageLoading />}>
       <Create />
     </Suspense>
   );

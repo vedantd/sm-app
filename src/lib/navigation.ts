@@ -1,5 +1,5 @@
-const allowedPath = /^\/(?:c\/[\w-]+|play\/[\w-]+|reveal\/[\w-]+|ending\/[\w-]+|games|create\/(?:find|link|pgn|moment\/[\w-]+|question|share)|profile(?:\/(?:settings|edit|delete|lichess))?|inbox(?:\/[\w-]+)?|responses(?:\/[\w-]+)?|requests(?:\/sent)?|people(?:\/[\w-]+)?|circles(?:\/[\w-]+)?|join\/[\w-]+|talk\/[\w-]+|chat\/[\w-]+)$/;
-const allowedQuery = new Set(["token","friend","circle","player","position","line"]);
+const allowedPath = /^\/(?:c\/[\w-]+|play\/[\w-]+|reveal\/[\w-]+|ending\/[\w-]+|games|create\/(?:find|link|pgn|moment\/[\w-]+|question|share)|profile(?:\/(?:settings|edit|delete|lichess))?|inbox(?:\/[\w-]+)?|responses(?:\/[\w-]+)?|requests(?:\/sent)?|people(?:\/[\w-]+)?|circles(?:\/[\w-]+)?|join\/[\w-]+|talk\/[\w-]+|chat\/[\w-]+|privacy|terms)$/;
+const allowedQuery = new Set(["token","friend","circle","player","position","line","from"]);
 export function destination(value: string | null) {
   if (!value || value.length>500 || /[\\%\x00-\x20\x7f]/.test(value) || value.includes("#"))return "/games";
   const [path,query,...rest]=value.split("?");
@@ -9,4 +9,9 @@ export function destination(value: string | null) {
     if(allowedQuery.has(key)&&/^[a-zA-Z0-9_-]{1,100}$/.test(val))params.set(key,val);
   }
   return path+(params.size?"?"+params:"");
+}
+/** Sign-in (or pick-a-name) link that returns to `path` with the current query. */
+export function signInHref(page: "/sign-in" | "/username", path: string) {
+  const query = typeof window === "undefined" ? "" : window.location.search;
+  return page + "?next=" + encodeURIComponent(destination(path + query));
 }

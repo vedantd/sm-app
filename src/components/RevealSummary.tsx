@@ -2,8 +2,9 @@
 /**
  * One-screen engine-graded reveal shown after a friend plays a challenge:
  * verdict, your graded move, everyone's moves, a board toggle, eval chart and
- * practice. Only rendered when the server sent `c.evaluation` (older
- * challenges without engine data use ClassicReveal in app/reveal/[id]).
+ * practice. Rendered once grades exist: from the server in the legacy demo,
+ * or computed in this browser in V1 (useLocalEvaluation). Until then, or if
+ * the engine fails, app/reveal/[id] shows ClassicReveal.
  */
 import { useMemo, useState } from "react";
 import type { Square } from "chess.js";

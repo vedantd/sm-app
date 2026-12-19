@@ -96,7 +96,7 @@ export default function Profile() {
               }}
             >
               <strong>{busy ? "Signing out…" : "Sign out"}</strong>
-              <span aria-hidden>↗</span>
+              <span aria-hidden>›</span>
             </button>
             {confirm && (
               <div className="account-confirm">

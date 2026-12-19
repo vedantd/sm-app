@@ -12,7 +12,8 @@ import type { ChallengeView } from "@/lib/social-types";
 import { FriendButton } from "@/components/social/Controls";
 import { RevealSummary } from "@/components/RevealSummary";
 import { useApp } from "@/lib/store";
-import { relationship } from "@/lib/social-types";
+import { useLocalEvaluation } from "@/lib/use-local-evaluation";
+import { useSendBack } from "@/lib/use-send-back";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -24,16 +25,9 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
 }
 function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const app = useApp();
-  const { deliveries, friends: relationships, user } = app;
   const chats = useMemo(() => buildConversations(app), [app]);
-  const circle = deliveries.find((d) => d.share === c.token)?.circleId;
-  const isFriend =
-    relationship(relationships, user!.id, c.owner)?.status === "accepted";
-  const sendBack = circle
-    ? "/games?circle=" + circle
-    : isFriend
-      ? "/games?friend=" + c.owner
-      : "/games";
+  const { evaluation, grading } = useLocalEvaluation(c, [mine.uci]);
+  const sendBack = useSendBack(c);
   return (
     <PhoneShell bg="sunburst">
       <TopBar
@@ -46,10 +40,17 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
       />
       <main className="flow text-center">
         <p className="eyebrow">{c.question}</p>
-        {c.evaluation?.grades[mine.uci] ? (
-          <RevealSummary c={c} e={c.evaluation} mine={mine} />
+        {evaluation?.grades[mine.uci] ? (
+          <RevealSummary c={c} e={evaluation} mine={mine} />
         ) : (
-          <ClassicReveal c={c} mine={mine} />
+          <>
+            <ClassicReveal c={c} mine={mine} />
+            {grading && (
+              <p className="sub animate-pulse" role="status">
+                Grading moves…
+              </p>
+            )}
+          </>
         )}
         {c.threadId && (
           <Button

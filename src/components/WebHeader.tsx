@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { v1Mode } from "@/lib/api/compat";
-import { destination } from "@/lib/navigation";
+import { signInHref } from "@/lib/navigation";
 import { Logo } from "./Logo";
 
 export function WebHeader({
@@ -77,9 +77,7 @@ export function WebHeader({
               {!["/sign-in", "/username"].includes(path) && (
                 <Link
                   className="web-sign-in"
-                  href={
-                    "/sign-in?next=" + encodeURIComponent(destination(next))
-                  }
+                  href={signInHref("/sign-in", next)}
                 >
                   Sign in ↗
                 </Link>

@@ -631,7 +631,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
             {newOpen && (
               <div className="chat-new-menu">
                 <Link href="/people" onClick={() => setNewOpen(false)}>
-                  <span>↗</span>
+                  <span aria-hidden>↗</span>
                   <div>
                     New chat<small>Choose a friend</small>
                   </div>
@@ -648,7 +648,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
               <Link className="request-inbox-shortcut" href="/requests">
                 {groupRequests} group{" "}
                 {groupRequests === 1 ? "request" : "requests"} to review{" "}
-                <span>↗</span>
+                <span aria-hidden>↗</span>
               </Link>
             )}
             <label className="chat-search">

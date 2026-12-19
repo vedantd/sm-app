@@ -6,9 +6,11 @@
  * - Single-threaded "lite" build, so no COOP/COEP headers are needed.
  * - We speak UCI over postMessage. All calls are serialized through `job()`
  *   because one worker can only search one position at a time.
- * - The server never runs the engine. Results are computed in the sender's
- *   browser at share time and validated server-side (cleanPositionEval /
- *   cleanGameEval in lib/server/social.ts) before being stored.
+ * - The server never runs the engine. In the legacy demo, results are computed
+ *   in the sender's browser at share time and validated server-side
+ *   (cleanPositionEval / cleanGameEval in lib/server/social.ts) before being
+ *   stored. V1 stores no grades: each viewer's browser grades the reveal
+ *   locally after they have played (lib/use-local-evaluation.ts).
  *
  * Entry points: analyzePosition (score every legal move), analyzeGame
  * (eval after every ply), analyzeTop (top-N moves), bestMove (engine reply
@@ -154,6 +156,11 @@ async function search(fen: string, multipv: number, go: string, ms: number) {
   } finally {
     listeners.delete(collect);
   }
+}
+
+/** Download and compile the engine ahead of time without searching. */
+export function warmEngine() {
+  boot().catch(() => {});
 }
 
 /** Score every legal move of a position. */

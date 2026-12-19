@@ -30,6 +30,17 @@ export function PhoneShell({
   );
 }
 
+/** Suspense fallback for pages that read search params. */
+export function PageLoading() {
+  return (
+    <PhoneShell>
+      <p role="status" className="m-auto p-6 font-semibold">
+        Loading…
+      </p>
+    </PhoneShell>
+  );
+}
+
 export function TopBar({
   left,
   center,

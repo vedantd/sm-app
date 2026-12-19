@@ -11,16 +11,20 @@ import { useApp } from "@/lib/store";
 
 const steps = [
   [
+    "Import your games",
+    "Enter your Chess.com or Lichess username, paste a game link or a PGN.",
+  ],
+  [
     "Pick a moment",
-    "Import a finished game and choose the position that made you think.",
+    "Choose the position that made you think, or take one of the suggested moments.",
   ],
   [
-    "Send the link",
-    "Ask your friends what they’d play. Each gets one try, with no engine.",
+    "Send it to friends",
+    "Share with friends, a group or a WhatsApp link. Each person gets one move, no engine.",
   ],
   [
-    "Compare moves",
-    "See who thought like you and replay how the game actually ended.",
+    "See the reveal",
+    "Compare moves with engine grades, practice the line and track every reply in Responses.",
   ],
 ];
 
@@ -94,6 +98,10 @@ export default function Home() {
             Explore demo screens
           </Link>}
         </section>
+        <footer className="home-footer">
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+        </footer>
       </main>
     </PhoneShell>
   );

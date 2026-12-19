@@ -2,11 +2,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useApp } from "@/lib/store";
-import {
-  relationship,
-  type DeliveryView,
-  type Person,
-} from "@/lib/social-types";
+import { relationship, type Person } from "@/lib/social-types";
 import { Rook } from "@/components/Rook";
 import { Button } from "@/components/Button";
 import { Feedback, message } from "@/components/Flow";
@@ -196,72 +192,6 @@ export function CopyField({
     </div>
   );
 }
-export function DeliveryCard({
-  d,
-  compact = false,
-}: {
-  d: DeliveryView;
-  compact?: boolean;
-}) {
-  const { run, busy } = useSocialAction();
-  return (
-    <article className="panel space-y-2">
-      <Link
-        href={
-          d.owner
-            ? "/responses/" + d.challenge
-            : d.shared
-              ? "/reveal/" + d.share
-              : d.played
-                ? "/play/" + d.share
-                : "/c/" + d.share
-        }
-        className="block space-y-2"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="eyebrow">
-            {d.audience} · @{d.creator.handle}
-          </span>
-          <span
-            className={
-              "rounded-full px-2.5 py-1 text-xs font-bold " +
-              (d.played ? "bg-violet-soft" : "bg-lime")
-            }
-          >
-            {d.owner
-              ? "Your post"
-              : d.shared
-                ? "Played"
-                : d.played
-                  ? "Played elsewhere"
-                  : d.available
-                    ? "Your turn"
-                    : "Closed"}
-          </span>
-        </div>
-        <h2 className="text-xl font-extrabold leading-tight">{d.question}</h2>
-        <p className="sub">
-          {d.progress ||
-            (d.shared
-              ? "See your move"
-              : d.played
-                ? "Share your existing move"
-                : "Open position")}{" "}
-          →
-        </p>
-      </Link>
-      {!compact && !d.played && !d.owner && (
-        <button
-          disabled={busy}
-          className="text-xs font-bold text-ink/60 underline"
-          onClick={() => void run("dismiss", { delivery: d.id })}
-        >
-          Dismiss
-        </button>
-      )}
-    </article>
-  );
-}
 export function ReportButton({ subject }: { subject: string }) {
   const [open, setOpen] = useState(false),
     [reason, setReason] = useState("");
@@ -289,13 +219,12 @@ export function ReportButton({ subject }: { subject: string }) {
           </label>
           <Button
             disabled={busy || !reason.trim()}
-            onClick={() =>
-              void run(
-                "report",
-                { subject, reason },
-                "Report saved for review.",
-              )
-            }
+            onClick={async () => {
+              if (await run("report", { subject, reason }, "Report saved for review.")) {
+                setOpen(false);
+                setReason("");
+              }
+            }}
           >
             Submit report
           </Button>

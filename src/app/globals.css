@@ -91,7 +91,7 @@ body {
   .eval-chart-mark { stroke: #8f78e8; stroke-width: 2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 }
 @keyframes reveal-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
-:where(h1, h2, p, a, span, button) { overflow-wrap: anywhere; }
+:where(h1, h2, h3, p, a, span, strong, button) { overflow-wrap: anywhere; }
 .checker-band {background: repeating-conic-gradient(var(--ink) 0 25%, var(--cream) 0 50%) 0 0 / 36px 36px;}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {animation-duration: .01ms !important; animation-iteration-count: 1 !important;}
@@ -311,6 +311,8 @@ body {
   font-weight: 800; font-style: italic; font-size: 24px;
 }
 #how-it-works h2 { font-size: 19px; font-weight: 800; letter-spacing: -.045em; line-height: 1.2; }
+.home-footer { display: flex; justify-content: center; gap: 1.5rem; padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); border-top: 2px solid; font-size: 14px; font-weight: 700; }
+.home-footer a { text-decoration: underline; text-underline-offset: 3px; }
 #how-it-works p { margin-top: .5rem; font-weight: 500; line-height: 1.4; }
 @media (min-width:820px) {
   .hero {
@@ -322,7 +324,7 @@ body {
   .hero-actions { flex-wrap: wrap; }
   .hero-art > svg:not(.hero-rook) { max-width: 9%; }
   .hero-actions a { width: auto; }
-  #how-it-works ol { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #how-it-works ol { grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); }
 }
 @media (max-width:819.98px) {
   .hero {
@@ -576,6 +578,7 @@ body {
 .results-stat span { font-size:12px; font-weight:750; color:#645c52; }
 .results-stat-new { background:var(--lime); }
 button.results-stat[aria-pressed=true] { box-shadow:3px 3px 0 var(--ink); border-color:var(--ink); }
+.results-stats:has(button) > div.results-stat { background:transparent; border-style:dashed; }
 .results-toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
 .results-search { margin:0; width:min(100%,290px); }
 .results-grid { display:grid; grid-template-columns:1fr; gap:14px; }

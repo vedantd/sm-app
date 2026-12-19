@@ -1,7 +1,12 @@
 "use client";
 import { use, useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
-import { buildConversations, threadChatHref } from "@/lib/conversations";
+import {
+  buildConversations,
+  chatUrl,
+  personChat,
+  threadChatHref,
+} from "@/lib/conversations";
 import { Button } from "@/components/Button";
 import { Flow } from "@/components/Flow";
 import { Rook } from "@/components/Rook";
@@ -68,7 +73,7 @@ export default function Profile({
           <div className="panel space-y-3">
             <FriendButton person={person} />
             {f?.status === "accepted" && !block && (
-              <Button href={"/chat/person-" + person.id}>Open chat ↗</Button>
+              <Button href={chatUrl(personChat(person.id))}>Open chat ↗</Button>
             )}
           </div>
           {shared.length > 0 && (

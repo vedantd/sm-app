@@ -239,6 +239,23 @@ export default function Settings() {
         </div>
       </section>
       <section className="account-section">
+        <h2>About</h2>
+        <div className="account-list">
+          <Link className="account-row" href="/#how-it-works">
+            <strong>How it works</strong>
+            <span aria-hidden>›</span>
+          </Link>
+          <Link className="account-row" href="/privacy">
+            <strong>Privacy</strong>
+            <span aria-hidden>›</span>
+          </Link>
+          <Link className="account-row" href="/terms">
+            <strong>Terms</strong>
+            <span aria-hidden>›</span>
+          </Link>
+        </div>
+      </section>
+      <section className="account-section">
         <h2>Danger zone</h2>
         <Link
           href="/profile/delete"

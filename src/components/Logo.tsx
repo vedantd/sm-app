@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useOptionalApp } from "@/lib/store";
 import { TwinRooks } from "./Rook";
 
 export function Logo({
-  href = "/",
+  href,
   size = "md",
 }: {
   href?: string;
   size?: "sm" | "md";
 }) {
+  const signedIn = !!useOptionalApp()?.user;
+  href ??= signedIn ? "/games" : "/";
   const rook = size === "sm" ? 22 : 28;
   const text = size === "sm" ? "text-[15px]" : "text-[17px]";
   return (

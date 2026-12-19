@@ -1,7 +1,7 @@
 "use client";
 import { use, useState, useEffect } from "react";
 import Link from "next/link";
-import { PhoneShell, TopBar } from "@/components/PhoneShell";
+import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/Button";
 import { Notice } from "@/components/Flow";
@@ -48,8 +48,8 @@ export default function SharePage({
     return (
       <Notice
         title="Challenge unavailable"
-        href="/inbox"
-        action="My challenges"
+        href="/responses"
+        action="Responses"
       />
     );
   const link = c.linkId ? location.origin + "/c/" + c.linkId : "";
@@ -82,7 +82,14 @@ export default function SharePage({
   }
   return (
     <PhoneShell className="wide">
-      <TopBar center={<Logo />} />
+      <TopBar
+        center={<Logo />}
+        right={
+          <IconButton label="Close" href="/games">
+            ✕
+          </IconButton>
+        }
+      />
       <main className="flow dashboard social-dashboard">
         <div className="social-span flex flex-wrap items-center justify-between gap-3">
           <div>

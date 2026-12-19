@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
-import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
+import { IconButton, PageLoading, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
@@ -130,15 +130,7 @@ function GoogleMark() {
 
 export default function SignInPage() {
   return (
-    <Suspense
-      fallback={
-        <PhoneShell>
-          <div className="flex flex-1 items-center justify-center">
-            Loading…
-          </div>
-        </PhoneShell>
-      }
-    >
+    <Suspense fallback={<PageLoading />}>
       <SignInInner />
     </Suspense>
   );

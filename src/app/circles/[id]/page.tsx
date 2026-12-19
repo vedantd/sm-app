@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
+import { chatUrl, groupChat } from "@/lib/conversations";
 import { Button } from "@/components/Button";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
@@ -115,7 +116,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
       <main className="flow dashboard social-dashboard">
         <div className="social-span flex flex-wrap items-center justify-between gap-4">
           <div>
-            <Link className="eyebrow underline" href={"/chat/group-" + id}>
+            <Link className="eyebrow underline" href={chatUrl(groupChat(id))}>
               ← Back to chat
             </Link>
             <h1 className="title">{c.name}</h1>
@@ -124,7 +125,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               {c.archived ? "Archived" : "Private group"}
             </p>
           </div>
-          <Button className="!w-auto" href={"/chat/group-" + id}>
+          <Button className="!w-auto" href={chatUrl(groupChat(id))}>
             Open chat ↗
           </Button>
         </div>
@@ -222,6 +223,9 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
             <>
               <div className="panel space-y-3">
                 <h2 className="text-lg font-bold">Invite friends</h2>
+                {!potential.length && (
+                  <p className="sub">All your friends are already in this group.</p>
+                )}
                 {potential.map((p) => (
                   <label className="flex items-center gap-2" key={p.id}>
                     <input

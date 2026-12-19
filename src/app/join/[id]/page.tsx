@@ -1,6 +1,7 @@
 "use client";
 import { use } from "react";
 import { useApp } from "@/lib/store";
+import { chatUrl, groupChat } from "@/lib/conversations";
 import { Flow } from "@/components/Flow";
 import { Button } from "@/components/Button";
 import { Rook } from "@/components/Rook";
@@ -27,7 +28,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               Sign in to join
             </Button>
           ) : c.status ? (
-            <Button href={"/chat/group-" + c.id}>Open group</Button>
+            <Button href={chatUrl(groupChat(c.id))}>Open group</Button>
           ) : (
             <Button
               disabled={busy}
@@ -35,7 +36,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
                 const result = await run<string>("circleRequest", {
                   invite: id,
                 });
-                if (result) router.push("/chat/group-" + result);
+                if (result) router.push(chatUrl(groupChat(result)));
               }}
             >
               Request to join

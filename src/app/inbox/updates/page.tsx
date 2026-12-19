@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { Flow } from "@/components/Flow";
 import { useApp } from "@/lib/store";
+import { destination } from "@/lib/navigation";
 import { Status, useSocialAction } from "@/components/social/Controls";
 export default function Updates() {
   const { activity, players } = useApp(),
@@ -21,7 +22,7 @@ export default function Updates() {
       {activity.map((n) => (
         <Link
           key={n.id}
-          href={n.href}
+          href={destination(n.href)}
           onClick={() => void run("readActivity", { id: n.id })}
           className={"panel block " + (!n.read ? "!bg-lime" : "")}
         >

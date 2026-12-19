@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Flow, Feedback, message, Notice } from "@/components/Flow";
 import { Button } from "@/components/Button";
+import { PageLoading } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { nameError, normalizeName } from "@/lib/challenges";
 import { destination } from "@/lib/navigation";
@@ -186,7 +187,7 @@ function Username() {
 }
 export default function Page() {
   return (
-    <Suspense>
+    <Suspense fallback={<PageLoading />}>
       <Username />
     </Suspense>
   );

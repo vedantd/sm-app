@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useApp } from "@/lib/store";
+import { chatUrl, groupChat, personChat } from "@/lib/conversations";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
@@ -153,13 +154,13 @@ function RequestRow({ request: r }: { request: SocialRequest }) {
       {!pending && r.status === "accepted" && r.kind === "friend" && (
         <Link
           className="request-result-link"
-          href={"/chat/person-" + r.person.id}
+          href={chatUrl(personChat(r.person.id))}
         >
           Open chat ↗
         </Link>
       )}
       {!pending && r.status === "accepted" && group?.accessible && (
-        <Link className="request-result-link" href={"/chat/group-" + group.id}>
+        <Link className="request-result-link" href={chatUrl(groupChat(group.id))}>
           Open group ↗
         </Link>
       )}
