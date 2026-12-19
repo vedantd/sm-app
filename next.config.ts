@@ -14,6 +14,9 @@ if (process.env.VERCEL_ENV === "production" && process.env.NEXT_PUBLIC_SAMEMOVE_
   }
 }
 const nextConfig: NextConfig = {
+  // Next's default unfurler list plus chat apps it misses, so link previews get metadata in the first HTML.
+  htmlLimitedBots:
+    /[\w-]-Google|Google-[\w-]|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight|TelegramBot|Snapchat|Pinterest|Embedly|iframely|Mastodon|Bluesky|Cardyb|SignalBot|Viber|Google-InspectionTool/i,
   headers() {
     return [{source: "/:path*", headers: [
       {key: "Referrer-Policy", value: "no-referrer"},

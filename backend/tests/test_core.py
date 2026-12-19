@@ -117,6 +117,10 @@ async def test_external_loop_and_races(app):
         for spoiler in ["answerUci", "answerSan", "gamePgn", "PRIVATE_NOTE", "replies", "plyIndex", "sourceUrl"]:
             assert spoiler not in preview.text
         assert (await anonymous.post(base + "/accept")).status_code == 401
+        assert (await anonymous.post(base + "/events", json={"kind": "open", "source": "wa"})).status_code == 204
+        assert (await anonymous.post(base + "/events", json={"kind": "signin", "source": "bogus"})).status_code == 204
+        assert (await anonymous.post(base + "/events", json={"kind": "played"})).status_code == 422
+        assert (await anonymous.post("/api/v1/shares/00000000-0000-0000-0000-000000000000/events", json={"kind": "open"})).status_code == 204
         assert (await b.post(base + "/attempts", json={"uci":"g1f3"})).status_code == 409
         accepted = await b.post(base + "/accept")
         assert accepted.status_code == 200 and accepted.json()["share"]["state"] == "preview"
@@ -130,15 +134,24 @@ async def test_external_loop_and_races(app):
         assert (await other.get(f"/api/v1/responses/{cid}")).status_code == 404
         tracking = (await a.get(f"/api/v1/responses/{cid}")).json()
         assert len(tracking["replies"]) == 1 and tracking["replies"][0]["playerId"] == bob
+        owned = next(c for c in (await a.get("/api/v1/bootstrap")).json()["challenges"] if c["token"] == cid)
+        assert owned["linkStats"] == {"opens": 1, "signins": 1, "accepted": 1, "played": 1, "bySource": {"wa": 1}}
+        assert "linkStats" not in (await b.get("/api/v1/bootstrap?token=" + sid)).json()["current"]
         assert (await a.delete(f"/api/v1/challenges/{cid}/shares/link")).status_code == 204
-        assert (await other.get(base)).status_code == 404
+        gone = await other.get(base)
+        assert gone.status_code == 410 and gone.json()["detail"]["creator"] == "alice_" + suffix
+        assert "fen" not in gone.text and "question" not in gone.text
+        closed_view = (await other.get("/api/v1/bootstrap?token=" + sid)).json()
+        assert "current" not in closed_view and closed_view["closedShare"] == {"token": sid, "creator": "alice_" + suffix}
+        assert (await anonymous.get(base)).status_code == 410
+        assert "closedShare" not in (await other.get("/api/v1/bootstrap?token=00000000-0000-0000-0000-000000000000")).json()
         assert (await b.get(base)).json()["state"] == "reveal"
         rotated = (await a.post(f"/api/v1/challenges/{cid}/shares/link")).json()["shareId"]
         assert rotated != sid
         posted = await b.post(f"/api/v1/shares/{rotated}/accept")
         assert posted.json()["share"]["attemptId"] == success["attemptId"]
         assert (await a.post(f"/api/v1/challenges/{cid}/close")).status_code == 200
-        assert (await other.post(f"/api/v1/shares/{rotated}/accept")).status_code == 404
+        assert (await other.post(f"/api/v1/shares/{rotated}/accept")).status_code == 410
         assert (await b.get(f"/api/v1/shares/{rotated}")).json()["state"] == "reveal"
         assert (await a.post(f"/api/v1/responses/{cid}/read", json={"attemptIds":[success["attemptId"]]})).status_code == 204
         async with app.state.sessions() as db:

@@ -10,6 +10,7 @@ import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
 import { destination } from "@/lib/navigation";
 import { errorText } from "@/lib/errors";
+import { InAppNotice } from "@/components/InAppNotice";
 
 function SignInInner() {
   const router = useRouter();
@@ -68,6 +69,7 @@ function SignInInner() {
         </p>
 
         <div className="mt-auto pt-6 space-y-4">
+          {google && <InAppNotice />}
           {params.get("error") && (
             <p className="feedback" role="alert">
               {errorText(params.get("error") || "OAUTH_CANCELLED")}

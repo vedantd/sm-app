@@ -2,7 +2,6 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Square } from "chess.js";
 import { Button } from "@/components/Button";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
 import { Logo } from "@/components/Logo";
@@ -15,6 +14,9 @@ import { errorMessage } from "@/lib/errors";
 import type { ChallengeView } from "@/lib/social-types";
 import { v1Mode } from "@/lib/api/compat";
 import { warmEngine } from "@/lib/engine";
+import { clearPending, readPending, restoreMove, savePending, type PickedMove } from "@/lib/pending-move";
+import { trackShare } from "@/lib/share-events";
+import { InAppNotice } from "@/components/InAppNotice";
 
 export default function PlayPage({
   params,
@@ -29,37 +31,52 @@ export default function PlayPage({
   );
 }
 function Play({ challenge }: { challenge: ChallengeView }) {
-  const { lockMove } = useApp(),
+  const { lockMove, user, needsName } = useApp(),
     router = useRouter();
+  const token = challenge.token;
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const [move, setMove] = useState<{
-    from: Square;
-    to: Square;
-    san: string;
-    uci: string;
-    fen: string;
-  } | null>(null);
+  // A move picked before sign-in comes back through ?move= (survives OAuth and a hop to another browser) or this device.
+  const [restored] = useState(() =>
+    restoreMove(challenge.fen, new URLSearchParams(location.search).get("move") ?? readPending(token)),
+  );
+  const [move, setMove] = useState<PickedMove | null>(restored ?? null);
   // V1 grades on the reveal in this browser; load the engine while they think.
   useEffect(() => {
     if (v1Mode) warmEngine();
   }, []);
+  function change() {
+    setMove(null);
+    setError("");
+    clearPending(token);
+  }
   async function onLock() {
     if (busy || !move) return;
+    if (!user) {
+      savePending(token, move.uci);
+      trackShare(token, "signin");
+      const next = "/play/" + token + "?move=" + move.uci;
+      router.push((needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent(next));
+      return;
+    }
     setBusy(true);
     try {
-      await lockMove(challenge.token, move.uci);
-      router.replace("/reveal/" + challenge.token);
+      await lockMove(token, move.uci);
+      clearPending(token);
+      router.replace("/reveal/" + token);
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
     }
   }
-  const hint = move
-    ? "Once you lock it in, your move is shared with " +
-      (challenge.audience || "the sender") +
-      "."
-    : "Select a piece, then its destination.";
+  const san = move?.san.replace(/[+#]$/, "");
+  const hint = !move
+    ? "Select a piece, then its destination."
+    : !user
+      ? "Sign in to lock it in. Your move stays hidden until then."
+      : restored && move === restored
+        ? "You picked this before signing in. Lock it in, or change it."
+        : "Once you lock it in, your move is shared with " + (challenge.audience || "the sender") + ".";
   return (
     <PhoneShell className="wide">
       <TopBar
@@ -121,10 +138,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
               type="button"
               className="text-sm font-bold underline"
               disabled={busy}
-              onClick={() => {
-                setMove(null);
-                setError("");
-              }}
+              onClick={change}
             >
               Change
             </button>
@@ -132,9 +146,20 @@ function Play({ challenge }: { challenge: ChallengeView }) {
         )}
 
         <div className="foot">
+          {!user && move && (
+            <InAppNotice url={location.origin + "/play/" + token + "?move=" + move.uci} />
+          )}
           <Feedback error={error} />
           <Button onClick={onLock} disabled={!move || busy}>
-            {busy ? "Locking…" : error ? "Retry submission" : "Lock in move"}
+            {busy
+              ? "Locking…"
+              : error
+                ? "Retry submission"
+                : !move
+                  ? "Lock in move"
+                  : user
+                    ? "Lock in " + san
+                    : "Sign in to lock in " + san}
             <LockIcon />
           </Button>
           <p className="text-center text-[13px] font-semibold text-ink/55">

@@ -2,7 +2,9 @@ import hashlib
 from datetime import timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, update, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +15,7 @@ from .db import database
 from .errors import fail
 from .games import PositionInput, own_game
 from .social_policy import active_share, attach_delivery, eligible, visible_attempts
+from .share_stats import bump
 from .schemas import AcceptResult, OwnerView, PublishResult, ShareView, SubmitResult
 from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User
 
@@ -26,6 +29,12 @@ class PublishBody(PositionInput):
 class MoveBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     uci: str = Field(pattern=r"^[a-h][1-8][a-h][1-8][qrbn]?$")
+
+
+class EventBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["open", "signin"]
+    source: str = Field(default="", max_length=8, pattern=r"^[a-z]*$")
 
 
 class ReadBody(BaseModel):
@@ -51,7 +60,7 @@ def preview(challenge, share, handle, delivery):
     # Never include answer fields, PGN, raw note, ply index, or source link in preview.
     return {"state": "preview", "token": share.id, "shareId": share.id, "owner": challenge.owner_id,
             "creator": handle, "question": challenge.question, "fen": challenge.fen,
-            "sideToMove": challenge.side_to_move, "moveNumber": challenge.move_number, "audience": "Private link",
+            "sideToMove": challenge.side_to_move, "moveNumber": challenge.move_number, "audience": "Public link",
             "accepted": bool(delivery), "alreadyPlayed": False, "available": True}
 
 
@@ -203,8 +212,23 @@ async def share_view(sid: UUID, request: Request, db: AsyncSession = Depends(dat
         attempt = await db.get(Attempt, delivery.attempt_id)
         return await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)
     if not await active_share(db,share,challenge,user.id if user else None):
-        fail(404, "NOT_FOUND")
+        link_closed(owner)
     return preview(challenge, share, owner.handle, delivery)
+
+
+def link_closed(owner):
+    # Only reached by someone eligible for the share, so naming the sender leaks nothing new.
+    raise HTTPException(410, detail={"code": "LINK_CLOSED", "message": "This position is closed.", "creator": owner.handle})
+
+
+@router.post("/shares/{sid}/events", status_code=204)
+async def share_event(sid: UUID, body: EventBody, db: AsyncSession = Depends(database)):
+    # Anonymous by design (counted before sign-in) and always 204, so it never reveals whether a link exists.
+    share = await db.get(Share, sid)
+    if share and share.kind == "link" and not share.revoked_at:
+        await bump(db, share.id, "opens" if body.kind == "open" else "signins", body.source)
+        await db.commit()
+    return Response(status_code=204)
 
 
 def associate(delivery, attempt):
@@ -225,10 +249,13 @@ async def accept(sid: UUID, request: Request, db: AsyncSession = Depends(databas
         return {"deliveryId": delivery.id, "share": await reveal(db, challenge, share, owner.handle, delivery,
                                                                  await db.get(Attempt, delivery.attempt_id), user.handle)}
     if not await active_share(db,share,challenge,user.id):
-        fail(404,"NOT_FOUND")
+        link_closed(owner)
+    first = delivery is None
     delivery = await attach_delivery(db,share,challenge,user.id)
     if delivery.revoked_at:
         fail(404,"NOT_FOUND")
+    if first and share.kind == "link":
+        await bump(db, share.id, "accepted")
     delivery.read_at, delivery.dismissed_at = now(), None
     if delivery.attempt_id:
         dto = await reveal(db,challenge,share,owner.handle,delivery,await db.get(Attempt,delivery.attempt_id),user.handle)
@@ -262,6 +289,8 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san)
     db.add(attempt)
     await db.flush()
+    if share.kind == "link":
+        await bump(db, share.id, "played")
     candidates = (await db.scalars(select(Delivery).join(Share, Share.id == Delivery.share_id)
         .where(Delivery.challenge_id == challenge.id, Delivery.recipient_id == user.id,
                Delivery.revoked_at.is_(None), Share.revoked_at.is_(None)))).all()

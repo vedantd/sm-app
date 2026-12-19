@@ -126,6 +126,13 @@ export type PositionTracking = {
   everShared: boolean;
   destinations: PositionDestination[];
 };
+export type LinkStats = {
+  opens: number;
+  signins: number;
+  accepted: number;
+  played: number;
+  bySource: Record<string, number>;
+};
 export type ChallengeView = Challenge & {
   audience?: string;
   canonicalId?: string;
@@ -138,6 +145,8 @@ export type ChallengeView = Challenge & {
   unavailableReason?: string;
   sourceUnverified?: boolean;
   tracking?: PositionTracking;
+  /** Public-link funnel totals, owner only. `bySource` counts opens per share channel. */
+  linkStats?: LinkStats;
   /** Engine grades of the moves actually played; only after the viewer plays. */
   evaluation?: Evaluation;
   graded?: boolean;
@@ -189,6 +198,8 @@ export type SocialView = {
   players: Person[];
   challenges: ChallengeView[];
   current?: ChallengeView;
+  /** The requested share exists but is closed; only the sender's handle is disclosed. */
+  closedShare?: { token: string; creator: string };
   friends: Friendship[];
   requests: SocialRequest[];
   blocks: Block[];

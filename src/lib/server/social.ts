@@ -171,7 +171,7 @@ const audience = (db: DB, s: Share) =>
     ? findCircle(db, s.target)?.name || "Circle"
     : s.kind === "direct"
       ? "Private challenge"
-      : "Private link";
+      : "Public link";
 function threadFor(db: DB, s: Share, p: string) {
   return db.threads.find(
     (t) => t.share === s.id && (s.kind === "circle" || t.recipient === p),

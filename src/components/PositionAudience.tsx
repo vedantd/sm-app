@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { CopyField, useSocialAction } from "@/components/social/Controls";
-import type { ChallengeView } from "@/lib/social-types";
+import type { ChallengeView, LinkStats } from "@/lib/social-types";
+import { SOURCES, type Source } from "@/lib/share-links";
 import { chatUrl, groupChat, personChat } from "@/lib/conversations";
 import { audienceLabel, type positionResults } from "@/lib/position-results";
 
@@ -80,10 +81,13 @@ export function WaitingList({ results, c }: { results: Results; c?: ChallengeVie
 export function SharedWith({
   results,
   linkUrl,
+  stats,
 }: {
   results: Results;
   linkUrl?: string;
+  stats?: LinkStats;
 }) {
+  const top = stats && Object.entries(stats.bySource).sort((a, b) => b[1] - a[1])[0];
   return (
     <section className="result-section">
       <h2>Shared with</h2>
@@ -131,10 +135,20 @@ export function SharedWith({
       )}
       {results.openLink && (
         <>
-          <p className="sub">
-            Link tracking only includes players who accept the invitation.
-            Anonymous opens are not counted.
-          </p>
+          {stats ? (
+            <div className="link-funnel" aria-label="Public link funnel">
+              <span><strong>{stats.opens}</strong> opened</span>
+              <span><strong>{stats.signins}</strong> started sign-in</span>
+              <span><strong>{stats.played}</strong> played</span>
+              {top && (
+                <p className="sub w-full">
+                  Most opens from {SOURCES[top[0] as Source] ?? top[0]}.
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="sub">Opens show up here once someone taps the link. No one is identified until they sign in.</p>
+          )}
           {linkUrl && <CopyField value={linkUrl} label="Invitation link" />}
         </>
       )}

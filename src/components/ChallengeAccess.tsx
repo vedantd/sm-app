@@ -10,13 +10,38 @@ import { errorMessage } from "@/lib/errors";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
 
-export function Unavailable({ problem }: { problem: string }) {
+export function Unavailable({
+  problem,
+  sender,
+  id,
+}: {
+  problem: string;
+  sender?: string;
+  id?: string;
+}) {
+  const { user } = useApp();
   const missing = !problem || problem === "Challenge not found";
+  // Friend and group sends are private: signed out, they look missing until the recipient signs in.
+  if (missing && !user && id)
+    return (
+      <Notice
+        title="Sign in to open this position"
+        href={"/sign-in?next=" + encodeURIComponent("/c/" + id)}
+        action="Sign in"
+      >
+        If it was sent to you, it opens right after you sign in.
+      </Notice>
+    );
+  if (missing)
+    return (
+      <Notice title="Position not found" action="Back to SameMove">
+        Check the link or ask your friend to send it again.
+      </Notice>
+    );
   return (
-    <Notice title={missing ? "Position not found" : "This position is closed"} action="Back to SameMove">
-      {missing
-        ? "Check the link or ask your friend to send it again."
-        : "Ask your friend to send you a new one."}
+    <Notice title="This position is closed" href={user ? "/games" : "/"} action="Make your own">
+      {sender ? `Ask @${sender} for a new one, or ` : "Ask your friend for a new one, or "}
+      send your friends a position from one of your own games.
     </Notice>
   );
 }
@@ -30,7 +55,7 @@ export function ChallengeAccess({
   play?: boolean;
   children: (c: ChallengeView, attempt?: Reply) => ReactNode;
 }) {
-  const { challenge, attempt, owner, problem, user } = useChallenge(id);
+  const { challenge, attempt, owner, problem, user, sender } = useChallenge(id);
   const router = useRouter();
   const { act, deliveries, needsName } = useApp();
   const [error, setError] = useState("");
@@ -68,7 +93,9 @@ export function ChallengeAccess({
       : problem
         ? null
         : !user
-          ? (needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent("/play/" + challenge.token)
+          ? play
+            ? null
+            : (needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent("/play/" + challenge.token)
           : pending || shareExisting
             ? null
             : play && attempt
@@ -93,7 +120,7 @@ export function ChallengeAccess({
         </p>
       </PhoneShell>
     );
-  if (!challenge || problem) return <Unavailable problem={problem} />;
+  if (!challenge || problem) return <Unavailable problem={problem} sender={sender} id={id} />;
   if (pending && !error)
     return (
       <PhoneShell>

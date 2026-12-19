@@ -1,9 +1,9 @@
 """Normalized persistence. No session, solution, or provider credential is exposed by ORM serialization."""
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
+    BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index,
     Integer, String, Text, UniqueConstraint, Uuid, func, text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -358,6 +358,18 @@ class RateBucket(Base):
     action: Mapped[str] = mapped_column(String(32), primary_key=True)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
     count: Mapped[int] = mapped_column(Integer, default=1)
+
+class ShareStat(Base):
+    """Daily public-link funnel counters. Aggregates only: no visitor, IP, or device is stored."""
+    __tablename__ = "share_stats"
+    share_id: Mapped[UUID] = mapped_column(ForeignKey("challenge_shares.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    source: Mapped[str] = mapped_column(String(8), primary_key=True, default="")
+    opens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    signins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    accepted: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    played: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
 
 class ProjectionRevision(Base):
     """Single beta invalidation clock (not a data or authorization cache)."""

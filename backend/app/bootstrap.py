@@ -13,6 +13,7 @@ from .models import (Activity, Block, Challenge, ChessHandle, Conversation, Deli
 from .social_policy import active_share, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
 from .games import PLAYED,game_view,draft_view
 from .push import devices as push_devices
+from .share_stats import link_stats
 
 router=APIRouter()
 
@@ -29,7 +30,7 @@ def parse_id(value):
 async def audience(db,s):
     if s.kind=="group":
         return (await db.get(Group,s.group_id)).name
-    return "Personal chat" if s.kind=="direct" else "Private link"
+    return "Personal chat" if s.kind=="direct" else "Public link"
 
 
 def reply(a,h):
@@ -68,6 +69,8 @@ async def challenge_view(db,c,uid,s=None,d=None):
         shares=(await db.scalars(select(Share).where(Share.challenge_id==c.id))).all()
         link=next((s for s in shares if s.kind=="link" and not s.revoked_at),None)
         if link:result["linkId"]=link.id
+        stats=await link_stats(db,[sh.id for sh in shares if sh.kind=="link"])
+        if stats:result["linkStats"]=stats
         if not s:
             destinations=[]
             for sh in shares:
@@ -315,6 +318,10 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
             cv=await challenge_view(db,c,uid,s,d)
             if cv:
                 v["current"]=cv;await person(c.owner_id)
+            elif await eligible(db,s,c,uid,public=True) and not await active_share(db,s,c,uid):
+                sender=await db.get(User,c.owner_id)
+                if sender and sender.status=="active" and sender.handle:
+                    v["closedShare"]={"token":s.id,"creator":sender.handle}
         elif uid:
             c=await db.get(Challenge,parse_id(token))
             if c and c.owner_id==uid:

@@ -40,25 +40,40 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const share=link.split("/").at(-1)!;
     await expect(a.getByRole("link",{name:"WhatsApp"})).toHaveAttribute("href",/https:\/\/wa.me/);
 
-    // Signed-out visitor sees only invitation and a Google sign-in path.
-    await visitor.goto(link);
+    // Link unfurlers get per-link Open Graph and X card tags in the first HTML.
+    const unfurl=await (await visitor.request.get(link,{headers:{"user-agent":"facebookexternalhit/1.1"}})).text();
+    expect(unfurl).toMatch(/<meta property="og:title" content="@[^"]+ sent you a position"/);
+    expect(unfurl).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/c\/[a-f0-9-]+\/opengraph-image/);
+    expect(unfurl).toContain('<meta name="twitter:card" content="summary_large_image"');
+    expect(unfurl).toContain('<meta name="robots" content="noindex, nofollow"');
+    const story=await visitor.request.get(origin+"/c/"+share+"/story");
+    expect(story.headers()["content-type"]).toBe("image/png");
+
+    // A signed-out visitor picks a move first; only locking it in asks for Google.
+    await visitor.goto(link+"?s=wa");
     await expect(visitor.getByRole("link",{name:"Play your move"})).toBeVisible();
+    await expect(visitor).toHaveURL(link);
     const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
     expect((await preview.json()).current.answerUci).toBe("");
     await visitor.getByRole("link",{name:"Play your move"}).click();
+    await visitor.getByRole("button",{name:"e2",exact:true}).click();
+    await visitor.getByRole("button",{name:"e4",exact:true}).click();
+    await visitor.getByRole("button",{name:"Sign in to lock in e4"}).click();
+    await expect(visitor).toHaveURL(/\/sign-in\?next=.*move%3De2e4/);
     await expect(visitor.getByRole("button",{name:"Continue with Google"})).toBeVisible();
 
-    // This seeded session represents a Google callback before username creation.
+    // This seeded session represents a Google callback before username creation; the guest's move survives it.
     await b.goto(link);
     await b.getByRole("link",{name:"Play your move"}).click();
-    await b.getByRole("button",{name:"Continue with Google"}).click();
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Sign in to lock in d4"}).click();
     await expect(b).toHaveURL(/\/username\?next=/);
     await b.getByPlaceholder("@username").fill(data.recipientHandle);
     await b.getByRole("button",{name:"Play the position"}).click();
-    // Opening the board accepts the link share; there is no second confirmation.
-    await b.getByRole("button",{name:"d2",exact:true}).click();
-    await b.getByRole("button",{name:"d4",exact:true}).click();
-    await b.getByRole("button",{name:"Lock in move"}).click();
+    // Back on the board the move is already picked; one tap locks it in (the share is accepted on open).
+    await expect(b.getByText("You picked this before signing in.",{exact:false})).toBeVisible();
+    await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
     await expect(b.getByRole("heading",{name:"Different ideas.",exact:true})).toBeVisible();
     await expect(b.getByText(/You played d4/)).toBeVisible();
@@ -71,12 +86,26 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/responses\//);
     await expect(a.getByText(new RegExp(data.recipientHandle)).first()).toBeVisible();
     await expect(a.getByText("d4",{exact:true}).first()).toBeVisible();
+    // The sender sees the funnel: two opens (one tagged WhatsApp), two sign-in starts, one play.
+    await expect(a.getByLabel("Public link funnel")).toContainText("2 opened");
+    await expect(a.getByLabel("Public link funnel")).toContainText("2 started sign-in");
+    await expect(a.getByLabel("Public link funnel")).toContainText("1 played");
+    await expect(a.getByText("Most opens from WhatsApp.")).toBeVisible();
 
     // A second visit to the same link can only show the locked move.
     await b.goto(link);
     await expect(b.getByRole("link",{name:"See your move"})).toBeVisible();
     await b.getByRole("link",{name:"See your move"}).click();
     await expect(b.getByText(/You played d4/)).toBeVisible();
+
+    // Disabling the link turns it into a closed page that still points newcomers at making their own.
+    await a.getByRole("button",{name:"Disable link"}).click();
+    await a.getByRole("button",{name:"Confirm"}).click();
+    await expect(a.getByRole("button",{name:"Disable link"})).toHaveCount(0);
+    await visitor.goto(link);
+    await expect(visitor.getByRole("heading",{name:"This position is closed"})).toBeVisible();
+    await expect(visitor.getByText(/Ask @\S+ for a new one/)).toBeVisible();
+    await expect(visitor.getByRole("link",{name:"Make your own"})).toBeVisible();
     expect(failures).toEqual([]);
   } finally {
     for(const context of contexts)await context.close().catch(()=>{});
@@ -140,7 +169,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
-    await b.getByRole("button",{name:"Lock in move"}).click();
+    await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b.getByText(/You played d4/)).toBeVisible();
     await c.reload();
     const cCard=c.getByRole("article").filter({hasText:"Group puzzle"});

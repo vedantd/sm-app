@@ -224,7 +224,7 @@ async def test_block_then_refriend_allows_new_direct_delivery(app):
         await cmd(b,"block",target=aid)
         assert (await b.get(f"/api/v1/shares/{original}")).status_code==404
         await cmd(b,"unblock",target=aid)
-        assert (await b.get(f"/api/v1/shares/{original}")).status_code==404
+        assert (await b.get(f"/api/v1/shares/{original}")).status_code==410
         await cmd(a,"friend",target=bid);await cmd(b,"friendAccept",target=aid)
         await send()
         new=(await b.get("/api/v1/bootstrap")).json()["deliveries"][0]["share"]

@@ -152,10 +152,14 @@ export function FriendButton({ person }: { person: Person }) {
 }
 export function CopyField({
   value,
+  copyValue = value,
   label = "Invite link",
+  onCopy,
 }: {
   value: string;
+  copyValue?: string;
   label?: string;
+  onCopy?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
@@ -173,8 +177,9 @@ export function CopyField({
           className="chip shrink-0"
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(value);
+              await navigator.clipboard.writeText(copyValue);
               setCopied(true);
+              onCopy?.();
               setCopyError(false);
             } catch {
               setCopied(false);

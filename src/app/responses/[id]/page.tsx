@@ -382,7 +382,7 @@ function Results({
                       className="chip"
                       href={threadChatHref(chats, t.id) ?? "/inbox"}
                     >
-                      {t.audience === "Private link" ||
+                      {t.audience === "Public link" ||
                       t.audience === "Private challenge"
                         ? "Chat with @" + player?.person.handle
                         : t.audience}
@@ -492,6 +492,7 @@ function Results({
                 <SharedWith
                   results={results}
                   linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined}
+                  stats={c.linkStats}
                 />
               </>
             )}

@@ -59,6 +59,11 @@ body {
   .field { @apply mt-2 block w-full rounded-2xl border-[2.5px] border-ink bg-white px-4 py-3 text-base font-bold shadow-hard-sm focus:outline-violet-deep; }
   .chip { @apply inline-flex min-h-10 items-center justify-center gap-1 rounded-full border-2 border-ink bg-cream-soft px-3 py-2 text-[13px] font-bold transition active:scale-95 disabled:opacity-40; }
   .chip[aria-pressed="true"] { @apply bg-lime shadow-hard-sm; }
+  .chip-dark { @apply bg-ink text-lime; }
+  .in-app-notice { @apply flex w-full flex-col gap-2 rounded-2xl border-[2.5px] border-ink bg-cream p-3 text-left text-ink shadow-hard-sm; }
+  .in-app-notice.is-compact { @apply gap-1.5 p-2.5; }
+  .in-app-notice .chip { @apply min-h-9 py-1 text-xs; }
+  .link-funnel { @apply flex flex-wrap gap-x-3 gap-y-1 rounded-xl border-2 border-ink/15 bg-cream-soft px-3 py-2 text-sm; }
   .feedback { @apply flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-coral-soft p-3 text-sm font-semibold; color: var(--error-ink); }
   .feedback-action { @apply rounded-full border-2 border-ink bg-cream px-3 py-1 text-xs font-extrabold text-ink; }
   .foot { @apply mt-auto space-y-3 pt-3; }
@@ -263,6 +268,7 @@ body {
 :focus-visible { outline: 3px solid #6844ce; outline-offset: 3px; }
 @media (hover:hover) {
   .chip:not(:disabled):hover, .web-header nav a:hover { background-color: #e5dbff; }
+  .chip.chip-dark:not(:disabled):hover { background-color: var(--ink); }
   .board-stage button:enabled[aria-label]:hover { box-shadow: inset 0 0 0 3px var(--ink); }
 }
 .board-stage button:focus-visible { outline-offset: -4px; z-index: 1; }

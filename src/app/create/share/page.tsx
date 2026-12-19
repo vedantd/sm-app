@@ -7,7 +7,6 @@ import { Button } from "@/components/Button";
 import { Notice } from "@/components/Flow";
 import { Rook } from "@/components/Rook";
 import {
-  CopyField,
   Status,
   useSocialAction,
 } from "@/components/social/Controls";
@@ -15,7 +14,7 @@ import { SHARE_TARGET_KEY, useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import { PushPrompt } from "@/components/PushPrompt";
-import { TAGLINE } from "@/lib/copy";
+import { PublicLinkShare } from "@/components/PublicLinkShare";
 
 /** The last private destination, per user, offered as the default next time. */
 const lastKey = (user: string) => "samemove-last-destination:" + user;
@@ -33,7 +32,6 @@ export default function SharePage({
   const [people, setPeople] = useState<string[]>([]),
     [groups, setGroups] = useState<string[]>([]),
     [query, setQuery] = useState(""),
-    [done, setDone] = useState(false),
     [played, setPlayed] = useState<string[]>([]),
     [sentOnce, setSentOnce] = useState(false),
     [picking, setPicking] = useState(true),
@@ -77,7 +75,6 @@ export default function SharePage({
       />
     );
   const link = c.linkId ? location.origin + "/c/" + c.linkId : "";
-  const text = "What would you play? " + TAGLINE;
   const chosenFriends = availableFriends.filter((p) => people.includes(p.id));
   const chosenGroups = availableCircles.filter((g) => groups.includes(g.id));
   const chosen = [
@@ -252,42 +249,11 @@ export default function SharePage({
               <p className="share-option-kicker">🔗 Public link</p>
               <h2 className="section-title">Anyone with the link</h2>
               <p className="sub">
-                Anyone with the link can sign in and play. Post it anywhere; you only see moves from people who sign in.
+                Anyone with the link can pick a move, then signs in to lock it in. Post it anywhere; you see opens here and moves from everyone who signs in.
               </p>
             </div>
-            {link ? (
-              <>
-                <CopyField label="Share link" value={link} />
-                <Button
-                  variant="secondary"
-                  onClick={async () => {
-                    if (navigator.share) {
-                      try {
-                        await navigator.share({ title: "SameMove", text, url: link });
-                      } catch {
-                        setDone(true);
-                      }
-                    } else setDone(true);
-                  }}
-                >
-                  Share link
-                </Button>
-                <div className="flex flex-wrap gap-2">
-                  {done && (
-                    <a className="chip" href={"sms:?body=" + encodeURIComponent(text + " " + link)}>
-                      Messages
-                    </a>
-                  )}
-                  <a
-                    className="chip"
-                    rel="noreferrer"
-                    target="_blank"
-                    href={"https://wa.me/?text=" + encodeURIComponent(text + " " + link)}
-                  >
-                    WhatsApp <span aria-hidden>↗</span>
-                  </a>
-                </div>
-              </>
+            {link && c.linkId ? (
+              <PublicLinkShare linkId={c.linkId} link={link} creator={user?.handle} question={c.question} />
             ) : (
               <>
                 <Status error={linkAction.error} notice="" />
