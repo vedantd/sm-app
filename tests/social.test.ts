@@ -283,3 +283,27 @@ test("sample challenge is safe before a move", () => {
     "",
   );
 });
+
+test("resolving a request clears its unread state, and circle mute suppresses move notifications", () => {
+  const { db, a, b } = setup();
+  action(db, a, "friend", { target: b });
+  assert.equal(view(db, b, {}, config).unread, 1);
+  action(db, b, "friendAccept", { target: a });
+  assert.equal(view(db, b, {}, config).unread, 0);
+  const circle = action(db, a, "circleCreate", {
+    name: "Quiet blitz",
+    targets: [b],
+  });
+  action(db, b, "circleAnswer", { circle, accept: true });
+  assert.equal(view(db, b, {}, config).unread, 0);
+  action(db, a, "circleMute", { circle, mute: true });
+  const ch = publish(db, a);
+  action(db, a, "send", { challenge: ch, circles: [circle] });
+  const s = share(db, ch, "circle", circle);
+  action(db, b, "lock", { share: s, uci: answer(db, ch) });
+  assert.equal(
+    view(db, a, {}, config).activity.some((n) => n.kind === "move"),
+    false,
+  );
+  assert.equal(view(db, a, {}, config).challenges[0].replies.length, 1);
+});

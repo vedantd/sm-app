@@ -6,6 +6,7 @@ import { Replay } from "@/components/Replay";
 import { sampleReplies } from "@/lib/sample-replies";
 import { useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
+import { FriendButton, PersonRow } from "@/components/social/Controls";
 
 export default function RepliesPage({
   params,
@@ -89,9 +90,23 @@ export default function RepliesPage({
               </Button>
             ))}
           {!!c.replies.length && (
-            <Button variant="secondary" href={"/circles?from=" + id}>
-              Start a circle with these players
-            </Button>
+            <>
+              <div className="panel divide-y divide-ink/15">
+                {c.replies.map((r) => (
+                  <PersonRow
+                    key={r.playerId}
+                    person={{ id: r.playerId, handle: r.handle }}
+                  >
+                    <FriendButton
+                      person={{ id: r.playerId, handle: r.handle }}
+                    />
+                  </PersonRow>
+                ))}
+              </div>
+              <Button variant="secondary" href={"/circles?from=" + id}>
+                Start a circle with these players
+              </Button>
+            </>
           )}
         </div>
       )}

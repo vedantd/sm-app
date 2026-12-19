@@ -38,7 +38,7 @@ export function WebHeader({
                 {href === "/inbox" && unread > 0 && (
                   <span
                     className="ml-2 rounded-full bg-coral px-2 font-mono text-sm"
-                    aria-label={unread + " unread replies"}
+                    aria-label={unread + " unread activities"}
                   >
                     {unread}
                   </span>

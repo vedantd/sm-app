@@ -724,6 +724,9 @@ export function mutate(
       if (f?.status === "declined" && f.at > now() - 7 * 86400000)
         fail("This request was recently declined.");
       if (f?.status === "pending") {
+        for (const n of db.activity)
+          if (n.player === p && n.actor === u && n.kind === "friend")
+            n.read = true;
         f.status = "accepted";
         notify(db, u, p, "friend", "accepted your friend request", "/people");
         return {};
@@ -753,6 +756,9 @@ export function mutate(
       if (action === "friendAccept" || action === "friendDecline") {
         if (f.to !== p || f.status !== "pending" || blocked(db, p, u))
           fail("Request unavailable.");
+        for (const n of db.activity)
+          if (n.player === p && n.actor === u && n.kind === "friend")
+            n.read = true;
         f.status = action === "friendAccept" ? "accepted" : "declined";
         f.at = now();
         if (f.status === "accepted")
@@ -865,6 +871,13 @@ export function mutate(
         c.members.find((m) => m.player === p && m.status === "invited"),
       );
       if (c.archived || blocked(db, p, c.owner)) fail("Circle unavailable.");
+      for (const n of db.activity)
+        if (
+          n.player === p &&
+          n.kind === "circle" &&
+          n.href === "/circles/" + c.id
+        )
+          n.read = true;
       m.status = input.accept === true ? "active" : "left";
       if (m.status === "active") {
         m.joinedAt = now();
@@ -887,7 +900,24 @@ export function mutate(
         ),
       );
       if (blocked(db, p, m.player)) fail("Player unavailable.");
+      for (const n of db.activity)
+        if (
+          n.player === p &&
+          n.actor === m.player &&
+          n.kind === "circle" &&
+          n.href === "/circles/" + c.id
+        )
+          n.read = true;
       m.status = input.accept === true ? "active" : "left";
+      if (m.status === "active")
+        notify(
+          db,
+          m.player,
+          p,
+          "circle",
+          "approved your request to join " + c.name,
+          "/circles/" + c.id,
+        );
       if (m.status === "active") m.joinedAt = now();
       return {};
     }
@@ -1083,7 +1113,11 @@ export function mutate(
         "move",
         "played your challenge",
         "/inbox/" + c.token,
-        { share: s.id, thread: d.thread },
+        {
+          share: s.id,
+          thread: d.thread,
+          circle: s.kind === "circle" ? s.target : undefined,
+        },
       );
       return {};
     }

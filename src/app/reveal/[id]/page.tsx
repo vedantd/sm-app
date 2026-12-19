@@ -9,6 +9,8 @@ import { Sparkle } from "@/components/Sparkles";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
 import { FriendButton } from "@/components/social/Controls";
+import { useApp } from "@/lib/store";
+import { relationship } from "@/lib/social-types";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -19,6 +21,15 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
+  const { deliveries, friends: relationships, user } = useApp();
+  const circle = deliveries.find((d) => d.share === c.token)?.circleId;
+  const isFriend =
+    relationship(relationships, user!.id, c.owner)?.status === "accepted";
+  const sendBack = circle
+    ? "/games?circle=" + circle
+    : isFriend
+      ? "/games?friend=" + c.owner
+      : "/games";
   const same = c.answerUci === mine.uci;
   const friends = c.replies.filter((r) => r.playerId !== mine.playerId);
   const match = friends.find((r) => r.uci === mine.uci);
@@ -92,13 +103,15 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
             Join the discussion ↗
           </Button>
         )}
-        <div className="panel text-left space-y-2">
-          <p className="eyebrow">Play with them again</p>
-          <FriendButton person={{ id: c.owner, handle: c.creator }} />
-        </div>
+        {!c.owner.startsWith("sample-") && (
+          <div className="panel text-left space-y-2">
+            <p className="eyebrow">Play with them again</p>
+            <FriendButton person={{ id: c.owner, handle: c.creator }} />
+          </div>
+        )}
         <div className="foot">
           <Button href={"/ending/" + c.token}>See how it ended →</Button>
-          <Button href="/games" variant="ghost">
+          <Button href={sendBack} variant="ghost">
             ↩ Send one back
           </Button>
         </div>

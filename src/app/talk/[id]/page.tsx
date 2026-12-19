@@ -10,16 +10,31 @@ import {
 } from "@/components/social/Controls";
 import Link from "next/link";
 import { Rook } from "@/components/Rook";
+import { relationship } from "@/lib/social-types";
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params),
-    { threads, user, act } = useApp(),
+    { threads, user, act, activity, friends, deliveries } = useApp(),
     t = threads.find((t) => t.id === id);
   const { run, busy, error, notice } = useSocialAction();
   const [draft, setDraft] = useState("");
   const hasThread = !!t;
+  const unread = activity
+    .filter((n) => n.thread === id && !n.read)
+    .map((n) => n.id)
+    .join(",");
   useEffect(() => {
-    if (hasThread) void act("readActivity", { thread: id }).catch(() => {});
-  }, [id, hasThread, act]);
+    if (hasThread && unread)
+      void act("readActivity", { thread: id }).catch(() => {});
+  }, [id, hasThread, unread, act]);
+  const circle = deliveries.find((d) => d.share === t?.share)?.circleId;
+  const other = t?.members.find((m) => m.id !== user?.id);
+  const sendAgain = circle
+    ? "/games?circle=" + circle
+    : other &&
+        user &&
+        relationship(friends, user.id, other.id)?.status === "accepted"
+      ? "/games?friend=" + other.id
+      : "/games";
   return (
     <Flow back="/inbox">
       {t ? (
@@ -140,6 +155,9 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
               ? "Unmute discussion"
               : "Mute discussion"}
           </button>
+          <Button href={sendAgain} variant="secondary">
+            Send another position ↗
+          </Button>
           <ReportButton subject={"thread:" + id} />
         </>
       ) : (
