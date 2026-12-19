@@ -19,6 +19,7 @@ export type TrackedPlayer = {
   destinations: PositionDestination[];
   reply?: Reply;
 };
+export type RespondedPlayer = TrackedPlayer & { reply: Reply };
 
 export function positionResults(c: ChallengeView) {
   const destinations = c.tracking?.destinations ?? [];
@@ -54,10 +55,10 @@ export function positionResults(c: ChallengeView) {
   }
   const all = [...players.values()];
   const responses = all
-    .filter((p) => !!p.reply)
+    .filter((p): p is RespondedPlayer => !!p.reply)
     .sort(
       (a, b) =>
-        (b.reply!.at ?? 0) - (a.reply!.at ?? 0) ||
+        (b.reply.at ?? 0) - (a.reply.at ?? 0) ||
         a.person.handle.localeCompare(b.person.handle),
     );
   const waiting = all
@@ -68,8 +69,8 @@ export function positionResults(c: ChallengeView) {
         a.person.handle.localeCompare(b.person.handle),
     );
   const unavailablePlayers = all.filter((p) => p.status === "unavailable");
-  const unread = responses.filter((r) => !r.reply!.read).length;
-  const matched = responses.filter((r) => r.reply!.uci === c.answerUci).length;
+  const unread = responses.filter((r) => !r.reply.read).length;
+  const matched = responses.filter((r) => r.reply.uci === c.answerUci).length;
   const openLink = destinations.some((d) => d.kind === "link" && d.open);
   const closed = !!unavailable(c);
   const notShared = !c.tracking?.everShared && !destinations.length;
@@ -78,7 +79,7 @@ export function positionResults(c: ChallengeView) {
   const latest = Math.max(
     c.createdAt ?? 0,
     lastShared,
-    ...responses.map((r) => r.reply!.at ?? 0),
+    ...responses.map((r) => r.reply.at ?? 0),
   );
   return {
     destinations,

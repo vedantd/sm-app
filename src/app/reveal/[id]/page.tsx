@@ -115,7 +115,7 @@ function ClassicReveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           [c.creator, c.answerSan],
           ...friends.map((r) => [r.handle, r.san]),
         ].map(([name, move], i) => (
-          <div key={i} className="flex items-center gap-3 py-2">
+          <div key={i + ":" + name} className="flex items-center gap-3 py-2">
             <Rook
               size={32}
               color={i === 0 ? "lime" : i === 1 ? "violet" : "coral"}

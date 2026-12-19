@@ -6,7 +6,7 @@ import { chatUrl, groupChat, personChat } from "@/lib/conversations";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { TabHeader } from "@/components/TabHeader";
-import { ChatAvatar } from "./ChatInbox";
+import { ChatAvatar } from "./ChatAvatar";
 import { Status, useSocialAction } from "./Controls";
 import { pendingRequests, type SocialRequest } from "@/lib/social-types";
 

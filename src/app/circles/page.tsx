@@ -6,7 +6,7 @@ import { Flow } from "@/components/Flow";
 import { Button } from "@/components/Button";
 import { PageLoading } from "@/components/PhoneShell";
 import { Status, useSocialAction } from "@/components/social/Controls";
-import { ChatAvatar } from "@/components/social/ChatInbox";
+import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { chatUrl, groupChat } from "@/lib/conversations";
 import { normalizeName } from "@/lib/challenges";
 

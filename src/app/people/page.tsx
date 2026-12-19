@@ -9,7 +9,7 @@ import { TabHeader } from "@/components/TabHeader";
 import { Button } from "@/components/Button";
 import { CopyField } from "@/components/social/Controls";
 import { RequestLinks } from "@/components/social/RequestCenter";
-import { ChatAvatar } from "@/components/social/ChatInbox";
+import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { normalizeName } from "@/lib/challenges";
 import { personChat, chatUrl } from "@/lib/conversations";
 export default function People() {

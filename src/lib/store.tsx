@@ -5,6 +5,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -98,10 +100,12 @@ function headers() {
 function useSocialApp() {
   const path = usePathname();
   const pathRef = useRef(path);
-  pathRef.current = path;
   const [data, setData] = useState<SocialView>(emptyView);
   const dataRef = useRef(data);
-  dataRef.current = data;
+  useLayoutEffect(() => {
+    pathRef.current = path;
+    dataRef.current = data;
+  }, [path, data]);
   const [workspace, setWorkspace] = useState<Workspace>({ games: [] });
   const [ready, setReady] = useState(false),
     [error, setError] = useState(""),
@@ -330,17 +334,29 @@ function useSocialApp() {
     },
     [apply, refresh],
   );
-  const signIn = (handle: string, existing: boolean, password?: string) =>
-    act(data.needsName ? "name" : "demoLogin", { handle, existing, password });
-  const signOut = () => act("logout");
-  const signOutAll = () => act("logoutAll");
-  const editProfile = (patch: Partial<Omit<Player, "id">>) =>
-    act(
-      "profile",
-      Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? null])),
-    );
-  const deleteProfile = (confirm: string) => act("delete", { confirm });
-  async function clearWorkspace() {
+  const needsName = data.needsName;
+  const signIn = useCallback(
+    (handle: string, existing: boolean, password?: string) =>
+      act(needsName ? "name" : "demoLogin", { handle, existing, password }),
+    [act, needsName],
+  );
+  const signOut = useCallback(() => act("logout"), [act]);
+  const signOutAll = useCallback(() => act("logoutAll"), [act]);
+  const editProfile = useCallback(
+    (patch: Partial<Omit<Player, "id">>) =>
+      act(
+        "profile",
+        Object.fromEntries(
+          Object.entries(patch).map(([k, v]) => [k, v ?? null]),
+        ),
+      ),
+    [act],
+  );
+  const deleteProfile = useCallback(
+    (confirm: string) => act("delete", { confirm }),
+    [act],
+  );
+  const clearWorkspace = useCallback(async () => {
     if (v1Mode) {
       await draftQueue.current;
       await v1Request("/me/workspace", "DELETE");
@@ -349,8 +365,8 @@ function useSocialApp() {
     }
     clearLocal(currentId.current);
     setWorkspace({ games: [] });
-  }
-  function save(patch: Partial<Workspace>) {
+  }, [refresh]);
+  const save = useCallback((patch: Partial<Workspace>) => {
     const next = { ...workspace, ...patch };
     if (v1Mode) {
       setWorkspace(next);
@@ -396,36 +412,62 @@ function useSocialApp() {
       );
     } catch {}
     setWorkspace(next);
-  }
-  const publish = (draft: Draft) => act<string>("publish", { draft });
-  const lockMove = (share: string, uci: string) => act("lock", { share, uci });
+  }, [workspace]);
+  const publish = useCallback(
+    (draft: Draft) => act<string>("publish", { draft }),
+    [act],
+  );
+  const lockMove = useCallback(
+    (share: string, uci: string) => act("lock", { share, uci }),
+    [act],
+  );
   const manage = useCallback(
     (challenge: string, action: "read" | "revoke") =>
       act(action === "read" ? "readChallenge" : "revoke", { challenge }),
     [act],
   );
-  const sent = data.challenges.filter(
-    (c) => c.owner === data.user?.id && !c.shareId,
+  const isReady = ready && endpoint(loaded) === endpoint(path);
+  return useMemo(
+    () => ({
+      ...data,
+      ...workspace,
+      sent: data.challenges.filter(
+        (c) => c.owner === data.user?.id && !c.shareId,
+      ),
+      ready: isReady,
+      error,
+      refresh,
+      act,
+      signIn,
+      signOut,
+      signOutAll,
+      clearWorkspace,
+      editProfile,
+      deleteProfile,
+      save,
+      publish,
+      lockMove,
+      manage,
+    }),
+    [
+      data,
+      workspace,
+      isReady,
+      error,
+      refresh,
+      act,
+      signIn,
+      signOut,
+      signOutAll,
+      clearWorkspace,
+      editProfile,
+      deleteProfile,
+      save,
+      publish,
+      lockMove,
+      manage,
+    ],
   );
-  return {
-    ...data,
-    ...workspace,
-    sent,
-    ready: ready && endpoint(loaded) === endpoint(path),
-    error,
-    refresh,
-    act,
-    signIn,
-    signOut,
-    signOutAll,
-    clearWorkspace,
-    editProfile,
-    deleteProfile,
-    save,
-    publish,
-    lockMove,
-    manage,
-  };
 }
 const Context = createContext<ReturnType<typeof useSocialApp> | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {

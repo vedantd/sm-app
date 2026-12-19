@@ -160,7 +160,7 @@ export function BestLine({
         <>
           <ol className="best-line-moves" aria-label={(alt ? "Line after " + alt.san : "Best line") + " moves"}>
             {moves.map((m, i) => (
-              <li key={i}>
+              <li key={m.before + m.uci}>
                 {(m.color === "w" || i === 0) && (
                   <span className="best-line-number">
                     {m.number}

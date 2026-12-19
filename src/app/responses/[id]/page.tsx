@@ -8,8 +8,8 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { ChessBoard } from "@/components/ChessBoard";
 import { Timeline } from "@/components/Timeline";
-import { ChatAvatar } from "@/components/social/ChatInbox";
-import { CopyField, FriendButton } from "@/components/social/Controls";
+import { ChatAvatar } from "@/components/social/ChatAvatar";
+import { FriendButton } from "@/components/social/Controls";
 import { sampleReplies } from "@/lib/sample-replies";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
@@ -20,6 +20,7 @@ import { formatScore, found, verdict, type Participant } from "@/lib/grading";
 import { BestLine } from "@/components/BestLine";
 import { EvalChart, GradeBadge } from "@/components/Grades";
 import { GameAnalysis } from "@/components/GameAnalysis";
+import { SharedWith, WaitingList } from "@/components/PositionAudience";
 import {
   audienceLabel,
   positionResults,
@@ -27,13 +28,7 @@ import {
 } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
 import type { ChallengeView } from "@/lib/social-types";
-import {
-  buildConversations,
-  chatUrl,
-  groupChat,
-  personChat,
-  threadChatHref,
-} from "@/lib/conversations";
+import { buildConversations, threadChatHref } from "@/lib/conversations";
 
 type Mode = "position" | "best" | "your" | "friend" | "compare" | "game";
 export default function RepliesPage({
@@ -119,7 +114,7 @@ function Results({
   const autoEngine = v1Mode && !sample && results.responses.length > 0;
   const local = useLocalEvaluation(
     c,
-    results.responses.map((p) => p.reply!.uci),
+    results.responses.map((p) => p.reply.uci),
     localEngine || autoEngine,
   );
   const ev = local.evaluation;
@@ -187,20 +182,20 @@ function Results({
     ...results.responses.map((p) => ({
       id: p.person.id,
       handle: p.person.handle,
-      uci: p.reply!.uci,
+      uci: p.reply.uci,
     })),
   ];
   const outcome = ev && verdict(ev, everyone, c.owner, c.token);
   const engineFound = ev
-    ? results.responses.filter((p) => found(ev.grades[p.reply!.uci])).length
+    ? results.responses.filter((p) => found(ev.grades[p.reply.uci])).length
     : 0;
   const matches = reply?.uci === c.answerUci;
   const filtered = results.responses.filter(
     (p) =>
       filter === "all" ||
       (filter === "same"
-        ? p.reply!.uci === c.answerUci
-        : p.reply!.uci !== c.answerUci),
+        ? p.reply.uci === c.answerUci
+        : p.reply.uci !== c.answerUci),
   );
   const tabs: { id: Mode; label: string }[] = [
     { id: "position", label: "Position" },
@@ -336,7 +331,7 @@ function Results({
                 >
                   {results.responses.map((p) => (
                     <option key={p.person.id} value={p.person.id}>
-                      @{p.person.handle} · {p.reply!.san}
+                      @{p.person.handle} · {p.reply.san}
                     </option>
                   ))}
                 </select>
@@ -521,17 +516,17 @@ function Results({
                   <div className="min-w-0 flex-1">
                     <div className="result-person-name">
                       @{p.person.handle}{" "}
-                      {(newPlayers.has(p.person.id) || !p.reply!.read) && (
+                      {(newPlayers.has(p.person.id) || !p.reply.read) && (
                         <span className="pill pill-new">
                           New
                         </span>
                       )}
                     </div>
                     <p className="position-meta">
-                      {p.reply!.uci === c.answerUci
+                      {p.reply.uci === c.answerUci
                         ? "Same move"
                         : "Different move"}
-                      {p.reply!.at ? " · " + resultDate(p.reply!.at) : ""}
+                      {p.reply.at ? " · " + resultDate(p.reply.at) : ""}
                     </p>
                     {p.destinations.length > 0 && (
                       <p className="position-meta truncate">
@@ -548,8 +543,8 @@ function Results({
                       </p>
                     )}
                   </div>
-                  <GradeBadge grade={ev?.grades[p.reply!.uci]} />
-                  <strong className="result-row-san">{p.reply!.san}</strong>
+                  <GradeBadge grade={ev?.grades[p.reply.uci]} />
+                  <strong className="result-row-san">{p.reply.san}</strong>
                   <span aria-hidden>›</span>
                 </button>
               ))}
@@ -582,108 +577,11 @@ function Results({
             </section>
             {!sample && (
               <>
-                <section className="result-section">
-                  <h2>
-                    Waiting <span>{results.waiting.length}</span>
-                  </h2>
-                  {results.waiting.map((p) => (
-                    <div className="result-waiting-row" key={p.person.id}>
-                      <ChatAvatar title={p.person.handle} small />
-                      <div className="min-w-0 flex-1">
-                        <strong>@{p.person.handle}</strong>
-                        <p className="position-meta truncate">
-                          {p.destinations.map(audienceLabel).join(" · ")}
-                        </p>
-                      </div>
-                      <span className="pill">
-                        {p.status === "opened" ? "Seen" : "Awaiting move"}
-                      </span>
-                    </div>
-                  ))}
-                  {!results.waiting.length && (
-                    <p className="sub">
-                      {results.openLink
-                        ? "No one waiting."
-                        : "No one waiting."}
-                    </p>
-                  )}
-                  {results.unavailablePlayers.length > 0 && (
-                    <details>
-                      <summary className="text-sm font-bold">
-                        {results.unavailablePlayers.length} no longer able to
-                        play
-                      </summary>
-                      {results.unavailablePlayers.map((p) => (
-                        <p key={p.person.id} className="sub mt-2">
-                          @{p.person.handle}
-                        </p>
-                      ))}
-                    </details>
-                  )}
-                </section>
-                <section className="result-section">
-                  <h2>Shared with</h2>
-                  {results.destinations.map((d) => (
-                    <div key={d.id} className="result-destination">
-                      <ChatAvatar
-                        group={d.kind === "circle"}
-                        title={d.kind === "link" ? "Link" : d.name}
-                        small
-                      />
-                      <div className="flex-1 min-w-0">
-                        <strong>{d.name}</strong>
-                        <p className="position-meta">
-                          {d.kind === "link"
-                            ? "Invitation link"
-                            : d.kind === "circle"
-                              ? "Group"
-                              : "Personal"}{" "}
-                          ·{" "}
-                          {
-                            d.recipients.filter((r) => r.status === "responded")
-                              .length
-                          }
-                          /{d.recipients.length}{" "}
-                          {d.kind === "link" ? "known " : ""}played
-                          {!d.open ? " · Closed" : ""}
-                        </p>
-                      </div>
-                      {d.target && d.open && d.kind !== "link" ? (
-                        <Link
-                          className="results-text-link"
-                          href={chatUrl(
-                            d.kind === "circle"
-                              ? groupChat(d.target)
-                              : personChat(d.target),
-                          )}
-                        >
-                          Chat
-                        </Link>
-                      ) : null}
-                    </div>
-                  ))}
-                  {!results.destinations.length && (
-                    <p className="sub">
-                      {results.notShared
-                        ? "You haven't shared this position yet."
-                        : "No currently visible sharing destinations."}
-                    </p>
-                  )}
-                  {results.openLink && (
-                    <>
-                      <p className="sub">
-                        Link tracking only includes players who accept the
-                        invitation. Anonymous opens are not counted.
-                      </p>
-                      {c.linkId && origin && (
-                        <CopyField
-                          value={origin + "/c/" + c.linkId}
-                          label="Invitation link"
-                        />
-                      )}
-                    </>
-                  )}
-                </section>
+                <WaitingList results={results} />
+                <SharedWith
+                  results={results}
+                  linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined}
+                />
               </>
             )}
           </div>

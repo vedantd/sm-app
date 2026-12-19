@@ -1,0 +1,113 @@
+"use client";
+
+import Link from "next/link";
+import { ChatAvatar } from "@/components/social/ChatAvatar";
+import { CopyField } from "@/components/social/Controls";
+import { chatUrl, groupChat, personChat } from "@/lib/conversations";
+import { audienceLabel, type positionResults } from "@/lib/position-results";
+
+type Results = ReturnType<typeof positionResults>;
+
+/** Who was sent the position and hasn't played yet. */
+export function WaitingList({ results }: { results: Results }) {
+  return (
+    <section className="result-section">
+      <h2>
+        Waiting <span>{results.waiting.length}</span>
+      </h2>
+      {results.waiting.map((p) => (
+        <div className="result-waiting-row" key={p.person.id}>
+          <ChatAvatar title={p.person.handle} small />
+          <div className="min-w-0 flex-1">
+            <strong>@{p.person.handle}</strong>
+            <p className="position-meta truncate">
+              {p.destinations.map(audienceLabel).join(" · ")}
+            </p>
+          </div>
+          <span className="pill">
+            {p.status === "opened" ? "Seen" : "Awaiting move"}
+          </span>
+        </div>
+      ))}
+      {!results.waiting.length && <p className="sub">No one waiting.</p>}
+      {results.unavailablePlayers.length > 0 && (
+        <details>
+          <summary className="text-sm font-bold">
+            {results.unavailablePlayers.length} no longer able to play
+          </summary>
+          {results.unavailablePlayers.map((p) => (
+            <p key={p.person.id} className="sub mt-2">
+              @{p.person.handle}
+            </p>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** Every chat, group and link the position went to, with the invitation link when open. */
+export function SharedWith({
+  results,
+  linkUrl,
+}: {
+  results: Results;
+  linkUrl?: string;
+}) {
+  return (
+    <section className="result-section">
+      <h2>Shared with</h2>
+      {results.destinations.map((d) => (
+        <div key={d.id} className="result-destination">
+          <ChatAvatar
+            group={d.kind === "circle"}
+            title={d.kind === "link" ? "Link" : d.name}
+            small
+          />
+          <div className="flex-1 min-w-0">
+            <strong>{d.name}</strong>
+            <p className="position-meta">
+              {d.kind === "link"
+                ? "Invitation link"
+                : d.kind === "circle"
+                  ? "Group"
+                  : "Personal"}{" "}
+              ·{" "}
+              {d.recipients.filter((r) => r.status === "responded").length}/
+              {d.recipients.length} {d.kind === "link" ? "known " : ""}played
+              {!d.open ? " · Closed" : ""}
+            </p>
+          </div>
+          {d.target && d.open && d.kind !== "link" ? (
+            <Link
+              className="results-text-link"
+              href={chatUrl(
+                d.kind === "circle"
+                  ? groupChat(d.target)
+                  : personChat(d.target),
+              )}
+            >
+              Chat
+            </Link>
+          ) : null}
+        </div>
+      ))}
+      {!results.destinations.length && (
+        <p className="sub">
+          {results.notShared
+            ? "You haven't shared this position yet."
+            : "No currently visible sharing destinations."}
+        </p>
+      )}
+      {results.openLink && (
+        <>
+          <p className="sub">
+            Link tracking only includes players who accept the invitation.
+            Anonymous opens are not counted.
+          </p>
+          {linkUrl && <CopyField value={linkUrl} label="Invitation link" />}
+        </>
+      )}
+    </section>
+  );
+}
