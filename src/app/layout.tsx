@@ -32,6 +32,7 @@ export const metadata: Metadata = {
     template: "%s · SameMove",
   },
   description: "One position, one move per friend. What would you play?",
+  appleWebApp: { capable: true, title: "SameMove", statusBarStyle: "default" },
   openGraph: {
     title: "SameMove · What would you play?",
     description:

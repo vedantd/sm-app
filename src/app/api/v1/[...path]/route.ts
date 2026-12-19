@@ -13,6 +13,8 @@ const routes: [RegExp, string[]][] = [
   [/^me$/, ["GET", "PATCH", "DELETE"]],
   [/^me\/workspace$/, ["DELETE"]],
   [/^me\/push-subscriptions$/, ["POST", "DELETE"]],
+  [/^me\/push-subscriptions\/test$/, ["POST"]],
+  [new RegExp(`^me/push-subscriptions/${UUID}$`), ["DELETE"]],
   [/^bootstrap$/, ["GET"]],
   [/^compat\/actions\/[A-Za-z]+$/, ["POST"]],
   [/^me\/username$/, ["PUT"]],

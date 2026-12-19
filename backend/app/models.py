@@ -331,6 +331,8 @@ class PushSubscription(Base, Timestamped):
     endpoint: Mapped[str] = mapped_column(String(1024), unique=True)
     p256dh: Mapped[str] = mapped_column(String(200))
     auth: Mapped[str] = mapped_column(String(100))
+    label: Mapped[str | None] = mapped_column(String(60))
+    platform: Mapped[str | None] = mapped_column(String(12))
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

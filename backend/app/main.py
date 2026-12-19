@@ -133,7 +133,7 @@ def create_app(config: Settings):
         try:
             async with asyncio.timeout(3), app.state.sessions() as db:
                 revision = await db.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision != "0004":
+                if revision != "0005":
                     raise ValueError("schema mismatch")
             return {"status": "ready"}
         except Exception:

@@ -19,7 +19,7 @@ import { emptyView, type SocialView } from "./social-types";
 import { inboxUnread, responsesUnread } from "./conversations";
 import { signInHref } from "./navigation";
 import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, ApiError, type Bootstrap } from "./api/compat";
-import { disablePush, syncPush } from "./push";
+import { disablePush, registerWorker, setBadge, syncPush } from "./push";
 
 const ACTIVE = "samemove-demo-session";
 type Workspace = { draft?: Draft; games: Game[] };
@@ -171,10 +171,15 @@ function useSocialApp() {
       document.removeEventListener("visibilitychange",focus);
     };
   }, [path, refresh, data.hostedDemo]);
-  const userId = data.user?.id, pushKey = data.pushKey;
+  const userId = data.user?.id, pushKey = data.pushKey, unread = data.unread;
   useEffect(() => {
-    if (userId && pushKey) void syncPush(pushKey);
+    if (!userId || !pushKey) return;
+    void registerWorker()?.catch(() => undefined);
+    void syncPush(pushKey);
   }, [userId, pushKey]);
+  useEffect(() => {
+    if (userId) setBadge(unread);
+  }, [userId, unread]);
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     const onMessage = (e: MessageEvent) => {

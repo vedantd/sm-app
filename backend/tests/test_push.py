@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 from datetime import timedelta
@@ -92,6 +93,7 @@ async def test_push_copy_preferences_and_cleanup(push_app):
         await push.drain()
         [(endpoint, message)] = sent
         assert endpoint == good and message["title"] == f"@pa_{suffix} sent you a position"
+        assert isinstance(message["count"], int) and message["count"] >= 1
         assert "Free queen?" in message["body"] and message["url"].startswith("/c/")
         # Discussions off: chat messages no longer push, but invites still do.
         sent.clear()
@@ -113,6 +115,42 @@ async def test_push_copy_preferences_and_cleanup(push_app):
         assert (await a.request("DELETE", "/api/v1/me/push-subscriptions", json={"endpoint": GOOD + "a" + suffix})).status_code == 200
         async with push_app.state.sessions() as db:
             assert await db.scalar(select(func.count()).select_from(PushSubscription).where(PushSubscription.user_id == UUID(aid))) == 0
+
+
+@pytest.mark.asyncio
+async def test_devices_are_listed_removed_and_tested_individually(push_app):
+    sent = push_app.state.sent
+    suffix = uuid.uuid4().hex[:6]
+    async with client(push_app) as a, client(push_app) as b:
+        await login(a, "da_" + suffix, "da_" + suffix)
+        await login(b, "db_" + suffix, "db_" + suffix)
+        phone, laptop = "https://web.push.apple.com/Q" + suffix, GOOD + "laptop" + suffix
+        r = await a.post("/api/v1/me/push-subscriptions", json={"endpoint": phone, **KEYS, "label": "iPhone · Home Screen app", "platform": "ios"})
+        assert r.status_code == 200, r.text
+        await a.post("/api/v1/me/push-subscriptions", json={"endpoint": laptop, **KEYS, "label": "Mac · Chrome", "platform": "desktop"})
+        bad = await a.post("/api/v1/me/push-subscriptions", json={"endpoint": laptop, **KEYS, "label": "<script>"})
+        assert bad.status_code == 422
+        unlabeled = "https://web.push.apple.com/U" + suffix
+        await b.post("/api/v1/me/push-subscriptions", json={"endpoint": unlabeled, **KEYS})
+        found = (await view(a))["pushDevices"]
+        assert {d["label"]: d["platform"] for d in found} == {"iPhone · Home Screen app": "ios", "Mac · Chrome": "desktop"}
+        assert "endpoint" not in json.dumps(found) and "web.push.apple.com" not in json.dumps(found)
+        assert (await view(b))["pushDevices"][0]["platform"] == "ios"
+        tags = {d["label"]: d["tag"] for d in found}
+        assert tags["iPhone · Home Screen app"] == hashlib.sha256(phone.encode()).hexdigest()[:16]
+        # Test push goes to exactly the requested device.
+        sent.clear()
+        r = await a.post("/api/v1/me/push-subscriptions/test", json={"endpoint": phone})
+        assert r.json() == {"delivered": True}
+        assert [(e, m["title"]) for e, m in sent] == [(phone, "Notifications are on")]
+        assert "iPhone · Home Screen app" in sent[0][1]["body"]
+        assert (await b.post("/api/v1/me/push-subscriptions/test", json={"endpoint": phone})).status_code == 404
+        # Someone else can't remove your device; you can.
+        phone_id = next(d["id"] for d in found if d["platform"] == "ios")
+        await b.delete(f"/api/v1/me/push-subscriptions/{phone_id}")
+        assert len((await view(a))["pushDevices"]) == 2
+        assert (await a.delete(f"/api/v1/me/push-subscriptions/{phone_id}")).status_code == 200
+        assert [d["label"] for d in (await view(a))["pushDevices"]] == ["Mac · Chrome"]
 
 
 @pytest.mark.asyncio

@@ -209,6 +209,17 @@ export type SocialView = {
   profile?: Person;
   /** VAPID application server key; absent when web push is not configured. */
   pushKey?: string;
+  /** Devices with push on for this account; never includes endpoints or keys. */
+  pushDevices?: PushDevice[];
+};
+export type PushDevice = {
+  id: string;
+  label: string;
+  platform: "ios" | "android" | "desktop";
+  /** First 16 hex chars of sha256(endpoint); see thisDeviceTag(). */
+  tag?: string;
+  lastSuccessAt?: number | null;
+  createdAt?: number | null;
 };
 export const emptyView: SocialView = {
   needsName: false,

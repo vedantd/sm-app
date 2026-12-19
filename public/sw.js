@@ -26,6 +26,10 @@ self.addEventListener("push", (event) => {
       self.clients
         .matchAll({ type: "window", includeUncontrolled: true })
         .then((clients) => clients.forEach((c) => c.postMessage({ type: "samemove-refresh" }))),
+      // Home Screen icon badge on iPhone (16.4+) and installed desktop apps.
+      typeof data.count === "number" && self.navigator.setAppBadge
+        ? self.navigator.setAppBadge(data.count).catch(() => undefined)
+        : Promise.resolve(),
     ]),
   );
 });

@@ -12,6 +12,7 @@ from .models import (Activity, Attempt, Block, Challenge, ChessHandle, Conversat
     Friendship, Game, Group, GroupInvite, Membership, Message, PositionThread, Preference, ProjectionRevision, Reaction, Share, ThreadMute, User)
 from .social_policy import active_share, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
 from .games import PLAYED,game_view,draft_view
+from .push import devices as push_devices
 
 router=APIRouter()
 
@@ -137,7 +138,9 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
         pref=await db.get(Preference,uid)
         if pref:v["preferences"]={k:getattr(pref,k) for k in ("activity","invites","discussions")}
         config=request.app.state.config
-        if config.push_enabled:v["pushKey"]=config.vapid_public_key
+        if config.push_enabled:
+            v["pushKey"]=config.vapid_public_key
+            v["pushDevices"]=await push_devices(db,uid)
         fs=(await db.scalars(select(Friendship).where(or_(Friendship.requester_id==uid,Friendship.addressee_id==uid)))).all()
         for f in fs:
             incoming=f.addressee_id==uid;p=await person(f.requester_id if incoming else f.addressee_id)

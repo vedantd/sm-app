@@ -5,15 +5,17 @@ writing transaction commits, from a fresh session, so a push never describes
 work that was rolled back and never delays the request that caused it.
 """
 import asyncio
+import hashlib
 import json
 import logging
+from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from pywebpush import WebPushException, webpush
-from sqlalchemy import delete, event, select
+from sqlalchemy import delete, event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -181,7 +183,9 @@ async def deliver(ids):
                 message = await copy(db, n)
                 if not message:
                     continue
-                payload = json.dumps({**message, "icon": "/icon"})
+                unread = await db.scalar(select(func.count()).select_from(Activity).where(
+                    Activity.recipient_id == n.recipient_id, Activity.read_at.is_(None)))
+                payload = json.dumps({**message, "icon": "/icon", "count": min(int(unread or 0), 99)})
                 results = await asyncio.gather(*(send(config, s, payload) for s in subs))
                 for s, status in zip(subs, results):
                     if status in {404, 410}:
@@ -221,16 +225,44 @@ def valid_endpoint(url):
     return parts.scheme == "https" and any(host == h or (h.startswith(".") and host.endswith(h)) for h in ALLOWED_PUSH_HOSTS)
 
 
+def platform_for(endpoint):
+    host = urlsplit(endpoint).hostname or ""
+    if host.endswith("push.apple.com"):
+        return "apple"
+    if host.endswith("notify.windows.com"):
+        return "desktop"
+    return "unknown"
+
+
+LABEL = r"^[\w .·()+\-]{1,60}$"
+
+
 class SubscriptionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     endpoint: str = Field(min_length=10, max_length=1024)
     p256dh: str = Field(min_length=20, max_length=200, pattern=r"^[A-Za-z0-9_\-=]+$")
     auth: str = Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_\-=]+$")
+    label: str | None = Field(default=None, max_length=60, pattern=LABEL)
+    platform: Literal["ios", "android", "desktop"] | None = None
 
 
 class EndpointBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     endpoint: str = Field(min_length=10, max_length=1024)
+
+
+def device_view(s):
+    # A one-way tag lets a browser recognise its own row without the server revealing endpoints.
+    tag = hashlib.sha256(s.endpoint.encode()).hexdigest()[:16]
+    return {"id": s.id, "label": s.label or "Browser", "platform": s.platform or "desktop", "tag": tag,
+            "lastSuccessAt": int(s.last_success_at.timestamp() * 1000) if s.last_success_at else None,
+            "createdAt": int(s.created_at.timestamp() * 1000) if s.created_at else None}
+
+
+async def devices(db, user_id):
+    rows = (await db.scalars(select(PushSubscription).where(PushSubscription.user_id == user_id)
+        .order_by(PushSubscription.created_at.desc(), PushSubscription.id.desc()))).all()
+    return [device_view(s) for s in rows]
 
 
 @router.post("/me/push-subscriptions")
@@ -240,11 +272,16 @@ async def subscribe(body: SubscriptionBody, request: Request, db: AsyncSession =
         fail(503, "PUSH_UNAVAILABLE")
     if not valid_endpoint(body.endpoint):
         fail(422, "INVALID_PUSH_ENDPOINT")
+    # Apple's push service only serves iPhone/iPad Home Screen apps and Safari on Mac.
+    platform = body.platform or ("ios" if platform_for(body.endpoint) == "apple" else "desktop")
+    label = (body.label or "").strip() or None
     row = await db.scalar(select(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
     if row:
         row.user_id, row.p256dh, row.auth = user.id, body.p256dh, body.auth
+        row.label, row.platform = label or row.label, platform
     else:
-        db.add(PushSubscription(user_id=user.id, endpoint=body.endpoint, p256dh=body.p256dh, auth=body.auth))
+        db.add(PushSubscription(user_id=user.id, endpoint=body.endpoint, p256dh=body.p256dh, auth=body.auth,
+                                label=label, platform=platform))
         await db.flush()
         stale = (await db.scalars(select(PushSubscription.id).where(PushSubscription.user_id == user.id)
             .order_by(PushSubscription.created_at.desc(), PushSubscription.id.desc()).offset(MAX_DEVICES))).all()
@@ -261,3 +298,32 @@ async def unsubscribe(body: EndpointBody, request: Request, db: AsyncSession = D
         PushSubscription.endpoint == body.endpoint))
     await db.commit()
     return {"ok": True}
+
+
+@router.delete("/me/push-subscriptions/{sid}")
+async def remove_device(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    await db.execute(delete(PushSubscription).where(PushSubscription.user_id == user.id, PushSubscription.id == sid))
+    await db.commit()
+    return {"ok": True}
+
+
+@router.post("/me/push-subscriptions/test")
+async def test_device(body: EndpointBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    config = request.app.state.config
+    if not config.push_enabled:
+        fail(503, "PUSH_UNAVAILABLE")
+    s = await db.scalar(select(PushSubscription).where(PushSubscription.user_id == user.id,
+        PushSubscription.endpoint == body.endpoint))
+    if not s:
+        fail(404, "NOT_FOUND")
+    payload = json.dumps({"title": "Notifications are on", "icon": "/icon", "tag": "push-test", "url": "/profile/settings",
+                          "body": f"This {s.label or 'device'} will ping you when friends send or answer positions."})
+    status = await send(config, s, payload)
+    if status in {404, 410}:
+        await db.delete(s)
+    elif status and status < 300:
+        s.last_success_at = now()
+    await db.commit()
+    return {"delivered": bool(status and status < 300)}

@@ -43,6 +43,8 @@ def policy(path, method):
         return "report", 10, 10, 3600
     if path.endswith("/compat/actions/circleCreate"):
         return "group_create", 10, 5, 3600
+    if path.endswith("/push-subscriptions/test"):
+        return "push_test", 6, 10, 600
     if path.endswith("/shares") and method == "POST":
         return "share", 25, 10, 60
     return ("read", 180, 120, 60) if method == "GET" else ("write", 90, 45, 60)

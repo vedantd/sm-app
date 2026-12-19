@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/lib/store";
 import {
+  deviceContext,
   enablePush,
   isSubscribed,
   promptSnoozed,
@@ -10,30 +11,52 @@ import {
   snoozePrompt,
   type PushState,
 } from "@/lib/push";
+import { blockedHelp, installSteps, type DeviceContext } from "@/lib/device";
 
 const copy = {
-  inbox: {
-    title: "Never miss your move",
-    body: "Get a ping when a friend sends you a position or answers yours.",
-  },
-  games: {
-    title: "New: move alerts",
-    body: "Turn on notifications to hear the moment friends play your positions.",
-  },
-  sent: {
-    title: "Get pinged when they answer",
-    body: "Turn on notifications to hear the moment they lock in their move.",
-  },
+  inbox: "Get a ping when a friend sends you a position or answers yours.",
+  games: "Hear the moment friends play your positions.",
+  sent: "Get pinged when they lock in their move.",
 } as const;
 
-/** Opt-in card for web push. Shows once per device until enabled, snoozed twice, or blocked. */
+function Card({
+  icon,
+  title,
+  children,
+  actions,
+}: {
+  icon: string;
+  title: string;
+  children: React.ReactNode;
+  actions: React.ReactNode;
+}) {
+  return (
+    <aside className="push-card" aria-label="Notifications">
+      <span className="push-card-icon" aria-hidden>
+        {icon}
+      </span>
+      <div className="push-card-body">
+        <strong>{title}</strong>
+        {children}
+        <div className="push-card-actions">{actions}</div>
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * Opt-in card for web push on *this* device. Other devices being on never
+ * hides it; it shows until enabled here, snoozed twice, or blocked.
+ */
 export function PushPrompt({ context }: { context: keyof typeof copy }) {
-  const { pushKey, user } = useApp();
-  const [state, setState] = useState<PushState | "subscribed" | null>(null);
+  const { pushKey, user, pushDevices = [], refresh } = useApp();
+  const [state, setState] = useState<PushState | "subscribed" | "enabled" | null>(null);
+  const [ctx, setCtx] = useState<DeviceContext | null>(null);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
     let live = true;
+    setCtx(deviceContext());
     const s = pushState();
     if (s === "granted")
       void isSubscribed().then((on) => live && setState(on ? "subscribed" : s));
@@ -42,72 +65,69 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
       live = false;
     };
   }, []);
-  if (
-    !pushKey ||
-    !user ||
-    hidden ||
-    (state !== "default" &&
-      state !== "install" &&
-      state !== "granted" &&
-      state !== "denied") ||
-    ((context !== "sent" || state === "denied") && promptSnoozed())
-  )
+  useEffect(() => {
+    if (state !== "enabled") return;
+    const t = setTimeout(() => setHidden(true), 6000);
+    return () => clearTimeout(t);
+  }, [state]);
+  if (!pushKey || !user || !ctx || hidden || !state) return null;
+  if (state === "subscribed" || state === "unsupported" || state === "ios-too-old")
     return null;
-  const later = () => {
-    snoozePrompt();
-    setHidden(true);
-  };
+  if ((context !== "sent" || state === "denied" || state === "install") && promptSnoozed())
+    return null;
+  const later = (
+    <button
+      className="push-card-later"
+      onClick={() => {
+        snoozePrompt();
+        setHidden(true);
+      }}
+    >
+      {state === "default" || state === "granted" ? "Not now" : "Got it"}
+    </button>
+  );
+  const elsewhere = pushDevices.map((d) => d.label);
+  if (state === "enabled")
+    return (
+      <Card icon="✅" title={"Notifications are on for this " + ctx.device} actions={null}>
+        <p>We just sent a test notification. Other devices are set up separately.</p>
+      </Card>
+    );
+  if (state === "install") {
+    const appOn = pushDevices.some(
+      (d) => d.platform === "ios" && d.label === ctx.device + " · Home Screen app",
+    );
+    if (appOn)
+      return (
+        <Card icon="📲" title={"You’re set on your " + ctx.device + " app"} actions={later}>
+          <p>
+            Notifications are on in the SameMove Home Screen app. Open SameMove
+            from your Home Screen to get them.
+          </p>
+        </Card>
+      );
+    return (
+      <Card icon="🔔" title={"Get move alerts on your " + ctx.device} actions={later}>
+        <p>
+          {ctx.device}s only allow notifications from apps on the Home Screen.{" "}
+          {installSteps(ctx)} Then open SameMove from the new icon and sign in
+          once more (the Home Screen app keeps its own sign-in).
+        </p>
+      </Card>
+    );
+  }
   if (state === "denied")
     return (
-      <aside className="push-card" aria-label="Notifications">
-        <span className="push-card-icon" aria-hidden>
-          🔕
-        </span>
-        <div className="push-card-body">
-          <strong>Notifications are blocked</strong>
-          <p>
-            To hear when friends play, allow notifications for SameMove in your
-            browser’s site settings (on iPhone: Settings → Notifications →
-            SameMove).
-          </p>
-          <div className="push-card-actions">
-            <button className="push-card-later" onClick={later}>
-              Got it
-            </button>
-          </div>
-        </div>
-      </aside>
-    );
-  if (state === "install")
-    return (
-      <aside className="push-card" aria-label="Notifications">
-        <span className="push-card-icon" aria-hidden>
-          🔔
-        </span>
-        <div className="push-card-body">
-          <strong>Get move alerts on your iPhone</strong>
-          <p>
-            Tap <b>Share</b> <span aria-hidden>⬆︎</span> then{" "}
-            <b>Add to Home Screen</b>. Open SameMove from there to turn on
-            notifications.
-          </p>
-          <div className="push-card-actions">
-            <button className="push-card-later" onClick={later}>
-              Got it
-            </button>
-          </div>
-        </div>
-      </aside>
+      <Card icon="🔕" title={"Notifications are blocked on this " + ctx.device} actions={later}>
+        <p>{blockedHelp(ctx)}</p>
+      </Card>
     );
   return (
-    <aside className="push-card" aria-label="Notifications">
-      <span className="push-card-icon" aria-hidden>
-        🔔
-      </span>
-      <div className="push-card-body">
-        <strong>{copy[context].title}</strong>
-        <p>{copy[context].body}</p>
-        <div className="push-card-actions">
+    <Card
+      icon="🔔"
+      title={"Turn on notifications for this " + ctx.device}
+      actions={
+        <>
           <button
             className="push-card-on"
             disabled={busy}
@@ -115,7 +135,8 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
               setBusy(true);
               try {
                 const on = await enablePush(pushKey);
-                setState(on ? "subscribed" : pushState());
+                setState(on ? "enabled" : pushState());
+                if (on) await refresh();
               } catch {
                 setState(pushState());
               } finally {
@@ -125,11 +146,18 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
           >
             {busy ? "Turning on…" : "Turn on"}
           </button>
-          <button className="push-card-later" onClick={later}>
-            Not now
-          </button>
-        </div>
-      </div>
-    </aside>
+          {later}
+        </>
+      }
+    >
+      <p>{copy[context]}</p>
+      {elsewhere.length > 0 && (
+        <p className="push-card-note">
+          Already on for {elsewhere.slice(0, 2).join(", ")}
+          {elsewhere.length > 2 ? " and " + (elsewhere.length - 2) + " more" : ""}.
+          Each device is set up separately.
+        </p>
+      )}
+    </Card>
   );
 }

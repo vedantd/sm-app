@@ -409,6 +409,12 @@ body {
 .push-card-body strong { display:block; font-size:14px; line-height:1.25; }
 .push-card-body p { font-size:12.5px; line-height:1.4; color:#4b4540; margin-top:2px; }
 .push-card-actions { display:flex; gap:8px; margin-top:9px; }
+.push-card-actions:empty { display:none; }
+.push-card-body .push-card-note { margin-top:6px; font-size:11.5px; color:#5c4a9e; font-weight:600; }
+.push-devices { display:flex; flex-direction:column; }
+.push-device { display:flex; align-items:center; gap:10px; }
+.push-device-icon { width:30px; height:30px; flex:none; display:grid; place-items:center; border-radius:50%; background:#e7defc; border:1.5px solid var(--ink); font-size:14px; }
+.push-device-this { margin-left:6px; font-size:10px; font-weight:800; padding:1px 6px; border-radius:999px; background:var(--lime); border:1px solid var(--ink); vertical-align:middle; }
 .push-card-on { font-size:12px; font-weight:800; padding:6px 13px; border-radius:999px; background:var(--ink); color:var(--lime); }
 .push-card-later { font-size:12px; font-weight:700; padding:6px 10px; border-radius:999px; color:#4b4540; }
 .push-card-later:hover { background:rgba(0,0,0,.06); }
