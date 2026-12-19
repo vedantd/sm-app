@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --lime: #c8ff3d;
+  --violet: #b7a2ff;
+  --cream: #fff8e7;
+  --ink: #0b0b0b;
+  --board-light: #fff8e7;
+  --board-dark: #c9b8ff;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 10%, #d8ccff 0%, transparent 55%),
+    radial-gradient(ellipse 70% 50% at 90% 80%, #d4ff7a 0%, transparent 50%),
+    linear-gradient(160deg, #1a1528 0%, #2a2440 45%, #1e2a1a 100%);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+@layer utilities {
+  .sunburst {
+    background:
+      repeating-conic-gradient(
+        from 0deg at 50% 42%,
+        #d4c8ff 0deg 12deg,
+        #c9b8ff 12deg 24deg
+      );
+  }
+
+  .checker-band {
+    background-image: repeating-linear-gradient(
+      90deg,
+      #0b0b0b 0 18px,
+      #fff8e7 18px 36px
+    );
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* Soft hide scrollbar inside phone shell */
+.phone-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}

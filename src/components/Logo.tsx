@@ -1,0 +1,24 @@
+"use client";
+
+import Link from "next/link";
+import { TwinRooks } from "./Rook";
+
+export function Logo({
+  href = "/",
+  size = "md",
+}: {
+  href?: string;
+  size?: "sm" | "md";
+}) {
+  const rook = size === "sm" ? 22 : 28;
+  const text = size === "sm" ? "text-[15px]" : "text-[17px]";
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1.5 font-sans font-extrabold tracking-tight text-ink"
+    >
+      <TwinRooks size={rook} />
+      <span className={text}>SameMove</span>
+    </Link>
+  );
+}
