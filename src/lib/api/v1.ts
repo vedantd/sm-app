@@ -51,8 +51,8 @@ export class SameMoveApi {
   async logout() { await this.request<void>("/auth/logout", "POST"); this.clear(); }
   games() { return this.request<{ games: Game[]; nextOffset: number | null }>("/games"); }
   game(id: string) { return this.request<Game>("/games/" + encodeURIComponent(id)); }
-  importGames(body: {mode: "player" | "link" | "pgn"; provider: "chesscom" | "lichess" | "pgn"; username: string; url?: string; month?: string; pgn?: string; limit?: number; saveShortcut?: boolean}) {
-    return this.request<{ games: Game[]; checkedMonths: string[] }>("/games/import", "POST", body);
+  importGames(body: {mode: "player" | "link" | "pgn"; provider: "chesscom" | "lichess" | "pgn"; username: string; url?: string; month?: string; before?: number; pgn?: string; limit?: number; saveShortcut?: boolean}) {
+    return this.request<{ games: Game[]; checkedMonths: string[]; nextBefore: number | null }>("/games/import", "POST", body);
   }
   publish(body: Publish, key: string) { return this.request<{id: string; challenge: Owner}>("/challenges", "POST", body, key); }
   link(id: string) { return this.request<{shareId: string; url: string}>(`/challenges/${encodeURIComponent(id)}/shares/link`, "POST"); }

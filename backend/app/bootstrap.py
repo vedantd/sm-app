@@ -11,7 +11,7 @@ from .db import database
 from .models import (Activity, Attempt, Block, Challenge, ChessHandle, Conversation, Delivery, Draft, Eligibility,
     Friendship, Game, Group, GroupInvite, Membership, Message, PositionThread, Preference, ProjectionRevision, Reaction, Share, ThreadMute, User)
 from .social_policy import active_share, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
-from .games import game_view,draft_view
+from .games import PLAYED,game_view,draft_view
 
 router=APIRouter()
 
@@ -277,7 +277,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
                 "share":n.share_id,"thread":n.thread_id,"circle":n.group_id,"chat":chat,"read":bool(n.read_at),"at":ms(n.created_at)}.items() if value is not None})
         v["unread"]=sum(not a["read"] for a in v["activity"])
         # Private workspace, same API response to avoid per-game requests on the legacy UI.
-        games=(await db.scalars(select(Game).where(Game.owner_id==uid,Game.hidden_at.is_(None)).order_by(Game.created_at.desc(), Game.id.desc()).limit(100))).all()
+        games=(await db.scalars(select(Game).where(Game.owner_id==uid,Game.hidden_at.is_(None)).order_by(PLAYED.desc(), Game.id.desc()).limit(100))).all()
         draft=await db.get(Draft,uid)
         # Older game deep links and the current draft remain reachable outside the recent window.
         for gid in {parse_id(game), draft.game_id if draft else None} - {None}:

@@ -47,11 +47,20 @@ async def json_response(client, url):
         fail(502, "PROVIDER_UNAVAILABLE")
 
 
-async def chesscom_import(username: str, user_agent: str, limit: int, url: str | None = None, month: str | None = None):
+def _month_start_ms(period: str):
+    year, month = map(int, period.split("/"))
+    return int(datetime(year, month, 1, tzinfo=UTC).timestamp() * 1000)
+
+
+async def chesscom_import(username: str, user_agent: str, limit: int, url: str | None = None, month: str | None = None,
+                          before: int | None = None):
+    """Returns (rows, checked months, next_before). `before` (epoch ms, exclusive) pages back through the archive;
+    next_before is where the following page starts, or None once the archive is exhausted."""
     global _chesscom_blocked_until
     target = chesscom_game_url(url)[0] if url else None
     checked = []
     rows = []
+    older = []
     try:
         async with asyncio.timeout(60):
             async with _chesscom_lock, httpx.AsyncClient(timeout=10, follow_redirects=False,
@@ -70,7 +79,11 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
                         match = ARCHIVE.fullmatch(item)
                         if match and match[1].lower() == username:
                             periods.append(f"{match[2]}/{match[3]}")
-                    periods = sorted(set(periods), reverse=True)[:4]
+                    periods = sorted(set(periods), reverse=True)
+                    if before is not None:
+                        cutoff = datetime.fromtimestamp((before - 1) / 1000, UTC).strftime("%Y/%m")
+                        periods = [p for p in periods if p <= cutoff]
+                    periods, older = periods[:4], periods[4:]
                 for period in periods:
                     checked.append(period.replace("/", "-"))
                     data = await json_response(client, base + "/" + period)
@@ -79,6 +92,8 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
                     candidates=[g for g in games if isinstance(g,dict) and isinstance(g.get("end_time"),(int,float)) and 0<g["end_time"]<4102444800 and isinstance(g.get("pgn"),str)]
                     for record in sorted(candidates, key=lambda g: g["end_time"], reverse=True):
                         if record.get("rules") != "chess" or not record.get("end_time") or not record.get("pgn"):
+                            continue
+                        if before is not None and record["end_time"] * 1000 >= before:
                             continue
                         try:
                             canonical, key = chesscom_game_url(record["url"])
@@ -98,8 +113,10 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
                         rows.append({**parsed, "raw_pgn": record["pgn"], "external_key": key,
                                      "canonical_url": canonical, "source_verified": True,
                                      "finished_at": datetime.fromtimestamp(record["end_time"], UTC)})
-                        if len(rows) >= limit or target:
-                            return rows, checked
+                        if target:
+                            return rows, checked, None
+                        if len(rows) >= limit:
+                            return rows, checked, record["end_time"] * 1000
     except TimeoutError:
         fail(504, "PROVIDER_TIMEOUT")
     except Exception as exc:
@@ -110,7 +127,8 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
         fail(502,"PROVIDER_INVALID_RESPONSE")
     if target and not rows:
         fail(404, "GAME_NOT_FOUND")
-    return rows, checked
+    # Fewer than `limit` in the months scanned: continue from the start of the oldest one, if anything is older.
+    return rows, checked, _month_start_ms(periods[-1]) if older else None
 
 
 _lichess_lock=asyncio.Lock()
@@ -125,7 +143,16 @@ def lichess_game_url(url:str):
     return "https://lichess.org/"+m[1],m[1]
 
 
-async def lichess_import(username,user_agent,limit,url=None):
+def _lichess_started_ms(game):
+    try:
+        start = datetime.strptime(game.headers["UTCDate"] + " " + game.headers["UTCTime"], "%Y.%m.%d %H:%M:%S")
+    except (KeyError, ValueError):
+        return None
+    return int(start.replace(tzinfo=UTC).timestamp() * 1000)
+
+
+async def lichess_import(username,user_agent,limit,url=None,before=None):
+    """Returns (rows, [], next_before); `before` is epoch ms (exclusive) of the game start, as Lichess pages by it."""
     global _lichess_blocked_until
     import time
     import io
@@ -134,6 +161,7 @@ async def lichess_import(username,user_agent,limit,url=None):
     endpoint=f"https://lichess.org/game/export/{key}" if key else f"https://lichess.org/api/games/user/{username}"
     params={"evals":"false","clocks":"false"}
     if not key:params.update(max=str(limit),finished="true",ongoing="false")
+    if not key and before is not None:params["until"]=str(before-1)
     try:
         async with asyncio.timeout(60),_lichess_lock:
             if time.monotonic()<_lichess_blocked_until:fail(429,"PROVIDER_RATE_LIMITED")
@@ -150,21 +178,27 @@ async def lichess_import(username,user_agent,limit,url=None):
                         if len(buf)>2_200_000:fail(502,"PROVIDER_RESPONSE_TOO_LARGE")
         pgns=re.split(r'(?m)^\s*(?=\[Event ")',buf.decode().strip())
         results=[]
+        last_start=None
+        exported=0
         for pgn in pgns:
             if not pgn.strip():continue
             try:
                 game=chess.pgn.read_game(io.StringIO(pgn))
                 if game is None:fail(502,"PROVIDER_INVALID_RESPONSE")
+                exported+=1
+                last_start=_lichess_started_ms(game) or last_start
                 site,game_key=lichess_game_url(game.headers.get("Site",""))
                 if key and game_key!=key:fail(404,"GAME_NOT_FOUND")
                 parsed=await asyncio.to_thread(parse_game,pgn,username)
             except Exception:
                 if key:raise
                 continue
-            results.append({**parsed,"raw_pgn":pgn,"external_key":game_key,"canonical_url":site,"source_verified":True,"finished_at":None})
+            started=_lichess_started_ms(game)
+            results.append({**parsed,"raw_pgn":pgn,"external_key":game_key,"canonical_url":site,"source_verified":True,
+                            "finished_at":datetime.fromtimestamp(started/1000,UTC) if started else None})
             if len(results)>=limit:break
         if key and not results:fail(404,"GAME_NOT_FOUND")
-        return results,[]
+        return results,[],last_start if not key and exported>=limit else None
     except TimeoutError:
         fail(504,"PROVIDER_TIMEOUT")
     except (httpx.HTTPError,UnicodeError):

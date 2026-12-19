@@ -9,7 +9,7 @@ import { Logo } from "@/components/Logo";
 import { PhoneShell } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { mockGames } from "@/lib/mock-data";
-import { v1Mode, v1Request, gameDto } from "@/lib/api/compat";
+import { v1Mode, v1Request, gameDto, importOlderV1 } from "@/lib/api/compat";
 import type { Game as ApiGame } from "@/lib/api/v1";
 import { useApp } from "@/lib/store";
 import { importGames } from "@/lib/imports";
@@ -28,17 +28,35 @@ export default function GamesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [history,setHistory]=useState<{owner?:string;games:Game[];cursor:string|null}|null>(null);
+  const [history,setHistory]=useState<{owner?:string;games:Game[];cursor:string|null;archiveDone?:string}|null>(null);
   const [historyBusy,setHistoryBusy]=useState(false);
+  const [olderNotice,setOlderNotice]=useState("");
   const older=history?.owner===user?.id?history:null;
-  const allGames=[...games,...(older?.games||[]).filter(g=>!games.some(x=>x.id===g.id))];
+  const allGames=[...games,...(older?.games||[]).filter(g=>!games.some(x=>x.id===g.id))]
+    .sort((a,b)=>(b.finishedAt??Infinity)-(a.finishedAt??Infinity));
   const cursor=older?older.cursor:games.length===100?games.at(-1)?.id:null;
+  const archiveName=(user?.chesscom||allGames.find(g=>g.source==="chesscom")?.importedFor||"").toLowerCase();
+  const archived=allGames.filter(g=>g.source==="chesscom"&&g.importedFor===archiveName&&g.finishedAt);
+  const oldest=archived.length?Math.min(...archived.map(g=>g.finishedAt!)):undefined;
+  const moreInArchive=!!oldest&&older?.archiveDone!==archiveName;
   async function loadOlder(){
-    if(!cursor||historyBusy)return;
-    setHistoryBusy(true);setError("");
+    if(historyBusy)return;
+    setHistoryBusy(true);setError("");setOlderNotice("");
     try{
-      const page=await v1Request<{games:ApiGame[];nextCursor:string|null}>("/games?limit=30&before="+encodeURIComponent(cursor));
-      setHistory({owner:user?.id,games:[...(older?.games||[]),...page.games.map(gameDto)],cursor:page.nextCursor});
+      if(cursor){
+        const page=await v1Request<{games:ApiGame[];nextCursor:string|null}>("/games?limit=30&before="+encodeURIComponent(cursor));
+        setHistory({owner:user?.id,games:[...(older?.games||[]),...page.games.map(gameDto)],cursor:page.nextCursor,archiveDone:older?.archiveDone});
+        return;
+      }
+      if(!oldest)return;
+      // A page can come back empty when whole months had no standard games; keep going back a little.
+      let before:number|null=oldest,found:Game[]=[];
+      for(let i=0;i<3&&before!==null&&!found.length;i++){
+        const page=await importOlderV1("chesscom",archiveName,before);
+        found=page.games;before=page.nextBefore;
+      }
+      setHistory({owner:user?.id,games:[...(older?.games||[]),...found],cursor:null,archiveDone:before===null?archiveName:undefined});
+      setOlderNotice(found.length?found.length+" older games added from @"+archiveName+".":before===null?"That’s every game in @"+archiveName+"’s Chess.com archive.":"No standard games in those months. Try again to go further back.");
     }catch(e){setError(message(e));}finally{setHistoryBusy(false);}
   }
   async function importRecent() {
@@ -148,7 +166,8 @@ export default function GamesPage() {
               <p className="sub">Enter your Chess.com username to load actual games, then pick a move to share with friends.</p>
             </div>
           )}
-          {v1Mode && cursor && <Button variant="secondary" disabled={historyBusy} onClick={()=>void loadOlder()}>{historyBusy?"Loading…":"Load older games"}</Button>}
+          {v1Mode && (cursor || moreInArchive) && <Button variant="secondary" disabled={historyBusy} onClick={()=>void loadOlder()}>{historyBusy?"Loading older games…":"Load older games"}</Button>}
+          {olderNotice && <p className="sub mt-2 text-center" role="status">{olderNotice}</p>}
           {!v1Mode && !games.length && (
             <details className="mt-5">
               <summary className="cursor-pointer text-sm font-bold underline">Try a sample game instead</summary>

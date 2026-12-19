@@ -12,6 +12,8 @@ export type Game = {
   url?: string;
   /** Public archive username, not a verified account claim. */
   importedFor?: string;
+  /** Epoch ms the game finished (Lichess: started), when the provider says. */
+  finishedAt?: number;
 };
 
 export type Reply = {

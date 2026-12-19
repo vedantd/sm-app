@@ -154,7 +154,7 @@ async def test_provider_wait_does_not_block_other_users_and_admission(app,monkey
     async def slow(*args):
         entered.set()
         await release.wait()
-        return [],[]
+        return [],[],None
     monkeypatch.setattr(games,"chesscom_import",slow)
     body={"mode":"player","provider":"chesscom","username":"alice"}
     async with importer,other:

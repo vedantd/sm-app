@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import delete, select, update, or_
+from sqlalchemy import delete, func, select, update, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, current_user, now
@@ -17,6 +17,8 @@ from .models import ChessHandle, Draft, Game, User
 from .providers import chesscom_import,lichess_import
 
 router = APIRouter()
+# Game lists run newest-played first; pasted PGNs have no finish time and sort by when they were added.
+PLAYED = func.coalesce(Game.finished_at, Game.created_at)
 
 
 class ImportBody(BaseModel):
@@ -27,6 +29,7 @@ class ImportBody(BaseModel):
     limit: int = Field(default=20, ge=1, le=20)
     url: str | None = Field(default=None, max_length=250)
     month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    before: int | None = Field(default=None, ge=0, le=4_102_444_800_000)
     pgn: str | None = Field(default=None, max_length=100_000)
     saveShortcut: bool = False
 
@@ -68,13 +71,13 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
         fail(422, "GAME_NOT_YOURS", "Update your saved chess username before importing a different player's games.")
     await db.rollback()  # don't hold a DB transaction during provider network calls
     if body.mode == "pgn":
-        rows, checked = [{**await asyncio.to_thread(parse_game,body.pgn,body.username), "raw_pgn": body.pgn, "source_verified": False,
-                          "finished_at": None, "external_key": None, "canonical_url": None}], []
+        rows, checked, next_before = [{**await asyncio.to_thread(parse_game,body.pgn,body.username), "raw_pgn": body.pgn, "source_verified": False,
+                          "finished_at": None, "external_key": None, "canonical_url": None}], [], None
     elif body.provider == "chesscom":
-        rows, checked = await chesscom_import(body.username, request.app.state.config.provider_user_agent,
-                                             body.limit, body.url, body.month)
+        rows, checked, next_before = await chesscom_import(body.username, request.app.state.config.provider_user_agent,
+                                             body.limit, body.url, body.month, body.before)
     else:
-        rows, checked=await lichess_import(body.username,request.app.state.config.provider_user_agent,body.limit,body.url)
+        rows, checked, next_before=await lichess_import(body.username,request.app.state.config.provider_user_agent,body.limit,body.url,body.before)
     _, user = await actor(request, db)
     if user.id != uid:
         fail(401, "AUTH_REQUIRED")
@@ -98,7 +101,7 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
             await db.flush()
         results.append(game_view(game, detail=True))
     await db.commit()
-    return {"games": results, "checkedMonths": checked}
+    return {"games": results, "checkedMonths": checked, "nextBefore": next_before}
 
 
 @router.get("/games")
@@ -109,8 +112,9 @@ async def list_games(request: Request, db: AsyncSession = Depends(database), lim
     query=select(Game).where(Game.owner_id == user.id, Game.hidden_at.is_(None))
     if before:
         cursor=await own_game(db,user.id,before)
-        query=query.where(or_(Game.created_at<cursor.created_at,(Game.created_at==cursor.created_at)&(Game.id<cursor.id)))
-    games=(await db.scalars(query.order_by(Game.created_at.desc(),Game.id.desc()).limit(limit+1).offset(0 if before else offset))).all()
+        at=cursor.finished_at or cursor.created_at
+        query=query.where(or_(PLAYED<at,(PLAYED==at)&(Game.id<cursor.id)))
+    games=(await db.scalars(query.order_by(PLAYED.desc(),Game.id.desc()).limit(limit+1).offset(0 if before else offset))).all()
     return {"games":[game_view(g) for g in games[:limit]],"nextOffset":offset+limit if len(games)>limit and not before else None,
             "nextCursor":games[limit-1].id if len(games)>limit else None}
 

@@ -43,7 +43,7 @@ export function gameDto(g:ApiGame):Game {
   return {id:g.id,opponent:side==="white"?g.black:g.white,side,source:g.provider,pgn:g.pgn||"",
     url:g.url||undefined,importedFor:g.username,result:g.result==="1/2-1/2"?"DRAW":g.result===(side==="white"?"1-0":"0-1")?"WON":"LOST",
     timeControl:tc?(Number(tc[1])/60)+" min"+(Number(tc[2])?" + "+tc[2]+" sec":""):"Standard",
-    playedAgo:g.finishedAt?new Date(g.finishedAt).toLocaleDateString():"Imported"};
+    playedAgo:g.finishedAt?new Date(g.finishedAt).toLocaleDateString():"Imported",finishedAt:g.finishedAt??undefined};
 }
 export function convertWorkspace(w:Workspace) {
   const games=w.games.map(gameDto);
@@ -56,6 +56,11 @@ export async function importV1(source:Game["source"],username:string,options:{ur
     ...options,saveShortcut:source!=="pgn"});
   if(!data.games.length)throw Error("No finished standard games found.");
   return data.games.map(gameDto);
+}
+/** The next page of a player's archive before `before` (epoch ms); nextBefore is null once nothing older is left. */
+export async function importOlderV1(source:"chesscom"|"lichess",username:string,before:number){
+  const data=await v1Request<{games:ApiGame[];nextBefore:number|null}>("/games/import","POST",{mode:"player",provider:source,username,before});
+  return {games:data.games.map(gameDto),nextBefore:data.nextBefore};
 }
 export async function actionV1(action:string,input:Record<string,unknown>,replies:Reply[]=[],publishKey?:string):Promise<unknown>{
   const id=(key:string)=>encodeURIComponent(String(input[key]));
