@@ -36,6 +36,33 @@ export function spokenWhen(at?: number, now = Date.now()) {
     .replace(/^([A-Z][a-z]{2}.*)$/, "on $1");
 }
 
+/** Chat list time: "3:42 PM" today, "Yesterday", then "Nov 12". */
+export function chatStamp(at: number) {
+  if (!at) return "";
+  const d = new Date(at),
+    today = new Date();
+  if (d.toDateString() === today.toDateString())
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  return d.toDateString() === yesterday.toDateString()
+    ? "Yesterday"
+    : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+/** Short date: "Nov 12", with the year only when it isn't this year. */
+export function resultDate(at: number) {
+  if (!at) return "";
+  const date = new Date(at);
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== new Date().getFullYear()
+      ? { year: "numeric" }
+      : {}),
+  });
+}
+
 /** List section heading: "Today", "Yesterday", "This week", then "November 2026". */
 export function dateGroup(at?: number, now = Date.now()) {
   if (!at) return "Earlier imports";

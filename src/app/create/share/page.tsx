@@ -11,7 +11,7 @@ import {
   Status,
   useSocialAction,
 } from "@/components/social/Controls";
-import { useApp } from "@/lib/store";
+import { SHARE_TARGET_KEY, useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import { PushPrompt } from "@/components/PushPrompt";
@@ -42,12 +42,12 @@ export default function SharePage({
     (g) => g.myStatus === "active" && !g.archived,
   );
   useEffect(() => {
-    const target = sessionStorage.getItem("samemove-share-target");
+    const target = sessionStorage.getItem(SHARE_TARGET_KEY);
     if (target) {
       const [kind, id] = target.split(":");
       if (kind === "circle") setGroups([id]);
       else if (kind === "friend") setPeople([id]);
-      sessionStorage.removeItem("samemove-share-target");
+      sessionStorage.removeItem(SHARE_TARGET_KEY);
     }
   }, []);
   const needsLink = !!c && !unavailable(c) && !c.linkId;

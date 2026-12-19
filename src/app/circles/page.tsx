@@ -8,6 +8,7 @@ import { PageLoading } from "@/components/PhoneShell";
 import { Status, useSocialAction } from "@/components/social/Controls";
 import { ChatAvatar } from "@/components/social/ChatInbox";
 import { chatUrl, groupChat } from "@/lib/conversations";
+import { normalizeName } from "@/lib/challenges";
 
 function Create() {
   const { user, players, friends, sent } = useApp(),
@@ -28,9 +29,7 @@ function Create() {
     .filter((p) => ids.has(p.id) && !p.id.startsWith("sample-"))
     .sort((a, b) => a.handle.localeCompare(b.handle));
   const visible = people.filter((p) =>
-    p.handle
-      .toLowerCase()
-      .includes(search.trim().replace(/^@/, "").toLowerCase()),
+    p.handle.toLowerCase().includes(normalizeName(search)),
   );
   return (
     <Flow back="/inbox">

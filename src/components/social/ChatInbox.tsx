@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useApp } from "@/lib/store";
+import { useApp, useMarkActivityRead } from "@/lib/store";
 import {
   buildConversations,
   chatUrl,
@@ -17,12 +17,13 @@ import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/Button";
 import { Rook } from "@/components/Rook";
 import { GradeBadge } from "@/components/Grades";
-import { message as errorText } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { Status, useSocialAction } from "./Controls";
 import { PositionThumbnail } from "./PositionThumbnail";
 import { TabHeader } from "@/components/TabHeader";
 import { PushPrompt } from "@/components/PushPrompt";
-import { formatWhen } from "@/lib/when";
+import { chatStamp, formatWhen } from "@/lib/when";
+import { initialOf } from "@/lib/challenges";
 
 export function ChatAvatar({
   group,
@@ -52,23 +53,10 @@ export function ChatAvatar({
           <Rook color="lime" size={small ? 22 : 30} className="chat-rook-two" />
         </>
       ) : (
-        <span>{title.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>
+        <span>{initialOf(title)}</span>
       )}
     </span>
   );
-}
-
-function stamp(at: number) {
-  if (!at) return "";
-  const d = new Date(at),
-    today = new Date();
-  if (d.toDateString() === today.toDateString())
-    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  return d.toDateString() === yesterday.toDateString()
-    ? "Yesterday"
-    : d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 function positionHref(d: ChatPosition) {
@@ -191,7 +179,7 @@ function PositionCard({
               Dismiss
             </button>
           )}
-          <time>{stamp(d.at)}</time>
+          <time>{chatStamp(d.at)}</time>
         </div>
         {error && <p className="feedback">{error}</p>}
       </article>
@@ -228,7 +216,7 @@ function TextBubble({
         )}
         <p>{item.text}</p>
         <div>
-          <time>{stamp(item.at)}</time>
+          <time>{chatStamp(item.at)}</time>
         </div>
       </div>
     </div>
@@ -278,13 +266,7 @@ function ConversationPane({ c }: { c: Conversation }) {
     previous.current = c.id;
     requestAnimationFrame(() => focusPosition(d));
   }, [c.id, c.positions]);
-  const unreadKey = c.unreadIds.join(",");
-  useEffect(() => {
-    if (!unreadKey) return;
-    void act("readActivity", { ids: unreadKey.split(",").slice(0, 500) }).catch(
-      () => {},
-    );
-  }, [act, unreadKey]);
+  useMarkActivityRead(c.unreadIds);
   useEffect(() => {
     const node = feed.current;
     if (!node) return;
@@ -328,7 +310,7 @@ function ConversationPane({ c }: { c: Conversation }) {
       setText("");
       setReplyTo(undefined);
     } catch (e) {
-      setSendError(errorText(e));
+      setSendError(errorMessage(e));
     } finally {
       setSending(false);
     }

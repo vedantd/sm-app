@@ -3,15 +3,14 @@
 import { useEffect, useState } from "react";
 import { useApp } from "@/lib/store";
 import {
-  deviceContext,
   enablePush,
-  isSubscribed,
   promptSnoozed,
   pushState,
   snoozePrompt,
   type PushState,
 } from "@/lib/push";
-import { blockedHelp, installSteps, type DeviceContext } from "@/lib/device";
+import { usePushStatus } from "@/lib/use-push-status";
+import { blockedHelp, installSteps } from "@/lib/device";
 
 const copy = {
   inbox: "Get a ping when a friend sends you a position or answers yours.",
@@ -50,21 +49,14 @@ function Card({
  */
 export function PushPrompt({ context }: { context: keyof typeof copy }) {
   const { pushKey, user, pushDevices = [], refresh } = useApp();
-  const [state, setState] = useState<PushState | "subscribed" | "enabled" | null>(null);
-  const [ctx, setCtx] = useState<DeviceContext | null>(null);
+  const status = usePushStatus();
+  const ctx = status.ctx;
+  const [override, setState] = useState<PushState | "enabled" | null>(null);
+  const state =
+    override ??
+    (status.state === "granted" && status.subscribed ? "subscribed" : status.state);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setCtx(deviceContext());
-    const s = pushState();
-    if (s === "granted")
-      void isSubscribed().then((on) => live && setState(on ? "subscribed" : s));
-    else setState(s);
-    return () => {
-      live = false;
-    };
-  }, []);
   useEffect(() => {
     if (state !== "enabled") return;
     const t = setTimeout(() => setHidden(true), 6000);

@@ -2,7 +2,8 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Flow, Feedback, message, Notice } from "@/components/Flow";
+import { Flow, Feedback, Notice } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { Button } from "@/components/Button";
 import { PageLoading } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
@@ -62,7 +63,7 @@ function Username() {
             await signIn(handle, existing, password);
             router.replace(next);
           } catch (e) {
-            setError(message(e));
+            setError(errorMessage(e));
             setSaving(false);
           }
         }}
@@ -126,7 +127,7 @@ function Username() {
                         await deleteProfile("DELETE");
                         router.replace("/");
                       } catch (e) {
-                        setError(message(e));
+                        setError(errorMessage(e));
                         setSaving(false);
                       }
                     }}
@@ -161,7 +162,7 @@ function Username() {
                     await signOut();
                     router.replace("/sign-in?next=" + encodeURIComponent(next));
                   } catch (e) {
-                    setError(message(e));
+                    setError(errorMessage(e));
                     setSaving(false);
                   }
                 }}

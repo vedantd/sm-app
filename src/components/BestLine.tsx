@@ -15,6 +15,7 @@ import {
   type Evaluation,
 } from "@/lib/grading";
 import { cachedLine } from "@/lib/use-local-evaluation";
+import { arrowDelta } from "@/lib/keys";
 
 const STEP_MS = 900;
 type Person = { name: string; uci: string };
@@ -79,19 +80,7 @@ export function BestLine({
   }, [playing, at, last]);
   useEffect(() => {
     function key(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        event.metaKey ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        (event.target instanceof HTMLElement &&
-          (event.target.isContentEditable ||
-            event.target.closest("input, select, textarea, [role=dialog]")))
-      )
-        return;
-      const delta =
-        event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+      const delta = arrowDelta(event);
       if (!delta || !moves.length) return;
       event.preventDefault();
       setPlaying(false);

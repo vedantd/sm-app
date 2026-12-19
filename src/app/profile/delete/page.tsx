@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
-import { Flow, Feedback, message } from "@/components/Flow";
+import { Flow, Feedback } from "@/components/Flow";
 import { ApiError, v1Mode } from "@/lib/api/compat";
-import { errorText } from "@/lib/errors";
+import { errorMessage, errorText } from "@/lib/errors";
 import { useApp } from "@/lib/store";
 
 export default function DeleteAccount() {
@@ -42,7 +42,7 @@ export default function DeleteAccount() {
             await deleteProfile(confirm);
             router.replace("/");
           } catch (e) {
-            setError(message(e));
+            setError(errorMessage(e));
             setReauth(e instanceof ApiError && e.code === "REAUTH_REQUIRED");
             setBusy(false);
           }

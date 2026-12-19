@@ -6,10 +6,12 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { TabHeader } from "@/components/TabHeader";
 import { useApp } from "@/lib/store";
-import { Feedback, message } from "@/components/Flow";
+import { Feedback } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { v1Mode,v1Request } from "@/lib/api/compat";
 import type { ChallengeView } from "@/lib/social-types";
-import { positionResults, resultDate } from "@/lib/position-results";
+import { positionResults } from "@/lib/position-results";
+import { resultDate } from "@/lib/when";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 
 type Filter = "all" | "new" | "waiting" | "unshared" | "closed";
@@ -26,7 +28,7 @@ export default function Responses() {
     try{
       const page=await v1Request<{positions:ChallengeView[];nextCursor:string|null}>("/history/responses?before="+encodeURIComponent(cursor));
       setHistory({owner:user?.id,positions:[...(older?.positions||[]),...page.positions],cursor:page.nextCursor});
-    }catch(e){setHistoryError(message(e));}finally{setHistoryBusy(false);}
+    }catch(e){setHistoryError(errorMessage(e));}finally{setHistoryBusy(false);}
   }
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");

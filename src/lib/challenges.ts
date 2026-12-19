@@ -1,7 +1,5 @@
-import { readGame, tryMove } from "./chess-utils";
+import { readGame, tryUciMove } from "./chess-utils";
 import type { Challenge, Draft } from "./mock-data";
-import type { Square } from "chess.js";
-
 export type Player = {
   id: string;
   handle: string;
@@ -10,6 +8,10 @@ export type Player = {
 };
 export function normalizeName(value: string) {
   return value.trim().replace(/^@/, "").toLowerCase();
+}
+/** Avatar letter for a handle, with or without its "@". */
+export function initialOf(handle: string) {
+  return handle.replace(/^@/, "").charAt(0).toUpperCase();
 }
 export function nameError(
   handle: string,
@@ -26,12 +28,10 @@ export function nameError(
   return "";
 }
 
-/** Public provider names are lookup shortcuts, not linked identities. */
-export function normalizeProviderName(value: string) {
-  return normalizeName(value);
-}
+/** Public Chess.com/Lichess usernames: lookup shortcuts, not linked identities. */
+export const PROVIDER_NAME_RE = /^[a-z0-9_-]{2,30}$/;
 export function providerNameError(value: string) {
-  return value && !/^[a-z0-9_-]{2,30}$/.test(value)
+  return value && !PROVIDER_NAME_RE.test(value)
     ? "Use 2–30 letters, numbers, underscores or hyphens."
     : "";
 }
@@ -76,12 +76,7 @@ export function commitMove(c: Challenge, player: Player, uci: string) {
   if (player.id === c.owner) throw Error("You sent this position.");
   const previous = c.replies.find((r) => r.playerId === player.id);
   if (previous) return previous;
-  const move = tryMove(
-    c.fen,
-    uci.slice(0, 2) as Square,
-    uci.slice(2, 4) as Square,
-    uci[4],
-  );
+  const move = tryUciMove(c.fen, uci);
   if (!move || move.uci !== uci)
     throw Error("That move isn’t legal. Choose another.");
   const reply = {

@@ -2,12 +2,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
-import { Flow, Feedback, message } from "@/components/Flow";
+import { Flow, Feedback } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { useApp } from "@/lib/store";
 import {
   nameError,
   normalizeName,
-  normalizeProviderName,
   providerNameError,
 } from "@/lib/challenges";
 import { providerName } from "@/lib/imports";
@@ -24,8 +24,8 @@ export default function EditProfile() {
   const [error, setError] = useState("");
   const handle = normalizeName(username);
   const clean = {
-    chesscom: normalizeProviderName(names.chesscom),
-    lichess: normalizeProviderName(names.lichess),
+    chesscom: normalizeName(names.chesscom),
+    lichess: normalizeName(names.lichess),
   };
   const invalidName = nameError(handle, players, user?.id);
   const invalidChess = providerNameError(clean.chesscom);
@@ -55,7 +55,7 @@ export default function EditProfile() {
             });
             router.replace("/profile");
           } catch (e) {
-            setError(message(e));
+            setError(errorMessage(e));
             setSaving(false);
           }
         }}

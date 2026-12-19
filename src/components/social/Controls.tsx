@@ -5,7 +5,8 @@ import { useApp } from "@/lib/store";
 import { relationship, type Person } from "@/lib/social-types";
 import { Rook } from "@/components/Rook";
 import { Button } from "@/components/Button";
-import { Feedback, message } from "@/components/Flow";
+import { Feedback } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 export function useSocialAction() {
   const { act } = useApp();
   const [busy, setBusy] = useState(false),
@@ -25,7 +26,7 @@ export function useSocialAction() {
       setNotice(success);
       return result;
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
       return undefined;
     } finally {
       setBusy(false);

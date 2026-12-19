@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { v1Mode, importV1 } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { Button } from "./Button";
-import { Flow, Feedback, message } from "./Flow";
+import { Flow, Feedback } from "./Flow";
+import { errorMessage } from "@/lib/errors";
 import {
   asPlayer,
   gameLink,
@@ -15,6 +16,7 @@ import {
 import { readGame } from "@/lib/chess-utils";
 import { type Game, NIGHTOWL_PGN } from "@/lib/mock-data";
 import { importSources, type ImportSource } from "@/lib/import-sources";
+import { normalizeName } from "@/lib/challenges";
 
 const sourceName: Record<ImportSource, string> = {
   chesscom: "Chess.com",
@@ -65,7 +67,7 @@ export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource })
         return;
       }
       if (!isName && !link) throw Error("Paste a Chess.com or Lichess game link.");
-      const name = names[source].trim().replace(/^@/, "").toLowerCase();
+      const name = normalizeName(names[source]);
       const records = await importGames(source, name, link || undefined, month);
       if (isName) {
         if (v1Mode) await refresh();
@@ -76,7 +78,7 @@ export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource })
         router.push("/games");
       } else setFound(records[0]);
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -86,7 +88,7 @@ export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource })
       save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode ? 100 : 30), ...(!v1Mode ? { draft: undefined } : {}) });
       router.push("/create/moment/" + game.id);
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     }
   }
   const headers = found && readGame(found.pgn).headers;

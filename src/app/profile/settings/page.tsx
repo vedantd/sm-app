@@ -1,21 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
-import {
-  deviceContext,
-  disablePush,
-  enablePush,
-  isSubscribed,
-  pushState,
-  removeDevice,
-  sendTest,
-  thisDeviceTag,
-  type PushState,
-} from "@/lib/push";
-import { blockedHelp, installSteps, type DeviceContext } from "@/lib/device";
+import { useState } from "react";
+import { disablePush, enablePush, removeDevice, sendTest } from "@/lib/push";
+import { usePushStatus } from "@/lib/use-push-status";
+import { blockedHelp, installSteps } from "@/lib/device";
 import { spokenWhen } from "@/lib/when";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Flow, message } from "@/components/Flow";
+import { Flow } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { Button } from "@/components/Button";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
@@ -31,22 +23,9 @@ const deviceIcon = { ios: "📱", android: "📱", desktop: "💻" } as const;
 
 function PushSetting() {
   const { pushKey, pushDevices = [], refresh } = useApp();
-  const [state, setState] = useState<PushState | null>(null),
-    [ctx, setCtx] = useState<DeviceContext | null>(null),
-    [tag, setTag] = useState<string>(),
-    [on, setOn] = useState(false),
-    [busy, setBusy] = useState(false),
+  const { ctx, state, subscribed: on, tag, sync } = usePushStatus();
+  const [busy, setBusy] = useState(false),
     [note, setNote] = useState("");
-  const sync = async () => {
-    setState(pushState());
-    const subscribed = await isSubscribed();
-    setOn(subscribed);
-    setTag(subscribed ? await thisDeviceTag() : undefined);
-  };
-  useEffect(() => {
-    setCtx(deviceContext());
-    void sync();
-  }, []);
   if (!state || !ctx) return null;
   const name = ctx.device;
   const hint = !pushKey
@@ -69,7 +48,7 @@ function PushSetting() {
     try {
       await task();
     } catch (e) {
-      setNote(message(e));
+      setNote(errorMessage(e));
     } finally {
       await sync();
       await refresh();
@@ -314,7 +293,7 @@ export default function Settings() {
               </p>
               <Button
                 onClick={async () => {
-                  try{await clearWorkspace();setConfirm(null);setLocalNotice("Games and draft cleared.");}catch(e){setLocalNotice(message(e));}
+                  try{await clearWorkspace();setConfirm(null);setLocalNotice("Games and draft cleared.");}catch(e){setLocalNotice(errorMessage(e));}
                 }}
               >
                 Clear saved data

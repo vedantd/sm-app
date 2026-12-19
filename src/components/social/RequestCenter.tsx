@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { useApp } from "@/lib/store";
+import { useApp, useMarkActivityRead } from "@/lib/store";
 import { chatUrl, groupChat, personChat } from "@/lib/conversations";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
@@ -208,20 +207,16 @@ export function RequestCenter({
 }: {
   direction: SocialRequest["direction"];
 }) {
-  const { requests, activity, act } = useApp();
-  const responseIds = activity
-    .filter(
-      (n) =>
-        !n.read &&
-        n.href === (direction === "incoming" ? "/requests" : "/requests/sent"),
-    )
-    .map((n) => n.id)
-    .slice(0, 500)
-    .join(",");
-  useEffect(() => {
-    if (responseIds)
-      void act("readActivity", { ids: responseIds.split(",") }).catch(() => {});
-  }, [act, responseIds]);
+  const { requests, activity } = useApp();
+  useMarkActivityRead(
+    activity
+      .filter(
+        (n) =>
+          !n.read &&
+          n.href === (direction === "incoming" ? "/requests" : "/requests/sent"),
+      )
+      .map((n) => n.id),
+  );
   const pending = pendingRequests(requests, direction);
   const resolved = requests.filter(
     (r) => r.direction === direction && r.status !== "pending",

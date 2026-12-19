@@ -1,10 +1,9 @@
 "use client";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { Square } from "chess.js";
 import { Button } from "@/components/Button";
-import { Feedback, message, Notice } from "@/components/Flow";
-import { ENGINE_FAILED } from "@/lib/errors";
+import { Feedback, Notice } from "@/components/Flow";
+import { ENGINE_FAILED, errorMessage } from "@/lib/errors";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { ChessBoard } from "@/components/ChessBoard";
@@ -15,7 +14,7 @@ import { sampleReplies } from "@/lib/sample-replies";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { useLocalEvaluation } from "@/lib/use-local-evaluation";
-import { readGame, tryMove } from "@/lib/chess-utils";
+import { readGame, tryUciMove } from "@/lib/chess-utils";
 import { analyzePosition } from "@/lib/engine";
 import { formatScore, found, verdict, type Participant } from "@/lib/grading";
 import { BestLine } from "@/components/BestLine";
@@ -24,9 +23,9 @@ import { GameAnalysis } from "@/components/GameAnalysis";
 import {
   audienceLabel,
   positionResults,
-  resultDate,
   type TrackedPlayer,
 } from "@/lib/position-results";
+import { resultDate } from "@/lib/when";
 import type { ChallengeView } from "@/lib/social-types";
 import {
   buildConversations,
@@ -37,15 +36,6 @@ import {
 } from "@/lib/conversations";
 
 type Mode = "position" | "best" | "your" | "friend" | "compare" | "game";
-function moveAt(fen: string, uci: string) {
-  return tryMove(
-    fen,
-    uci.slice(0, 2) as Square,
-    uci.slice(2, 4) as Square,
-    uci[4],
-  );
-}
-
 export default function RepliesPage({
   params,
   searchParams,
@@ -115,11 +105,11 @@ function Results({
     results.responses[0];
   const reply = player?.reply;
   const yourMove = useMemo(
-    () => moveAt(c.fen, c.answerUci),
+    () => tryUciMove(c.fen, c.answerUci),
     [c.fen, c.answerUci],
   );
   const friendMove = useMemo(
-    () => (reply ? moveAt(c.fen, reply.uci) : null),
+    () => (reply ? tryUciMove(c.fen, reply.uci) : null),
     [c.fen, reply],
   );
   const game = useMemo(() => readGame(c.gamePgn), [c.gamePgn]);
@@ -157,7 +147,7 @@ function Results({
             ...c.replies.filter((r) => !r.read).map((r) => r.playerId),
           ]),
       );
-      manage(c.token, "read").catch((e) => setError(message(e)));
+      manage(c.token, "read").catch((e) => setError(errorMessage(e)));
     }
   }, [unread, sample, c.token, manage, c.replies]);
   function choose(p: TrackedPlayer, scroll = false) {
@@ -174,7 +164,7 @@ function Results({
       else await manage(c.token, "revoke");
       setConfirm(null);
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -186,7 +176,7 @@ function Results({
       const positionEval = await analyzePosition(c.fen);
       await act("attachEval", { challenge: c.token, positionEval });
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     } finally {
       setAnalyzing(false);
     }

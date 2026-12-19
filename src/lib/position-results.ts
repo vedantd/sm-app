@@ -99,14 +99,3 @@ export function positionResults(c: ChallengeView) {
 export function audienceLabel(d: PositionDestination) {
   return d.kind === "direct" ? "Direct" : d.kind === "circle" ? d.name : "Link";
 }
-export function resultDate(at: number) {
-  if (!at) return "";
-  const date = new Date(at);
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(date.getFullYear() !== new Date().getFullYear()
-      ? { year: "numeric" }
-      : {}),
-  });
-}

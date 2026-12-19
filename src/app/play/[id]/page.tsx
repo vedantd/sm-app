@@ -10,7 +10,8 @@ import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
-import { BoardLayout, Feedback, message } from "@/components/Flow";
+import { BoardLayout, Feedback } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import type { ChallengeView } from "@/lib/social-types";
 import { v1Mode } from "@/lib/api/compat";
 import { warmEngine } from "@/lib/engine";
@@ -50,7 +51,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
       await lockMove(challenge.token, move.uci);
       router.replace("/reveal/" + challenge.token);
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
       setBusy(false);
     }
   }

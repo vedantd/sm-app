@@ -7,12 +7,11 @@
  * the engine fails, app/reveal/[id] shows ClassicReveal.
  */
 import { useMemo, useState } from "react";
-import type { Square } from "chess.js";
 import { BestLine } from "@/components/BestLine";
 import { ChessBoard } from "@/components/ChessBoard";
 import { EvalChart, GradeBadge, GradeIcon } from "@/components/Grades";
 import { Practice } from "@/components/Practice";
-import { tryMove } from "@/lib/chess-utils";
+import { tryUciMove } from "@/lib/chess-utils";
 import {
   formatScore,
   found,
@@ -25,15 +24,6 @@ import {
 } from "@/lib/grading";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
-
-function moveAt(fen: string, uci: string) {
-  return tryMove(
-    fen,
-    uci.slice(0, 2) as Square,
-    uci.slice(2, 4) as Square,
-    uci[4],
-  );
-}
 
 type Row = { id: string; who: string; tag?: string; grade?: Grade; note?: string };
 type View = "you" | "sender" | "engine";
@@ -81,7 +71,7 @@ export function RevealSummary({
     },
     engine: { uci: e.best, label: "best" as const },
   }[view];
-  const move = useMemo(() => moveAt(c.fen, shown.uci), [c.fen, shown.uci]);
+  const move = useMemo(() => tryUciMove(c.fen, shown.uci), [c.fen, shown.uci]);
   const preview = e.line?.moves.slice(0, 3).map((m) => m.san).join(" ");
   return (
     <section className="reveal-summary text-left">

@@ -5,7 +5,8 @@ import { useChallenge } from "@/lib/use-challenge";
 import { useApp } from "@/lib/store";
 import { Button } from "./Button";
 import { PhoneShell } from "./PhoneShell";
-import { Notice, Flow, Feedback, message } from "./Flow";
+import { Notice, Flow, Feedback } from "./Flow";
+import { errorMessage } from "@/lib/errors";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
 
@@ -55,7 +56,7 @@ export function ChallengeAccess({
     try {
       await act(action, { share: id });
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }

@@ -3,6 +3,7 @@ import { readGame } from "./chess-utils";
 import type { Game } from "./mock-data";
 import { parseTimeControl } from "./time-control";
 import { NO_GAMES, PROVIDER_DOWN } from "./errors";
+import { normalizeName, PROVIDER_NAME_RE } from "./challenges";
 
 export type Provider = "chesscom" | "lichess";
 export const providerName = { chesscom: "Chess.com", lichess: "Lichess" };
@@ -116,9 +117,9 @@ export async function importGames(
   link?: GameLink,
   month?: string,
 ): Promise<Game[]> {
-  const name = raw.trim().replace(/^@/, "").toLowerCase();
+  const name = normalizeName(raw);
   if(v1Mode)return importV1(source,name,{...(link?{url:link.url}:{}),...(month?{month}: {})});
-  if (!(link && source === "lichess") && !/^[a-z0-9_-]{2,30}$/.test(name))
+  if (!(link && source === "lichess") && !PROVIDER_NAME_RE.test(name))
     throw Error("Enter a valid player username.");
   if (source === "chesscom") {
     const params = new URLSearchParams({ username: name });

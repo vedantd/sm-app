@@ -3,7 +3,8 @@ import { use, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { ChessBoard } from "@/components/ChessBoard";
-import { Feedback, Flow, Notice, message } from "@/components/Flow";
+import { Feedback, Flow, Notice } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { Timeline } from "@/components/Timeline";
 import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
@@ -86,7 +87,7 @@ function Picker({ game }: { game: Game }) {
       });
       router.push("/create/question");
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     }
   }
   return (

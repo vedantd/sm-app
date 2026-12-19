@@ -22,6 +22,8 @@ import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBo
 import { disablePush, registerWorker, setBadge, syncPush } from "./push";
 
 const ACTIVE = "samemove-demo-session";
+/** sessionStorage key for the friend or group a new position should be sent to. */
+export const SHARE_TARGET_KEY = "samemove-share-target";
 type Workspace = { draft?: Draft; games: Game[] };
 const workspaceKey = (id: string) => "samemove-work-" + id;
 function work(id: string): Workspace {
@@ -52,7 +54,7 @@ function endpoint(path: string) {
 function clearLocal(id: string) {
   try {
     sessionStorage.removeItem(workspaceKey(id));
-    sessionStorage.removeItem("samemove-share-target");
+    sessionStorage.removeItem(SHARE_TARGET_KEY);
   } catch {}
 }
 function pruneLocal(keep: string) {
@@ -63,7 +65,7 @@ function pruneLocal(keep: string) {
     }
     if (!keep) {
       sessionStorage.removeItem(ACTIVE);
-      sessionStorage.removeItem("samemove-share-target");
+      sessionStorage.removeItem(SHARE_TARGET_KEY);
     }
   } catch {}
 }
@@ -362,4 +364,12 @@ export function useApp() {
   const value = useContext(Context);
   if (!value) throw Error("Missing AppProvider");
   return value;
+}
+/** Marks these activity items read once they're on screen (first 500). */
+export function useMarkActivityRead(ids: string[]) {
+  const { act } = useApp();
+  const key = ids.slice(0, 500).join(",");
+  useEffect(() => {
+    if (key) void act("readActivity", { ids: key.split(",") }).catch(() => {});
+  }, [act, key]);
 }

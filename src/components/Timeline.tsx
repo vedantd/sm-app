@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
 import type { Moment } from "@/lib/chess-utils";
+import { arrowDelta } from "@/lib/keys";
 
 export function Timeline({
   moves,
@@ -49,19 +50,7 @@ export function Timeline({
 
   useEffect(() => {
     function step(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        event.metaKey ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        (event.target instanceof HTMLElement &&
-          (event.target.isContentEditable ||
-            event.target.closest("input, select, textarea, [role=dialog]")))
-      )
-        return;
-      const delta =
-        event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+      const delta = arrowDelta(event);
       if (!delta || at < 0) return;
       const next = moves[at + delta];
       if (next) {

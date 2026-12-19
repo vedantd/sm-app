@@ -5,7 +5,6 @@ import {
   commitMove,
   nameError,
   normalizeName,
-  normalizeProviderName,
   providerNameError,
   unavailable,
   type Player,
@@ -1166,7 +1165,7 @@ export function mutate(
       for (const k of ["chesscom", "lichess"] as const) {
         if (!(k in input)) continue;
         const h =
-          input[k] === null ? "" : normalizeProviderName(str(input[k], 40));
+          input[k] === null ? "" : normalizeName(str(input[k], 40));
         const error = providerNameError(h);
         if (error)
           fail((k === "chesscom" ? "Chess.com: " : "Lichess: ") + error);

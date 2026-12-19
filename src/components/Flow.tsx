@@ -4,7 +4,7 @@ import { Logo } from "./Logo";
 import { IconButton, PhoneShell, TopBar } from "./PhoneShell";
 import { Rook } from "./Rook";
 import type { ReactNode } from "react";
-import { errorAction, errorMessage } from "@/lib/errors";
+import { errorAction } from "@/lib/errors";
 import { signInHref } from "@/lib/navigation";
 
 export function Flow({
@@ -109,4 +109,3 @@ export function Feedback({ error }: { error: string }) {
     </div>
   );
 }
-export const message = errorMessage;

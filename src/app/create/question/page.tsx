@@ -3,7 +3,8 @@ import { TAGLINE } from "@/lib/copy";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
-import { Feedback, Flow, Notice, message } from "@/components/Flow";
+import { Feedback, Flow, Notice } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
 import { readGame } from "@/lib/chess-utils";
 import { v1Mode } from "@/lib/api/compat";
@@ -34,7 +35,7 @@ export default function QuestionPage() {
       save({ draft: next });
       router.push("/create/moment/" + next.game.id);
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     }
   }
   async function create() {
@@ -49,7 +50,7 @@ export default function QuestionPage() {
         .then((positionEval) => act("attachEval", { challenge: token, positionEval }))
         .catch(() => {}); // Classic reveal still works if the engine is unavailable.
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
       setBusy(false);
     }
   }

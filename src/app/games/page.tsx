@@ -14,9 +14,11 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { mockGames } from "@/lib/mock-data";
 import { v1Mode, v1Request, gameDto, importOlderV1 } from "@/lib/api/compat";
 import type { Game as ApiGame } from "@/lib/api/v1";
-import { useApp } from "@/lib/store";
+import { SHARE_TARGET_KEY, useApp } from "@/lib/store";
 import { importGames } from "@/lib/imports";
-import { Feedback, message } from "@/components/Flow";
+import { normalizeName } from "@/lib/challenges";
+import { Feedback } from "@/components/Flow";
+import { errorMessage } from "@/lib/errors";
 import type { Game } from "@/lib/mock-data";
 
 const resultTone = {
@@ -65,14 +67,14 @@ export default function GamesPage() {
       setHistory({owner:user?.id,games:[...(older?.games||[]),...found],cursor:null,archiveDone:before===null?archiveName:undefined});
       if(found.length)setToast(found.length);
       setOlderNotice(found.length?found.length+" older games added from @"+archiveName+".":before===null?"That’s every game in @"+archiveName+"’s Chess.com archive.":"No standard games in those months. Try again to go further back.");
-    }catch(e){setError(message(e));}finally{setHistoryBusy(false);}
+    }catch(e){setError(errorMessage(e));}finally{setHistoryBusy(false);}
   }
   async function importRecent() {
     if (busy) return;
     setBusy(true);
     setError("");
     setNotice("");
-    const name = (saved || username).trim().replace(/^@/, "").toLowerCase();
+    const name = normalizeName(saved || username);
     try {
       const records = await importGames("chesscom", name);
       if(v1Mode){setHistory(null);await refresh();}
@@ -83,7 +85,7 @@ export default function GamesPage() {
       setNotice(records.length + " games imported from @" + name + ".");
       setToast(records.length);
     } catch (e) {
-      setError(message(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -94,7 +96,7 @@ export default function GamesPage() {
       friend = params.get("friend");
     if (circle || friend)
       sessionStorage.setItem(
-        "samemove-share-target",
+        SHARE_TARGET_KEY,
         circle ? "circle:" + circle : "friend:" + friend,
       );
   }, [user?.id]);

@@ -4,13 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useOptionalApp } from "@/lib/store";
 import { Logo } from "./Logo";
+import { initialOf } from "@/lib/challenges";
 
 /** Round avatar with the player's initial; the only way into Profile. */
 export function ProfileAvatar({ className = "" }: { className?: string }) {
   const user = useOptionalApp()?.user;
   const active = usePathname().startsWith("/profile");
   if (!user) return null;
-  const initial = (user.handle || "?").replace(/^@/, "").charAt(0).toUpperCase();
+  const initial = initialOf(user.handle || "?");
   return (
     <Link
       href="/profile"

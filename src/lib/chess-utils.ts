@@ -56,6 +56,11 @@ export function tryMove(
   }
 }
 
+/** `tryMove` for a UCI string such as "e2e4" or "e7e8q". */
+export function tryUciMove(fen: string, uci: string) {
+  return tryMove(fen, uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, uci[4]);
+}
+
 export function readGame(raw: string) {
   const pgn = raw.trim().replace(/^\uFEFF/, "");
   if (!pgn || pgn.length > 100000)
