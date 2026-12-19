@@ -3,48 +3,94 @@ import Link from "next/link";
 import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/Button";
-import { TwinRooks } from "@/components/Rook";
+import { Rook } from "@/components/Rook";
 import { Sparkle } from "@/components/Sparkles";
+import { ChessBoard } from "@/components/ChessBoard";
 import { useApp } from "@/lib/store";
+
+const steps = [
+  [
+    "Pick a moment",
+    "Import a finished game and choose the position that made you think.",
+  ],
+  [
+    "Send the link",
+    "Ask your friends what they’d play. Each gets one try, with no engine.",
+  ],
+  [
+    "Compare moves",
+    "See who thought like you and replay how the game actually ended.",
+  ],
+];
+
 export default function Home() {
   const { user, unread } = useApp();
   return (
-    <PhoneShell bg="lime">
+    <PhoneShell className="home">
       <TopBar center={<Logo />} />
-      <main className="flow text-center">
-        <h1 className="mt-6 -rotate-3 text-[clamp(48px,13vw,62px)] font-extrabold leading-[.95] tracking-tight">
-          What would
-          <br />
-          <em className="font-display">you play?</em>
-        </h1>
-        <div className="relative my-auto flex min-h-48 items-center justify-center">
-          <div className="checker-band absolute -inset-x-10 h-[72px] -rotate-6 border-y-2 border-ink" />
-          <div className="relative grid h-48 w-48 place-items-center rounded-full border-[3px] border-ink bg-violet-soft shadow-hard">
-            <Sparkle className="absolute right-9 top-5" />
-            <TwinRooks size={115} className="animate-float" />
+      <main>
+        <section className="hero">
+          <div className="hero-copy">
+            <h1>
+              What would
+              <br />
+              <em>you play?</em>
+            </h1>
+            <p>
+              Share a position from your chess game. Give each friend one move.
+              See who thinks like you.
+            </p>
+            <div className="hero-actions">
+              <Button
+                variant="lime"
+                href={user ? "/games" : "/sign-in?next=/games"}
+              >
+                {user ? "Your games" : "Create a challenge"}{" "}
+                <span aria-hidden>↗</span>
+              </Button>
+              {user ? (
+                <Button variant="secondary" href="/inbox">
+                  Inbox{unread ? " · " + unread + " new" : ""}
+                </Button>
+              ) : (
+                <Button variant="secondary" href="/c/maya32">
+                  Try Maya’s challenge
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-        <p className="mx-auto max-w-xs text-lg font-bold leading-tight">
-          Pick a position from your game. Give each friend one move. See who
-          thinks like you.
-        </p>
-        <div className="foot">
-          <Button href={user ? "/games" : "/sign-in?next=/games"}>
-            {user ? "Your games" : "Create a challenge"} ↗
-          </Button>
-          {user ? (
-            <Button variant="secondary" href="/inbox">
-              Inbox{unread ? " · " + unread + " new" : ""}
-            </Button>
-          ) : (
-            <Button variant="secondary" href="/c/maya32">
-              Try Maya’s challenge
-            </Button>
-          )}
-          <Link className="block p-2 text-sm font-bold underline" href="/map">
+          <div className="hero-art" aria-hidden>
+            <Sparkle size={48} className="absolute -left-[12%] top-[8%]" />
+            <Sparkle size={24} className="absolute -left-[14%] top-[19%]" />
+            <ChessBoard
+              className="hero-board"
+              fen="r3r1k1/pp3ppp/2p2n2/3q4/3P4/2N1Q3/PP3PPP/R3R1K1 w - - 0 19"
+              highlightLast={{ from: "d8", to: "d5" }}
+            />
+            <Rook size={132} className="hero-rook" eyes="wow" />
+            <span className="hero-tag">White to move</span>
+            <Sparkle size={42} className="absolute -right-[7%] bottom-[9%]" />
+          </div>
+        </section>
+        <section id="how-it-works" aria-label="How it works">
+          <ol>
+            {steps.map(([title, detail], index) => (
+              <li key={title}>
+                <span aria-hidden>{index + 1}</span>
+                <div>
+                  <h2>{title}</h2>
+                  <p>{detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <Link
+            className="mobile-only block pb-8 text-center font-bold underline"
+            href="/map"
+          >
             Explore demo screens
           </Link>
-        </div>
+        </section>
       </main>
     </PhoneShell>
   );

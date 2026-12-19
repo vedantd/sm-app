@@ -74,43 +74,51 @@ function Picker({ game }: { game: Game }) {
     }
   }
   return (
-    <Flow back="/games">
-      <div>
-        <p className="eyebrow">
-          You vs {game.opponent} · {game.side}
-        </p>
-        <h1 className="title !text-3xl">
-          Pick a <em>moment.</em>
-        </h1>
-      </div>
-      <div className="flex justify-between gap-1">
-        <button
-          className="chip"
-          aria-pressed={!after}
-          onClick={() => setAfter(false)}
-        >
-          Before
-        </button>
-        <button
-          className="chip"
-          aria-pressed={after}
-          onClick={() => setAfter(true)}
-        >
-          After {m.san}
-        </button>
-        <button
-          className="chip"
-          onClick={() => setFlip(!flip)}
-          aria-label="Flip board"
-        >
-          Flip ↕
-        </button>
-      </div>
-      <ChessBoard
-        fen={after ? m.after : m.before}
-        orientation={flip ? (side === "w" ? "b" : "w") : side}
-        highlightLast={after ? m : moves[index - 1]}
-      />
+    <Flow
+      back="/games"
+      heading={
+        <>
+          <div>
+            <p className="eyebrow">
+              You vs {game.opponent} · {game.side}
+            </p>
+            <h1 className="title !text-3xl">
+              Pick a <em>moment.</em>
+            </h1>
+          </div>
+          <div className="flex justify-between gap-1">
+            <button
+              className="chip"
+              aria-pressed={!after}
+              onClick={() => setAfter(false)}
+            >
+              Before
+            </button>
+            <button
+              className="chip"
+              aria-pressed={after}
+              onClick={() => setAfter(true)}
+            >
+              After {m.san}
+            </button>
+            <button
+              className="chip"
+              onClick={() => setFlip(!flip)}
+              aria-label="Flip board"
+            >
+              Flip ↕
+            </button>
+          </div>
+        </>
+      }
+      board={
+        <ChessBoard
+          fen={after ? m.after : m.before}
+          orientation={flip ? (side === "w" ? "b" : "w") : side}
+          highlightLast={after ? m : moves[index - 1]}
+        />
+      }
+    >
       <div>
         <div className="flex items-center justify-between">
           <p className="eyebrow">

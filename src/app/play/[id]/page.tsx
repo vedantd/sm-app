@@ -10,7 +10,7 @@ import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
-import { Feedback, message } from "@/components/Flow";
+import { BoardLayout, Feedback, message } from "@/components/Flow";
 import type { Challenge } from "@/lib/mock-data";
 
 export default function PlayPage({
@@ -50,9 +50,9 @@ function Play({ challenge }: { challenge: Challenge }) {
   }
   const hint = move
     ? "Once you lock it in, that’s your move."
-    : "Tap a piece, then its destination.";
+    : "Select a piece, then its destination.";
   return (
-    <PhoneShell>
+    <PhoneShell className="wide">
       <TopBar
         left={
           <IconButton label="Back" href={`/c/${challenge.token}`}>
@@ -66,31 +66,37 @@ function Play({ challenge }: { challenge: Challenge }) {
           </IconButton>
         }
       />
-      <div className="flex flex-1 flex-col px-4 pb-6">
-        <div className="mb-3 flex items-center gap-2 px-1">
-          <Rook color="violet" size={28} />
-          <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-            {challenge.creator} · ONE TRY
-          </p>
-        </div>
-        <h1 className="mb-4 px-1 text-[28px] font-extrabold leading-tight text-ink">
-          {challenge.question}
-        </h1>
-
-        <ChessBoard
-          fen={move?.fen || challenge.fen}
-          orientation={challenge.sideToMove}
-          interactive={!move}
-          highlightLast={move ?? undefined}
-          onMoveSelect={setMove}
-        />
+      <BoardLayout
+        heading={
+          <>
+            <div className="flex items-center gap-2 px-1">
+              <Rook color="violet" size={28} />
+              <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
+                {challenge.creator} · ONE TRY
+              </p>
+            </div>
+            <h1 className="px-1 text-[28px] font-extrabold leading-tight text-ink">
+              {challenge.question}
+            </h1>
+          </>
+        }
+        board={
+          <ChessBoard
+            fen={move?.fen || challenge.fen}
+            orientation={challenge.sideToMove}
+            interactive={!move}
+            highlightLast={move ?? undefined}
+            onMoveSelect={setMove}
+          />
+        }
+      >
         <MoveMeta
           sideToMove={challenge.sideToMove}
           moveNumber={challenge.moveNumber}
         />
 
         {move && (
-          <div className="mt-4 flex items-center justify-between rounded-2xl border-[2.5px] border-ink bg-white px-4 py-3 animate-pop">
+          <div className="flex items-center justify-between rounded-2xl border-[2.5px] border-ink bg-white px-4 py-3 animate-pop">
             <div>
               <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-ink/55">
                 YOUR MOVE
@@ -113,7 +119,7 @@ function Play({ challenge }: { challenge: Challenge }) {
           </div>
         )}
 
-        <div className="mt-auto space-y-2 pt-5">
+        <div className="foot">
           <Feedback error={error} />
           <Button onClick={onLock} disabled={!move || busy}>
             {busy ? "Locking…" : error ? "Retry submission" : "Lock in move"}
@@ -123,7 +129,7 @@ function Play({ challenge }: { challenge: Challenge }) {
             {hint}
           </p>
         </div>
-      </div>
+      </BoardLayout>
     </PhoneShell>
   );
 }

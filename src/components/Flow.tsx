@@ -6,13 +6,17 @@ import type { ReactNode } from "react";
 
 export function Flow({
   back,
+  board,
+  heading,
   children,
 }: {
   back?: string;
+  board?: ReactNode;
+  heading?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <PhoneShell>
+    <PhoneShell className={board ? "wide" : ""}>
       <TopBar
         center={<Logo />}
         left={
@@ -23,10 +27,37 @@ export function Flow({
           )
         }
       />
-      <main className="flow">{children}</main>
+      {board ? (
+        <BoardLayout board={board} heading={heading}>
+          {children}
+        </BoardLayout>
+      ) : (
+        <main className="flow">{children}</main>
+      )}
     </PhoneShell>
   );
 }
+// On phones the heading comes before the board. On desktop it heads the controls.
+export function BoardLayout({
+  board,
+  heading,
+  children,
+}: {
+  board: ReactNode;
+  heading: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <main className="flow board-layout">
+      <div className="board-stage">{board}</div>
+      <div className="board-controls">
+        <div className="board-heading">{heading}</div>
+        {children}
+      </div>
+    </main>
+  );
+}
+
 export function Notice({
   title,
   children,

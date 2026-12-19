@@ -25,9 +25,9 @@ const createFlow = [
 
 export default function ScreenMapPage() {
   return (
-    <PhoneShell bg="violet">
-      <div className="flex flex-1 flex-col px-5 pb-8 pt-2">
-        <div className="mb-6 flex justify-center">
+    <PhoneShell bg="violet" className="wide">
+      <div className="dashboard screen-map flex flex-1 flex-col px-5 pb-8 pt-2">
+        <div className="mobile-only mb-6 flex justify-center">
           <Logo />
         </div>
 
@@ -70,7 +70,7 @@ export default function ScreenMapPage() {
         </section>
 
         <p className="mt-auto text-center text-[13px] font-semibold text-ink/60">
-          Tap the logo for home. Finish a challenge to unlock its reveal.
+          Select the logo for home. Finish a challenge to unlock its reveal.
         </p>
       </div>
     </PhoneShell>

@@ -22,7 +22,7 @@ export default function Profile() {
           <div className="checker-band absolute -inset-x-12 h-9 -rotate-6 border-y-2 border-ink" />
           <Rook
             size={116}
-            className="relative rotate-6 rounded-full border-[3px] border-ink bg-violet-soft shadow-hard"
+            className="relative rotate-6 p-4 rounded-full border-[3px] border-ink bg-violet-soft shadow-hard"
           />
         </div>
         <h1 className="title text-center !text-4xl">@{user?.handle}</h1>

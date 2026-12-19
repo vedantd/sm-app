@@ -88,11 +88,11 @@ export default function SharePage({
           </Button>
         </div>
         {sheet && (
-          <div className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/35">
+          <div className="fixed inset-0 z-30 flex flex-col justify-end bg-ink/35 sm:items-center sm:justify-center">
             <div
               role="dialog"
               aria-label="Share challenge"
-              className="space-y-4 rounded-t-[28px] border-t-[3px] border-ink bg-cream p-5 animate-slideUp"
+              className="max-h-[90dvh] overflow-auto sm:w-[460px] sm:rounded-3xl sm:border-[3px] space-y-4 rounded-t-[28px] border-t-[3px] border-ink bg-cream p-5 animate-slideUp"
             >
               <h2 className="text-xl font-bold">Share challenge</h2>
               <p className="sub">This local link only works in this browser.</p>

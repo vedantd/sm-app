@@ -1,6 +1,6 @@
 # SameMove
 
-Mobile-first Next.js frontend for sharing one position from a finished game. The person receiving a link gets one confirmed move before seeing the original game and friends’ replies.
+Responsive Next.js frontend for sharing one position from a finished game. The person receiving a link gets one confirmed move before seeing the original game and friends’ replies.
 
 ## Run locally
 
@@ -12,6 +12,8 @@ npm run dev
 ```
 
 Open [localhost:3000](http://localhost:3000). The walkthrough is at [/map](http://localhost:3000/map). For a quick recipient test, open [/c/maya32](http://localhost:3000/c/maya32) and try moving the rook from e2 to b2 or e8 with different local usernames.
+
+On wider screens, the board sits beside the move list and challenge controls. Use the left and right arrow keys to step through a game while picking a position or replaying it. On phones, the controls stack around the board and the Games, Inbox and Profile tabs sit at the bottom.
 
 ## Test a challenge in two tabs
 

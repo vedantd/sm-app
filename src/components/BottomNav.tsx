@@ -70,7 +70,7 @@ export function BottomNav() {
   const { unread } = useApp();
   const pathname = usePathname();
   return (
-    <nav className="sticky bottom-0 z-20 border-t-2 border-ink/10 bg-cream/95 px-4 pb-2 pt-2 backdrop-blur">
+    <nav className="mobile-only sticky bottom-0 z-20 border-t-2 border-ink/10 bg-cream/95 px-4 pb-2 pt-2 backdrop-blur">
       <div className="grid grid-cols-3 gap-1">
         {tabs.map((tab) => {
           const active = pathname.startsWith(tab.href);

@@ -1,0 +1,60 @@
+import Link from "next/link";
+import { destination } from "@/lib/navigation";
+import { Logo } from "./Logo";
+
+export function WebHeader({
+  path,
+  signedIn,
+  unread,
+}: {
+  path: string;
+  signedIn: boolean;
+  unread: number;
+}) {
+  const invite = path.startsWith("/c/");
+  const next = invite ? path.replace("/c/", "/play/") : path;
+  const active = path.startsWith("/create/") ? "/games" : path;
+  return (
+    <header className="web-header">
+      <div>
+        <Logo />
+        <nav aria-label="Main">
+          {signedIn ? (
+            ["/games", "/inbox", "/profile"].map((href, index) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active.startsWith(href) ? "page" : undefined}
+              >
+                {["Games", "Inbox", "Profile"][index]}
+                {href === "/inbox" && unread > 0 && (
+                  <span
+                    className="ml-2 rounded-full bg-coral px-2 font-mono text-sm"
+                    aria-label={unread + " unread replies"}
+                  >
+                    {unread}
+                  </span>
+                )}
+              </Link>
+            ))
+          ) : (
+            <>
+              <Link href="/#how-it-works">How it works</Link>
+              <Link href="/map">Demo screens</Link>
+              {!["/sign-in", "/username"].includes(path) && (
+                <Link
+                  className="web-sign-in"
+                  href={
+                    "/sign-in?next=" + encodeURIComponent(destination(next))
+                  }
+                >
+                  Sign in ↗
+                </Link>
+              )}
+            </>
+          )}
+        </nav>
+      </div>
+    </header>
+  );
+}

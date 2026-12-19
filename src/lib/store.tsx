@@ -10,6 +10,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/Button";
+import { WebHeader } from "@/components/WebHeader";
 import { PhoneShell } from "@/components/PhoneShell";
 import { maya, type Draft, type Game } from "./mock-data";
 import {
@@ -199,6 +200,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
   return (
     <Context.Provider value={app}>
+      <WebHeader path={path} signedIn={!!app.user} unread={app.unread} />
       {!app.user && privatePage ? (
         <PhoneShell>
           <div className="m-auto space-y-6 p-6">

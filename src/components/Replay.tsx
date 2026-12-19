@@ -1,16 +1,23 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Chess } from "chess.js";
 import { readGame } from "@/lib/chess-utils";
 import type { Challenge } from "@/lib/mock-data";
 import { ChessBoard } from "./ChessBoard";
+import { Flow } from "./Flow";
 import { Timeline } from "./Timeline";
 
 export function Replay({
+  back,
+  heading,
+  children,
   challenge: c,
   viewer,
   initial,
 }: {
+  back: string;
+  heading: ReactNode;
+  children: ReactNode;
   challenge: Challenge;
   viewer: string;
   initial?: string;
@@ -36,27 +43,36 @@ export function Replay({
         : "Original game";
   const orientation = flip ? (c.sideToMove === "w" ? "b" : "w") : c.sideToMove;
   return (
-    <>
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <p className="eyebrow">{caption}</p>
-          <p className="text-xl font-extrabold">
-            {start
-              ? (c.sideToMove === "w" ? "White" : "Black") + " to move"
-              : reply
-                ? reply.san
-                : m.label}
-          </p>
-        </div>
-        <button className="chip" onClick={() => setFlip(!flip)}>
-          Flip ↕
-        </button>
-      </div>
-      <ChessBoard
-        fen={start ? c.fen : replyMove?.after || m.after}
-        orientation={orientation}
-        highlightLast={start ? undefined : replyMove || m}
-      />
+    <Flow
+      back={back}
+      heading={
+        <>
+          {heading}
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="eyebrow">{caption}</p>
+              <p className="text-xl font-extrabold">
+                {start
+                  ? (c.sideToMove === "w" ? "White" : "Black") + " to move"
+                  : reply
+                    ? reply.san
+                    : m.label}
+              </p>
+            </div>
+            <button className="chip" onClick={() => setFlip(!flip)}>
+              Flip ↕
+            </button>
+          </div>
+        </>
+      }
+      board={
+        <ChessBoard
+          fen={start ? c.fen : replyMove?.after || m.after}
+          orientation={orientation}
+          highlightLast={start ? undefined : replyMove || m}
+        />
+      }
+    >
       <div className="flex flex-wrap gap-2">
         <button
           className="chip"
@@ -87,9 +103,7 @@ export function Replay({
         ))}
       </div>
       {start ? (
-        <p className="sub">
-          Choose a move below the board to compare positions.
-        </p>
+        <p className="sub">Choose a move to compare positions.</p>
       ) : reply ? (
         <p className="sub">
           This is one reply. Choose Original to replay the actual game.
@@ -107,6 +121,7 @@ export function Replay({
           Open original game ↗
         </a>
       )}
-    </>
+      {children}
+    </Flow>
   );
 }

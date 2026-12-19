@@ -66,7 +66,7 @@ export default function InvitationPage({
           </div>
         </div>
 
-        <div className="mt-auto w-full space-y-3">
+        <div className="mt-auto pt-6 w-full space-y-3">
           <Button href={path}>
             {action}
             <span aria-hidden className="text-lime">

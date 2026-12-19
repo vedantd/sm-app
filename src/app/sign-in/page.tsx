@@ -55,7 +55,7 @@ function SignInInner() {
             : "Save your challenges and see what your friends play."}
         </p>
 
-        <div className="mt-auto space-y-4">
+        <div className="mt-auto pt-6 space-y-4">
           <p className="sub text-center">Local demo · Sign-in is simulated.</p>
           <Button variant="white" onClick={continueGoogle}>
             <GoogleMark />

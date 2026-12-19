@@ -71,7 +71,7 @@ export function ChessBoard({
 
   return (
     <div className={`w-full ${className}`}>
-      <div className="overflow-hidden rounded-2xl border-[2.5px] border-ink shadow-hard-sm">
+      <div className="overflow-hidden rounded-[10px] border-[2.5px] border-ink shadow-hard-sm">
         <div className="grid grid-cols-8">
           {board.map((row, ri) =>
             row.map((cell, fi) => {
@@ -110,17 +110,17 @@ export function ChessBoard({
                       : "Empty"}
                   </span>
                   {cell.piece && (
-                    <span className="absolute inset-[3%]">
+                    <span className="absolute inset-[7%]">
                       <Piece {...cell.piece} />
                     </span>
                   )}
                   {fi === 0 && (
-                    <span className="absolute left-0.5 top-0.5 font-mono text-[8px] font-bold text-ink/60">
+                    <span className="absolute left-0.5 top-1 font-mono leading-none text-[8px] font-bold text-ink/60">
                       {cell.rank}
                     </span>
                   )}
                   {ri === 7 && (
-                    <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-bold text-ink/60">
+                    <span className="absolute bottom-0.5 right-1 font-mono leading-none text-[8px] font-bold text-ink/60">
                       {cell.file}
                     </span>
                   )}

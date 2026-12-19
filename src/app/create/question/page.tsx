@@ -47,27 +47,32 @@ export default function QuestionPage() {
     }
   }
   return (
-    <Flow>
-      {preview ? (
-        <>
-          <p className="eyebrow">Friend’s view · Preview</p>
-          <h1 className="text-3xl font-extrabold leading-tight">
-            {question.trim() || "What would you play?"}
-          </h1>
-          <div>
-            <ChessBoard fen={m.before} orientation={m.color} />
-            <MoveMeta sideToMove={m.color} moveNumber={m.number} />
-          </div>
-          <p className="sub">One move. No engine. No retries.</p>
-          <Button variant="secondary" onClick={() => setPreview(false)}>
-            Edit question
-          </Button>
-        </>
-      ) : (
-        <>
+    <Flow
+      board={
+        <div className={preview ? "" : "desktop-position"}>
+          <ChessBoard fen={m.before} orientation={m.color} />
+          <MoveMeta sideToMove={m.color} moveNumber={m.number} />
+        </div>
+      }
+      heading={
+        preview ? (
+          <>
+            <p className="eyebrow">Friend’s view · Preview</p>
+            <h1 className="text-3xl font-extrabold leading-tight">
+              {question.trim() || "What would you play?"}
+            </h1>
+          </>
+        ) : (
           <h1 className="title">
             Ask <em>something.</em>
           </h1>
+        )
+      }
+    >
+      {preview ? (
+        <p className="sub">One move. No engine. No retries.</p>
+      ) : (
+        <>
           <div className="panel flex items-center justify-between !bg-violet-soft">
             <div>
               <p className="eyebrow">{draft.game.side} to move</p>
@@ -87,7 +92,7 @@ export default function QuestionPage() {
               onChange={(e) => setQuestion(e.target.value)}
             />
           </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="prompts flex flex-wrap gap-2">
             {[
               "What did I miss?",
               "Would you risk it?",
@@ -125,15 +130,17 @@ export default function QuestionPage() {
               Show the original game link and player names after they reply
             </label>
           )}
-          <Button variant="secondary" onClick={() => setPreview(true)}>
-            Preview challenge
-          </Button>
         </>
       )}
       <Feedback error={error} />
-      <Button disabled={busy} onClick={create}>
-        {busy ? "Saving…" : "Create link"}
-      </Button>
+      <div className="question-actions flex flex-col gap-4">
+        <Button variant="secondary" onClick={() => setPreview(!preview)}>
+          {preview ? "Edit question" : "Preview challenge"}
+        </Button>
+        <Button disabled={busy} onClick={create}>
+          {busy ? "Saving…" : "Create link"}
+        </Button>
+      </div>
       <p className="sub text-center">
         Anyone with this link in the local demo can sign in to play. The note
         stays hidden until they reply.

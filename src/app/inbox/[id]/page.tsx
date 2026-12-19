@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
-import { Flow, Feedback, message, Notice } from "@/components/Flow";
+import { Feedback, message, Notice } from "@/components/Flow";
 import { Replay } from "@/components/Replay";
 import { sampleReplies } from "@/lib/sample-replies";
 import { useApp } from "@/lib/store";
@@ -33,32 +33,41 @@ export default function RepliesPage({
   const matched = c.replies.filter((r) => r.uci === c.answerUci);
   const closed = unavailable(c);
   return (
-    <Flow back="/inbox">
-      <p className="eyebrow">
-        {sample ? "Sample replies" : "Your challenge"} · Move {c.moveNumber}
-      </p>
-      <h1 className="title !text-3xl">{c.question}</h1>
-      <div className="panel !bg-violet-soft">
-        <p className="text-lg font-extrabold">
-          {c.replies.length
-            ? c.replies.length +
-              (c.replies.length === 1 ? " reply" : " replies")
-            : closed
-              ? "No replies"
-              : "Waiting for replies"}
-        </p>
-        <p className="sub">
-          You played {c.answerSan}.{" "}
-          {matched.length
-            ? "Same move as " + matched.map((r) => r.handle).join(", ") + "."
-            : c.replies.length
-              ? "Everyone else chose another move."
-              : closed
-                ? "This challenge is closed."
-                : "Share the link to invite a friend."}
-        </p>
-      </div>
-      <Replay challenge={c} viewer={c.owner} />
+    <Replay
+      challenge={c}
+      viewer={c.owner}
+      back="/inbox"
+      heading={
+        <>
+          <p className="eyebrow">
+            {sample ? "Sample replies" : "Your challenge"} · Move {c.moveNumber}
+          </p>
+          <h1 className="title !text-3xl">{c.question}</h1>
+          <div className="panel !bg-violet-soft">
+            <p className="text-lg font-extrabold">
+              {c.replies.length
+                ? c.replies.length +
+                  (c.replies.length === 1 ? " reply" : " replies")
+                : closed
+                  ? "No replies"
+                  : "Waiting for replies"}
+            </p>
+            <p className="sub">
+              You played {c.answerSan}.{" "}
+              {matched.length
+                ? "Same move as " +
+                  matched.map((r) => r.handle).join(", ") +
+                  "."
+                : c.replies.length
+                  ? "Everyone else chose another move."
+                  : closed
+                    ? "This challenge is closed."
+                    : "Share the link to invite a friend."}
+            </p>
+          </div>
+        </>
+      }
+    >
       <Feedback error={error} />
       {sample ? (
         <Button href="/games">Pick your own game</Button>
@@ -98,6 +107,6 @@ export default function RepliesPage({
           </Button>
         </div>
       )}
-    </Flow>
+    </Replay>
   );
 }

@@ -19,16 +19,51 @@ export function Timeline({
     const el = container?.querySelector<HTMLButtonElement>(
       '[aria-pressed="true"]',
     );
-    if (container && el)
+    if (container && el) {
       container.scrollLeft =
         el.offsetLeft - (container.clientWidth - el.clientWidth) / 2;
+      if (
+        el.offsetTop < container.scrollTop ||
+        el.offsetTop + el.offsetHeight >
+          container.scrollTop + container.clientHeight
+      ) {
+        container.scrollTop =
+          el.offsetTop - (container.clientHeight - el.offsetHeight) / 2;
+      }
+    }
   }, [current, moves]);
+
+  useEffect(() => {
+    function step(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.closest("input, select, textarea, [role=dialog]")))
+      )
+        return;
+      const delta =
+        event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+      if (!delta || at < 0) return;
+      const next = moves[at + delta];
+      if (next) {
+        event.preventDefault();
+        onChange(next.index);
+      }
+    }
+    window.addEventListener("keydown", step);
+    return () => window.removeEventListener("keydown", step);
+  }, [at, moves, onChange]);
   if (!active) return null;
   return (
     <div className="space-y-2">
       <div
         ref={rail}
-        className="phone-scroll relative flex gap-2 overflow-x-auto py-1 pr-1"
+        className="move-rail relative flex gap-2 overflow-x-auto py-1 pr-1"
       >
         {moves.map((m) => (
           <button
@@ -54,6 +89,8 @@ export function Timeline({
         <button
           className="chip !px-2.5"
           aria-label="Previous move"
+          aria-keyshortcuts="ArrowLeft"
+          title="Previous move (←)"
           disabled={at === 0}
           onClick={() => onChange(moves[at - 1].index)}
         >
@@ -78,6 +115,8 @@ export function Timeline({
         <button
           className="chip !px-2.5"
           aria-label="Next move"
+          aria-keyshortcuts="ArrowRight"
+          title="Next move (→)"
           disabled={at === moves.length - 1}
           onClick={() => onChange(moves[at + 1].index)}
         >
