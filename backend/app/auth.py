@@ -7,9 +7,10 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import httpx
-from authlib.jose import JsonWebToken
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
+from joserfc import jwt
+from joserfc.jwk import KeySet
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
@@ -150,12 +151,12 @@ async def verify_google(cfg, code: str, verifier: str, nonce: str) -> str:
         token.raise_for_status()
         keys = await client.get("https://www.googleapis.com/oauth2/v3/certs")
         keys.raise_for_status()
-    claims = JsonWebToken(["RS256"]).decode(token.json()["id_token"], keys.json(), claims_options={
-        "iss": {"essential": True, "values": [ISSUER, "accounts.google.com"]},
-        "aud": {"essential": True, "value": cfg.google_client_id}, "exp": {"essential": True},
-        "iat": {"essential": True}, "sub": {"essential": True}, "nonce": {"essential": True, "value": nonce},
-    })
-    claims.validate(leeway=30)
+    claims = jwt.decode(token.json()["id_token"], KeySet.import_key_set(keys.json()), algorithms=["RS256"]).claims
+    jwt.JWTClaimsRegistry(
+        leeway=30, iss={"essential": True, "values": [ISSUER, "accounts.google.com"]},
+        aud={"essential": True, "value": cfg.google_client_id}, exp={"essential": True},
+        iat={"essential": True}, sub={"essential": True}, nonce={"essential": True, "value": nonce},
+    ).validate(claims)
     if claims.get("azp", cfg.google_client_id) != cfg.google_client_id:
         raise ValueError("Invalid authorized party")
     if isinstance(claims["aud"], list) and len(claims["aud"]) > 1 and claims.get("azp") != cfg.google_client_id:

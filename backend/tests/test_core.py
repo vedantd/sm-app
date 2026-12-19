@@ -178,10 +178,10 @@ async def test_oauth_replay_csrf_and_origin(app):
 @pytest.mark.asyncio
 async def test_signed_google_token_validation(monkeypatch):
     """Exercise actual signature/claims validation; only Google's HTTP responses are stubbed."""
-    from authlib.jose import JsonWebKey, JsonWebToken
-    key = JsonWebKey.generate_key("RSA", 2048, options={"kid": "test-key"}, is_private=True)
-    public = key.as_dict(is_private=False)
-    jwt = JsonWebToken(["RS256"])
+    from joserfc import jwt
+    from joserfc.jwk import RSAKey
+    key = RSAKey.generate_key(2048, parameters={"kid": "test-key"})
+    public = key.as_dict(private=False)
     timestamp = int(auth.now().timestamp())
     claims = {"iss": auth.ISSUER, "sub": "google-stable-sub", "aud": "test-client",
               "iat": timestamp, "exp": timestamp+300, "nonce": "expected-nonce"}
@@ -192,7 +192,7 @@ async def test_signed_google_token_validation(monkeypatch):
     current = claims.copy()
     def handler(request):
         if request.url.host == "oauth2.googleapis.com":
-            token = jwt.encode({"alg":"RS256", "kid":"test-key"}, current, key).decode()
+            token = jwt.encode({"alg":"RS256", "kid":"test-key"}, current, key)
             return httpx.Response(200, json={"id_token":token})
         assert request.url.host == "www.googleapis.com"
         return httpx.Response(200, json={"keys":[public]})
@@ -203,3 +203,9 @@ async def test_signed_google_token_validation(monkeypatch):
         current.update(claims | change)
         with pytest.raises(Exception):
             await auth.verify_google(cfg, "code", "verifier", "expected-nonce")
+    # Same kid, different signing key: the signature must not verify against Google's published key.
+    current.clear()
+    current.update(claims)
+    key = RSAKey.generate_key(2048, parameters={"kid": "test-key"})
+    with pytest.raises(Exception):
+        await auth.verify_google(cfg, "code", "verifier", "expected-nonce")

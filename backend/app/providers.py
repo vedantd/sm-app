@@ -41,7 +41,8 @@ async def json_response(client, url):
                 body.extend(chunk)
                 if len(body) > 12_000_000:
                     fail(502, "PROVIDER_RESPONSE_TOO_LARGE")
-            parsed = json.loads(body)
+            # Monthly archives can be megabytes; parsing on the event loop would stall every other request.
+            parsed = await asyncio.to_thread(json.loads, body)
             if not isinstance(parsed, dict):fail(502, "PROVIDER_INVALID_RESPONSE")
             return parsed
     except (httpx.HTTPError, ValueError):

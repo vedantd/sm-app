@@ -3,8 +3,11 @@ import hmac
 import logging
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from uuid import uuid4
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -21,7 +24,13 @@ log = logging.getLogger("uvicorn.error")
 MAX_BODY = 150_000
 
 
+def migration_head():
+    return ScriptDirectory.from_config(Config(str(Path(__file__).parent.parent / "alembic.ini"))).get_current_head()
+
+
 def create_app(config: Settings):
+    head = migration_head()
+
     @asynccontextmanager
     async def lifecycle(app):
         engine, app.state.sessions = make_database(config.database_url)
@@ -133,7 +142,7 @@ def create_app(config: Settings):
         try:
             async with asyncio.timeout(3), app.state.sessions() as db:
                 revision = await db.scalar(text("SELECT version_num FROM alembic_version"))
-                if revision != "0005":
+                if revision != head:
                     raise ValueError("schema mismatch")
             return {"status": "ready"}
         except Exception:

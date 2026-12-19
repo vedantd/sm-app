@@ -15,7 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from pywebpush import WebPushException, webpush
-from sqlalchemy import delete, event, func, select
+from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -38,6 +38,7 @@ class _State:
     sender = staticmethod(webpush)
     tasks: set = set()
     limit = None
+    batches = None
 
 
 state = _State()
@@ -47,6 +48,8 @@ def configure(config, sessions):
     state.config = config if config.push_enabled else None
     state.sessions = sessions
     state.limit = asyncio.Semaphore(8)
+    # Background dispatch shares the request connection pool, so cap how many connections it can hold.
+    state.batches = asyncio.Semaphore(2)
 
 
 @event.listens_for(Session, "after_flush")
@@ -173,7 +176,8 @@ async def deliver(ids):
     if config is None or sessions is None:
         return
     try:
-        async with sessions() as db:
+        jobs = []
+        async with state.batches, sessions() as db:
             for n in (await db.scalars(select(Activity).where(Activity.id.in_(ids)))).all():
                 if n.read_at:
                     continue
@@ -186,19 +190,36 @@ async def deliver(ids):
                 unread = await db.scalar(select(func.count()).select_from(Activity).where(
                     Activity.recipient_id == n.recipient_id, Activity.read_at.is_(None)))
                 payload = json.dumps({**message, "icon": "/icon", "count": min(int(unread or 0), 99)})
-                results = await asyncio.gather(*(send(config, s, payload) for s in subs))
-                for s, status in zip(subs, results):
-                    if status in {404, 410}:
-                        await db.delete(s)
-                    elif status and status < 300:
-                        s.last_success_at = now()
-            await db.commit()
+                jobs.extend((s.id, target(s), payload) for s in subs)
+        if not jobs:
+            return
+        # No connection or transaction is held while push services respond.
+        statuses = await asyncio.gather(*(send(config, info, payload) for _, info, payload in jobs))
+        async with state.batches:
+            await settle(sessions, [(sid, status) for (sid, _, _), status in zip(jobs, statuses)])
     except Exception as exc:
         log.warning("push_dispatch_failed error_type=%s", type(exc).__name__)
 
 
-async def send(config, s, payload):
-    info = {"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}}
+async def settle(sessions, outcomes):
+    """Drop subscriptions the push service reports gone and mark successful ones, in one short write."""
+    gone = {sid for sid, status in outcomes if status in {404, 410}}
+    ok = {sid for sid, status in outcomes if status and status < 300} - gone
+    if not gone and not ok:
+        return
+    async with sessions() as db:
+        if gone:
+            await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
+        if ok:
+            await db.execute(update(PushSubscription).where(PushSubscription.id.in_(ok)).values(last_success_at=now()))
+        await db.commit()
+
+
+def target(s):
+    return {"endpoint": s.endpoint, "keys": {"p256dh": s.p256dh, "auth": s.auth}}
+
+
+async def send(config, info, payload):
     async with state.limit:
         try:
             r = await asyncio.to_thread(state.sender, info, data=payload,
@@ -320,10 +341,9 @@ async def test_device(body: EndpointBody, request: Request, db: AsyncSession = D
         fail(404, "NOT_FOUND")
     payload = json.dumps({"title": "Notifications are on", "icon": "/icon", "tag": "push-test", "url": "/profile/settings",
                           "body": f"This {s.label or 'device'} will let you know when friends send or play positions."})
-    status = await send(config, s, payload)
-    if status in {404, 410}:
-        await db.delete(s)
-    elif status and status < 300:
-        s.last_success_at = now()
-    await db.commit()
+    sid, info = s.id, target(s)
+    # Writes hold the global advisory lock until the transaction ends; release it before the network call.
+    await db.rollback()
+    status = await send(config, info, payload)
+    await settle(request.app.state.sessions, [(sid, status)])
     return {"delivered": bool(status and status < 300)}

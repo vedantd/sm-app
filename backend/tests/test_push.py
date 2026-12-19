@@ -1,5 +1,8 @@
+import asyncio
 import hashlib
 import json
+import threading
+import time
 import uuid
 from datetime import timedelta
 from types import SimpleNamespace
@@ -151,6 +154,62 @@ async def test_devices_are_listed_removed_and_tested_individually(push_app):
         assert len((await view(a))["pushDevices"]) == 2
         assert (await a.delete(f"/api/v1/me/push-subscriptions/{phone_id}")).status_code == 200
         assert [d["label"] for d in (await view(a))["pushDevices"]] == ["Mac · Chrome"]
+
+
+@pytest.mark.asyncio
+async def test_device_test_does_not_block_other_writes(push_app, monkeypatch):
+    suffix = uuid.uuid4().hex[:6]
+    async with client(push_app) as a, client(push_app) as b:
+        await login(a, "ta_" + suffix, "ta_" + suffix)
+        await login(b, "tb_" + suffix, "tb_" + suffix)
+        endpoint = GOOD + "slow" + suffix
+        await subscribe(a, endpoint)
+        sending = threading.Event()
+
+        def slow(info, data, **kwargs):
+            sending.set()
+            time.sleep(2)
+            return SimpleNamespace(status_code=201)
+        monkeypatch.setattr(push.state, "sender", slow)
+        test = asyncio.create_task(a.post("/api/v1/me/push-subscriptions/test", json={"endpoint": endpoint}))
+        while not sending.is_set():
+            await asyncio.sleep(0.01)
+        started = time.monotonic()
+        await cmd(b, "preferences", discussions=False)
+        assert time.monotonic() - started < 1.5  # not queued behind the slow push service
+        assert (await test).json() == {"delivered": True}
+        async with push_app.state.sessions() as db:
+            assert await db.scalar(select(PushSubscription.last_success_at).where(PushSubscription.endpoint == endpoint))
+
+
+@pytest.mark.asyncio
+async def test_dispatch_holds_no_connection_while_sending(push_app, monkeypatch):
+    suffix = uuid.uuid4().hex[:6]
+    pool = push_app.state.sessions.kw["bind"].sync_engine.pool
+    async with client(push_app) as a, client(push_app) as b:
+        await login(a, "ha_" + suffix, "ha_" + suffix)
+        bid = await login(b, "hb_" + suffix, "hb_" + suffix)
+        await cmd(a, "friend", target=bid)
+        await push.drain()
+        ok, gone = GOOD + "h" + suffix, GONE + "h" + suffix
+        await subscribe(b, ok)
+        await subscribe(b, gone)
+    async with push_app.state.sessions() as db:
+        [activity] = (await db.scalars(select(Activity.id).where(Activity.recipient_id == UUID(bid), Activity.kind == "friend"))).all()
+    in_use = []
+
+    def sender(info, data, **kwargs):
+        in_use.append(pool.checkedout())
+        if info["endpoint"].startswith(GONE):
+            raise WebPushException("gone", response=SimpleNamespace(status_code=410))
+        return SimpleNamespace(status_code=201)
+    monkeypatch.setattr(push.state, "sender", sender)
+    await push.deliver([activity])
+    assert in_use == [0, 0]
+    async with push_app.state.sessions() as db:
+        rows = (await db.execute(select(PushSubscription.endpoint, PushSubscription.last_success_at)
+                                 .where(PushSubscription.user_id == UUID(bid)))).all()
+    assert [endpoint for endpoint, _ in rows] == [ok] and rows[0][1] is not None
 
 
 @pytest.mark.asyncio
