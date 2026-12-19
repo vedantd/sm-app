@@ -18,7 +18,17 @@ import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
 import { signInHref } from "./navigation";
-import { v1Mode, bootstrap, applySession, actionV1, convertWorkspace, positionBody, v1Request, ApiError, type Bootstrap } from "./api/compat";
+import {
+  v1Mode,
+  bootstrap,
+  applySession,
+  actionV1,
+  convertWorkspace,
+  positionBody,
+  v1Request,
+  ApiError,
+  type Bootstrap,
+} from "./api/compat";
 import { disablePush, registerWorker, setBadge, syncPush } from "./push";
 
 const ACTIVE = "samemove-demo-session";
@@ -46,7 +56,9 @@ function endpoint(path: string) {
         ? "profile"
         : match[1] === "join"
           ? "invite"
-          : match[1] === "create/moment" ? "game" : "token",
+          : match[1] === "create/moment"
+            ? "game"
+            : "token",
       match[2],
     );
   return "/api/social?" + params;
@@ -88,16 +100,20 @@ function useSocialApp() {
   const pathRef = useRef(path);
   pathRef.current = path;
   const [data, setData] = useState<SocialView>(emptyView);
-  const dataRef=useRef(data);dataRef.current=data;
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const [workspace, setWorkspace] = useState<Workspace>({ games: [] });
   const [ready, setReady] = useState(false),
     [error, setError] = useState(""),
     [loaded, setLoaded] = useState("");
-  const revision = useRef(0), draftPending = useRef(0), draftQueue = useRef<Promise<void>>(Promise.resolve()), publishReceipt = useRef<{fingerprint:string;key:string}|null>(null);
+  const revision = useRef(0),
+    draftPending = useRef(0),
+    draftQueue = useRef<Promise<void>>(Promise.resolve()),
+    publishReceipt = useRef<{ fingerprint: string; key: string } | null>(null);
   const currentId = useRef(""),
     seq = useRef(0);
-  const lastPoll = useRef<{query:string;version:string}|null>(null);
-  const pollController = useRef<AbortController|null>(null);
+  const lastPoll = useRef<{ query: string; version: string } | null>(null);
+  const pollController = useRef<AbortController | null>(null);
   const writes = useRef(0);
   const retryAt = useRef(0);
   const pollFailures = useRef(0);
@@ -109,10 +125,19 @@ function useSocialApp() {
     const id = v.user?.id || "";
     if (v1Mode) {
       applySession(v as Bootstrap);
-      const w=(v as Bootstrap).workspace;
-      if(currentId.current!==id){ currentId.current=id; draftQueue.current=Promise.resolve(); draftPending.current=0; publishReceipt.current=null; revision.current=0; }
-      if(w && !draftPending.current){revision.current=w.revision;setWorkspace(convertWorkspace(w));}
-      if(!w)setWorkspace({games:[]});
+      const w = (v as Bootstrap).workspace;
+      if (currentId.current !== id) {
+        currentId.current = id;
+        draftQueue.current = Promise.resolve();
+        draftPending.current = 0;
+        publishReceipt.current = null;
+        revision.current = 0;
+      }
+      if (w && !draftPending.current) {
+        revision.current = w.revision;
+        setWorkspace(convertWorkspace(w));
+      }
+      if (!w) setWorkspace({ games: [] });
       return;
     }
     pruneLocal(id);
@@ -124,56 +149,99 @@ function useSocialApp() {
       setWorkspace(work(id));
     }
   }, []);
-  const refresh = useCallback(async (force=true) => {
-    if(v1Mode && !force && (pollController.current || writes.current || draftPending.current || Date.now()<retryAt.current))return;
-    const n = ++seq.current,
-      requestPath = pathRef.current;
-    try {
-      if(v1Mode){
-        pollController.current?.abort();
-        const controller=new AbortController();pollController.current=controller;
-        const query=endpoint(requestPath).split("?")[1]||"";
-        try{
-          const known=!force&&lastPoll.current?.query===query?lastPoll.current.version:undefined;
-          const v=await bootstrap(query,known,controller.signal);
-          if(n===seq.current){
-            if("unchanged" in v){setError("");}
-            else {apply(v,requestPath);lastPoll.current=v.version?{query,version:v.version}:null;}
-            pollFailures.current=0;retryAt.current=0;
-          }
-        }finally{if(pollController.current===controller)pollController.current=null;}
+  const refresh = useCallback(
+    async (force = true) => {
+      if (
+        v1Mode &&
+        !force &&
+        (pollController.current ||
+          writes.current ||
+          draftPending.current ||
+          Date.now() < retryAt.current)
+      )
         return;
-      }
-      const res = await fetch(endpoint(requestPath), {
-        headers: headers(),
-        cache: "no-store",
-      });
-      const v = await res.json();
-      if (!res.ok) throw Error(v.error || LOAD_FAILED);
-      if (n === seq.current) apply(v, requestPath);
-    } catch (e) {
-      if (n === seq.current){
-        if(v1Mode){
-          pollFailures.current++;
-          retryAt.current=Date.now()+Math.max(e instanceof ApiError?e.retryAfter*1000:0,Math.min(60000,2000*2**Math.min(5,pollFailures.current)));
+      const n = ++seq.current,
+        requestPath = pathRef.current;
+      try {
+        if (v1Mode) {
+          pollController.current?.abort();
+          const controller = new AbortController();
+          pollController.current = controller;
+          const query = endpoint(requestPath).split("?")[1] || "";
+          try {
+            const known =
+              !force && lastPoll.current?.query === query
+                ? lastPoll.current.version
+                : undefined;
+            const v = await bootstrap(query, known, controller.signal);
+            if (n === seq.current) {
+              if ("unchanged" in v) {
+                setError("");
+              } else {
+                apply(v, requestPath);
+                lastPoll.current = v.version
+                  ? { query, version: v.version }
+                  : null;
+              }
+              pollFailures.current = 0;
+              retryAt.current = 0;
+            }
+          } finally {
+            if (pollController.current === controller)
+              pollController.current = null;
+          }
+          return;
         }
-        setError(errorMessage(e));
+        const res = await fetch(endpoint(requestPath), {
+          headers: headers(),
+          cache: "no-store",
+        });
+        const v = await res.json();
+        if (!res.ok) throw Error(v.error || LOAD_FAILED);
+        if (n === seq.current) apply(v, requestPath);
+      } catch (e) {
+        if (n === seq.current) {
+          if (v1Mode) {
+            pollFailures.current++;
+            retryAt.current =
+              Date.now() +
+              Math.max(
+                e instanceof ApiError ? e.retryAfter * 1000 : 0,
+                Math.min(60000, 2000 * 2 ** Math.min(5, pollFailures.current)),
+              );
+          }
+          setError(errorMessage(e));
+        }
       }
-    }
-  }, [apply]);
+    },
+    [apply],
+  );
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => { if (document.visibilityState === "visible") void refresh(false); }, v1Mode ? 7000+Math.floor(Math.random()*2000) : data.hostedDemo ? 10000 : 3500);
-    const focus=()=>{if(!v1Mode || Date.now()>=retryAt.current)void refresh(false);};
+    const timer = setInterval(
+      () => {
+        if (document.visibilityState === "visible") void refresh(false);
+      },
+      v1Mode
+        ? 7000 + Math.floor(Math.random() * 2000)
+        : data.hostedDemo
+          ? 10000
+          : 3500,
+    );
+    const focus = () => {
+      if (!v1Mode || Date.now() >= retryAt.current) void refresh(false);
+    };
     window.addEventListener("focus", focus);
-    document.addEventListener("visibilitychange",focus);
+    document.addEventListener("visibilitychange", focus);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", focus);
-      document.removeEventListener("visibilitychange",focus);
+      document.removeEventListener("visibilitychange", focus);
     };
   }, [path, refresh, data.hostedDemo]);
-  const userId = data.user?.id, pushKey = data.pushKey, unread = data.unread;
+  const userId = data.user?.id,
+    pushKey = data.pushKey,
+    unread = data.unread;
   useEffect(() => {
     if (!userId || !pushKey) return;
     void registerWorker()?.catch(() => undefined);
@@ -188,7 +256,8 @@ function useSocialApp() {
       if (e.data?.type === "samemove-refresh") void refresh(false);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+    return () =>
+      navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [refresh]);
   const act = useCallback(
     async <T = unknown,>(
@@ -197,26 +266,48 @@ function useSocialApp() {
     ): Promise<T> => {
       ++seq.current;
       const requestPath = pathRef.current;
-      if(v1Mode){
-        if(action==="logout"||action==="logoutAll")await disablePush().catch(()=>undefined);
+      if (v1Mode) {
+        if (action === "logout" || action === "logoutAll")
+          await disablePush().catch(() => undefined);
         writes.current++;
         pollController.current?.abort();
-        try{
-          let key:string|undefined;
-          if(action==="publish"){
+        try {
+          let key: string | undefined;
+          if (action === "publish") {
             await draftQueue.current;
-            const fingerprint=JSON.stringify(positionBody(input.draft as Draft));
-            if(publishReceipt.current?.fingerprint!==fingerprint)publishReceipt.current={fingerprint,key:crypto.randomUUID()};
-            key=publishReceipt.current.key;
-            input={...input,draftRevision:revision.current};
+            const fingerprint = JSON.stringify(
+              positionBody(input.draft as Draft),
+            );
+            if (publishReceipt.current?.fingerprint !== fingerprint)
+              publishReceipt.current = {
+                fingerprint,
+                key: crypto.randomUUID(),
+              };
+            key = publishReceipt.current.key;
+            input = { ...input, draftRevision: revision.current };
           }
-          const result=await actionV1(action,input,dataRef.current.challenges.find(c=>c.token===input.challenge)?.replies||[],key);
-          if(action==="publish")publishReceipt.current=null;
-          await refresh();return (result ?? true) as T;
-        }catch(e){
-          if(e instanceof ApiError && (e.status===401 || e.code==="DRAFT_CHANGED" || e.code==="CSRF_INVALID"))await refresh();
+          const result = await actionV1(
+            action,
+            input,
+            dataRef.current.challenges.find((c) => c.token === input.challenge)
+              ?.replies || [],
+            key,
+          );
+          if (action === "publish") publishReceipt.current = null;
+          await refresh();
+          return (result ?? true) as T;
+        } catch (e) {
+          if (
+            e instanceof ApiError &&
+            (e.status === 401 ||
+              e.code === "DRAFT_CHANGED" ||
+              e.code === "CSRF_INVALID")
+          )
+            await refresh();
           throw e;
-        }finally{writes.current--;}
+        } finally {
+          writes.current--;
+        }
       }
       const res = await fetch(endpoint(requestPath), {
         method: "POST",
@@ -250,23 +341,51 @@ function useSocialApp() {
     );
   const deleteProfile = (confirm: string) => act("delete", { confirm });
   async function clearWorkspace() {
-    if(v1Mode){await draftQueue.current;await v1Request("/me/workspace","DELETE");await refresh();return;}
+    if (v1Mode) {
+      await draftQueue.current;
+      await v1Request("/me/workspace", "DELETE");
+      await refresh();
+      return;
+    }
     clearLocal(currentId.current);
     setWorkspace({ games: [] });
   }
   function save(patch: Partial<Workspace>) {
     const next = { ...workspace, ...patch };
-    if(v1Mode){
+    if (v1Mode) {
       setWorkspace(next);
-      if("draft" in patch){
-        draftPending.current++; const draft=patch.draft; const owner=currentId.current;
-        const command=draftQueue.current.catch(()=>{}).then(async()=>{
-          if(owner!==currentId.current) return;
-          if(draft){const d=await v1Request<{revision:number}>("/draft","PUT",{...positionBody(draft),expectedRevision:revision.current});if(owner===currentId.current)revision.current=d.revision;}
-          else{await v1Request("/draft?expectedRevision="+revision.current,"DELETE");if(owner===currentId.current)revision.current=0;}
-        });
-        draftQueue.current=command;
-        void command.then(()=>{},e=>setError(errorMessage(e))).finally(()=>{if(owner===currentId.current)draftPending.current=Math.max(0,draftPending.current-1);});
+      if ("draft" in patch) {
+        draftPending.current++;
+        const draft = patch.draft;
+        const owner = currentId.current;
+        const command = draftQueue.current
+          .catch(() => {})
+          .then(async () => {
+            if (owner !== currentId.current) return;
+            if (draft) {
+              const d = await v1Request<{ revision: number }>("/draft", "PUT", {
+                ...positionBody(draft),
+                expectedRevision: revision.current,
+              });
+              if (owner === currentId.current) revision.current = d.revision;
+            } else {
+              await v1Request(
+                "/draft?expectedRevision=" + revision.current,
+                "DELETE",
+              );
+              if (owner === currentId.current) revision.current = 0;
+            }
+          });
+        draftQueue.current = command;
+        void command
+          .then(
+            () => {},
+            (e) => setError(errorMessage(e)),
+          )
+          .finally(() => {
+            if (owner === currentId.current)
+              draftPending.current = Math.max(0, draftPending.current - 1);
+          });
       }
       return;
     }
@@ -332,7 +451,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={app}>
       <WebHeader path={path} signedIn={!!app.user} />
-      {v1Mode && app.error && <div role="status" className="fixed z-50 bottom-20 right-4 max-w-[18rem] rounded-xl border-2 border-ink bg-cream px-3 py-2 text-xs font-semibold shadow-hard-sm">{app.error} <button className="underline" onClick={()=>void app.refresh()}>Retry</button></div>}
+      {v1Mode && app.error && (
+        <div
+          role="status"
+          className="fixed z-50 bottom-20 right-4 max-w-[18rem] rounded-xl border-2 border-ink bg-cream px-3 py-2 text-xs font-semibold shadow-hard-sm"
+        >
+          {app.error}{" "}
+          <button className="underline" onClick={() => void app.refresh()}>
+            Retry
+          </button>
+        </div>
+      )}
       {!app.user && privatePage ? (
         <PhoneShell>
           <div className="m-auto max-w-md space-y-6 p-6">
