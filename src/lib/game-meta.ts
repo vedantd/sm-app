@@ -1,6 +1,6 @@
 import type { Game } from "./mock-data";
 
-export function pgnTag(pgn: string, name: string) {
+function pgnTag(pgn: string, name: string) {
   const m = pgn.match(new RegExp('^\\[' + name + ' "([^"]*)"\\]', "m"));
   return m?.[1]?.trim() || undefined;
 }

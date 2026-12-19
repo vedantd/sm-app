@@ -120,7 +120,7 @@ export async function isSubscribed() {
 }
 
 /** The endpoint of this browser's subscription, used to mark "this device". */
-export async function thisEndpoint() {
+async function thisEndpoint() {
   return (await currentSubscription())?.endpoint;
 }
 

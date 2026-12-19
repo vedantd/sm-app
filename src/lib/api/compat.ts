@@ -1,4 +1,4 @@
-/** Staging adapter for the existing screens. Production V1 is selected explicitly at build time. */
+/** Client for the V1 API, mapped onto the shapes the screens use. Selected at build time by NEXT_PUBLIC_SAMEMOVE_V1. */
 import type { Game, Draft, Reply } from "../mock-data";
 import type { SocialView } from "../social-types";
 import type { Game as ApiGame } from "./v1";
@@ -8,7 +8,7 @@ import { errorText, NO_GAMES } from "../errors";
 export const v1Mode = process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1";
 type Workspace = {games: ApiGame[]; draft: {gameId: string; plyIndex: number; question: string; note: string; includeLink: boolean} | null; revision: number};
 export type Bootstrap = SocialView & {csrfToken?: string; workspace?: Workspace; version?: string};
-export type PollResult = Bootstrap | {unchanged: true; version: string};
+type PollResult = Bootstrap | {unchanged: true; version: string};
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly retryAfter: number, readonly code?: string) { super(message); }
 }

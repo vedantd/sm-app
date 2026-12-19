@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import delete, func, select, update, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .auth import actor, current_user, now
+from .auth import actor, now
 from .chess_logic import parse_game, position
 from .db import database
 from .errors import fail

@@ -1,4 +1,4 @@
-export type Platform = "ios" | "android" | "desktop";
+type Platform = "ios" | "android" | "desktop";
 export type Browser = "safari" | "chrome" | "firefox" | "edge" | "other";
 export type DeviceContext = {
   platform: Platform;

@@ -21,10 +21,10 @@ import type { Moment } from "./chess-utils";
 import type { GameEval, MoveEval, PositionEval } from "./mock-data";
 import { scoreOf } from "./grading";
 
-export const ENGINE_NAME = "Stockfish 19 lite";
+const ENGINE_NAME = "Stockfish 19 lite";
 const ENGINE_URL = "/engine/stockfish-19-lite-single.js";
 
-export type InfoLine = {
+type InfoLine = {
   depth: number;
   multipv: number;
   cp?: number;
@@ -34,7 +34,7 @@ export type InfoLine = {
   pv: string[];
 };
 /** Parse one UCI `info` line that carries a score and a principal variation. */
-export function parseInfo(line: string): InfoLine | undefined {
+function parseInfo(line: string): InfoLine | undefined {
   if (!line.startsWith("info ") || line.includes(" bound ")) return;
   const depth = line.match(/ depth (\d+)/),
     score = line.match(/ score (cp|mate) (-?\d+)/),
@@ -52,7 +52,7 @@ export function parseInfo(line: string): InfoLine | undefined {
   };
 }
 
-export type LineMove = Moment;
+type LineMove = Moment;
 export type EngineLine = {
   moves: LineMove[];
   /** How the line finishes inside the shown moves, if it does. */
@@ -94,7 +94,7 @@ export function lineFrom(fen: string, ucis: string[], max = 8): EngineLine {
   };
 }
 /** Build a PositionEval from the engine's output for every legal move. */
-export function collectPosition(
+function collectPosition(
   fen: string,
   lines: string[],
 ): PositionEval | undefined {

@@ -8,7 +8,7 @@ from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import actor, csrf_token, now
 from .db import database
-from .models import (Activity, Attempt, Block, Challenge, ChessHandle, Conversation, Delivery, Draft, Eligibility,
+from .models import (Activity, Block, Challenge, ChessHandle, Conversation, Delivery, Draft, Eligibility,
     Friendship, Game, Group, GroupInvite, Membership, Message, PositionThread, Preference, ProjectionRevision, Reaction, Share, ThreadMute, User)
 from .social_policy import active_share, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
 from .games import PLAYED,game_view,draft_view

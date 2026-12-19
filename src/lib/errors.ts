@@ -122,7 +122,6 @@ export function errorMessage(error: unknown) {
   return FALLBACK;
 }
 
-export const offlineMessage = OFFLINE;
 /** One wording per situation, shared by every screen that hits it. */
 export const ENGINE_FAILED = "Stockfish couldn’t run in this browser. Try again.";
 export const NO_GAMES = "No finished games found. Play one, or paste a PGN.";

@@ -137,14 +137,9 @@ body {
 .pill-new { background: var(--coral); border-color: var(--ink); }
 .pill-success { background: var(--success-soft); color: #1e6b2e; border-color: #1e6b2e; }
 .pill-info { background: var(--violet-soft); border-color: var(--ink); }
-.pill-warning { background: var(--warning-soft); border-color: #8a6500; }
-.pill-error { background: var(--coral-soft); color: var(--error-ink); }
-.pill-selected { background: var(--lime); border-color: var(--ink); }
 .card { display: block; padding: 14px 16px; border: 2px solid var(--ink); border-radius: 16px; background: var(--cream); box-shadow: 3px 3px 0 var(--ink); }
 .card-info { background: var(--violet-soft); }
 .card-new { background: #ffe3e3; }
-.card-success { background: var(--success-soft); }
-.card-warning { background: var(--warning-soft); }
 .card-error { background: var(--coral-soft); color: var(--error-ink); }
 .section-title { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
 .import-tabs { display: flex; gap: 4px; padding: 4px; border: 2px solid var(--ink); border-radius: 999px; background: var(--cream); overflow-x: auto; }

@@ -1,6 +1,6 @@
 import type { TimeCategory } from "./time-control";
 
-export type GameResult = "WON" | "LOST" | "DRAW";
+type GameResult = "WON" | "LOST" | "DRAW";
 
 export type Game = {
   id: string;
@@ -123,7 +123,7 @@ export const NIGHTOWL_PGN = `[Event "SameMove mock"]
 
 1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6 5. Nxe5 Bxd1 6. Bxf7+ Ke7 7. Nd5# 1-0`;
 
-export const ROOKIE_PGN = `[Event "SameMove mock"]
+const ROOKIE_PGN = `[Event "SameMove mock"]
 [White "vedant64"]
 [Black "rookie88"]
 [Result "0-1"]

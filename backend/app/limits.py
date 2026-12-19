@@ -3,7 +3,7 @@ import hmac
 from datetime import datetime, UTC, timedelta
 from ipaddress import ip_address, ip_network
 
-from sqlalchemy import select, update, func
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from .auth import digest, now

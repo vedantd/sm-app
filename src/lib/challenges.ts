@@ -8,8 +8,6 @@ export type Player = {
   chesscom?: string;
   lichess?: string;
 };
-export type LocalData = { players: Player[]; challenges: Challenge[] };
-
 export function normalizeName(value: string) {
   return value.trim().replace(/^@/, "").toLowerCase();
 }

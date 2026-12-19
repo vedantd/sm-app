@@ -58,7 +58,7 @@ export function threadChatHref(chats: Conversation[], thread: string) {
 }
 
 /** Moves locked on your positions are tracked in Results, not chats. */
-export const chatActivity = (n: Activity) => n.kind !== "move";
+const chatActivity = (n: Activity) => n.kind !== "move";
 const activityKey = (n: Activity) =>
   n.kind === "comment" ? n.id : n.thread || n.share || n.id;
 /** Inbox badge: unread chat items and updates; friend requests and moves have

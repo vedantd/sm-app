@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 import httpx
+from fastapi import HTTPException
 
 from .chess_logic import parse_game
 from .errors import fail
@@ -120,9 +121,9 @@ async def chesscom_import(username: str, user_agent: str, limit: int, url: str |
     except TimeoutError:
         fail(504, "PROVIDER_TIMEOUT")
     except Exception as exc:
-        from fastapi import HTTPException
-        if isinstance(exc,HTTPException):
-            if exc.status_code==429:_chesscom_blocked_until=time.monotonic()+60
+        if isinstance(exc, HTTPException):
+            if exc.status_code == 429:
+                _chesscom_blocked_until = time.monotonic() + 60
             raise
         fail(502,"PROVIDER_INVALID_RESPONSE")
     if target and not rows:

@@ -5,7 +5,6 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
-from uuid import UUID
 
 import httpx
 from authlib.jose import JsonWebToken

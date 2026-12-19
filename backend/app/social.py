@@ -3,14 +3,14 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import actor, now
 from .db import database
 from .errors import fail
-from .models import (Activity, Attempt, Block, Challenge, Conversation, Delivery, Eligibility, Friendship,
+from .models import (Activity, Attempt, Block, Challenge, Delivery, Eligibility, Friendship,
     Group, GroupInvite, Membership, Message, PositionThread, Preference, Reaction, Report, Share, ThreadMute, User)
-from .social_policy import (active_share, attach_delivery, blocked, chat_key, conversation, eligible, friends,
+from .social_policy import (active_share, attach_delivery, blocked, conversation, eligible, friends,
     friendship, member, thread_allowed, thread_for)
 
 router=APIRouter()

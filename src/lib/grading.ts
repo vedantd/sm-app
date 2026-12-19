@@ -47,7 +47,7 @@ export type Evaluation = {
   /** The engine's line starting with `best`, once computed. */
   line?: EngineLine;
 };
-export const ONLY_MOVE_DROP = 10;
+const ONLY_MOVE_DROP = 10;
 const FOUND_DROP = 2;
 
 export const gradeText: Record<GradeLabel, string> = {
@@ -141,7 +141,7 @@ export function mateIn(score: number) {
   return Math.max(1, Math.round((10000 - Math.abs(score)) / 10));
 }
 
-export type LineSummary = {
+type LineSummary = {
   /** "Best move", "Mate in 2", "Best defence", "Only legal move". */
   title: string;
   tag?: "Only move";
