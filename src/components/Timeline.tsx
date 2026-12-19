@@ -1,27 +1,41 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Moment } from "@/lib/chess-utils";
 
 export function Timeline({
   moves,
+  shown,
+  marks,
   current,
   onChange,
 }: {
   moves: Moment[];
+  /** Moves listed in the table; ones missing from `moves` appear disabled. */
+  shown?: Moment[];
+  /** Dot colour per move index, e.g. for suggested moments. */
+  marks?: Record<number, string>;
   current: number;
   onChange: (index: number) => void;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const at = moves.findIndex((m) => m.index === current);
   const active = moves[at];
+  const rows = useMemo(() => {
+    const out: { number: number; w?: Moment; b?: Moment }[] = [];
+    for (const m of shown ?? moves) {
+      const last = out[out.length - 1];
+      if (last?.number === m.number && m.color === "b" && !last.b) last.b = m;
+      else out.push({ number: m.number, [m.color]: m });
+    }
+    return out;
+  }, [shown, moves]);
+  const enabled = useMemo(() => new Set(moves.map((m) => m.index)), [moves]);
   useEffect(() => {
     const container = rail.current;
     const el = container?.querySelector<HTMLButtonElement>(
       '[aria-pressed="true"]',
     );
     if (container && el) {
-      container.scrollLeft =
-        el.offsetLeft - (container.clientWidth - el.clientWidth) / 2;
       if (
         el.offsetTop < container.scrollTop ||
         el.offsetTop + el.offsetHeight >
@@ -61,20 +75,38 @@ export function Timeline({
   if (!active) return null;
   return (
     <div className="space-y-2">
-      <div
-        ref={rail}
-        className="move-rail relative flex gap-2 overflow-x-auto py-1 pr-1"
-      >
-        {moves.map((m) => (
-          <button
-            key={m.index}
-            type="button"
-            className="chip shrink-0 whitespace-nowrap !font-mono"
-            aria-pressed={current === m.index}
-            onClick={() => onChange(m.index)}
-          >
-            {m.label}
-          </button>
+      <div ref={rail} className="move-table" role="list" aria-label="Moves">
+        {rows.map((r) => (
+          <div key={r.number + (r.w ? "w" : "b")} className="move-row" role="listitem">
+            <span className="move-number">{r.number}.</span>
+            {(["w", "b"] as const).map((color) => {
+              const m = r[color];
+              return m ? (
+                <button
+                  key={color}
+                  type="button"
+                  className="move-cell"
+                  aria-pressed={current === m.index}
+                  aria-label={m.label}
+                  disabled={!enabled.has(m.index)}
+                  onClick={() => onChange(m.index)}
+                >
+                  {m.san}
+                  {marks?.[m.index] && (
+                    <span
+                      className="move-mark"
+                      style={{ background: marks[m.index] }}
+                      aria-hidden
+                    />
+                  )}
+                </button>
+              ) : (
+                <span key={color} className="move-cell is-empty">
+                  {color === "w" ? "…" : ""}
+                </span>
+              );
+            })}
+          </div>
         ))}
       </div>
       <div className="flex items-center justify-between gap-1">

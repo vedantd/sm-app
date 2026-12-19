@@ -6,6 +6,7 @@ import { Feedback, Flow, Notice, message } from "@/components/Flow";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
 import { readGame } from "@/lib/chess-utils";
 import { useApp } from "@/lib/store";
+import { analyzePosition } from "@/lib/engine";
 
 export default function QuestionPage() {
   const { draft, save, publish } = useApp(),
@@ -15,6 +16,7 @@ export default function QuestionPage() {
   const [includeLink, setInclude] = useState(draft?.includeLink ?? false);
   const [preview, setPreview] = useState(false),
     [busy, setBusy] = useState(false),
+    [analyzing, setAnalyzing] = useState(false),
     [error, setError] = useState("");
   if (!draft)
     return (
@@ -39,11 +41,18 @@ export default function QuestionPage() {
     setBusy(true);
     try {
       save({ draft: next });
-      const token = await publish(next);
+      setAnalyzing(true);
+      // Sharing never waits on, or fails because of, the engine.
+      const positionEval = await analyzePosition(m.before).catch(
+        () => undefined,
+      );
+      setAnalyzing(false);
+      const token = await publish({ ...next, positionEval });
       router.replace("/create/share?token=" + token);
     } catch (e) {
       setError(message(e));
       setBusy(false);
+      setAnalyzing(false);
     }
   }
   return (
@@ -94,10 +103,13 @@ export default function QuestionPage() {
           </label>
           <div className="prompts flex flex-wrap gap-2">
             {[
-              "What did I miss?",
-              "Would you risk it?",
-              "Can you defend this?",
-              "What’s your plan?",
+              ...new Set([
+                ...(draft.suggested ? [draft.suggested.question] : []),
+                "What did I miss?",
+                "Would you risk it?",
+                "Can you defend this?",
+                "What’s your plan?",
+              ]),
             ].map((t) => (
               <button
                 className="chip"
@@ -119,6 +131,14 @@ export default function QuestionPage() {
               onChange={(e) => setNote(e.target.value)}
             />
           </label>
+          {draft.suggested && note !== draft.suggested.note && (
+            <button
+              className="chip self-start !text-left"
+              onClick={() => setNote(draft.suggested!.note)}
+            >
+              Suggested: “{draft.suggested.note}”
+            </button>
+          )}
           {draft.game.url && (
             <label className="flex items-start gap-2 text-sm font-bold">
               <input
@@ -138,12 +158,16 @@ export default function QuestionPage() {
           {preview ? "Edit question" : "Preview challenge"}
         </Button>
         <Button disabled={busy} onClick={create}>
-          {busy ? "Saving…" : "Continue to share"}
+          {analyzing
+            ? "Analyzing position…"
+            : busy
+              ? "Saving…"
+              : "Continue to share"}
         </Button>
       </div>
       <p className="sub text-center">
         Choose friends, circles, or a share link next. The note stays hidden
-        until they reply.
+        until they reply, and the engine grades every move after they play.
       </p>
     </Flow>
   );

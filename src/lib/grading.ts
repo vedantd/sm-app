@@ -1,0 +1,247 @@
+/**
+ * Pure (no engine, no DOM) move grading and reveal verdicts. Safe to import on
+ * both server and client.
+ *
+ * Grading: a move's label comes from how much *winning chance* it gives up
+ * versus the engine's best move, using Lichess's win-chance curve (see
+ * winChance). Mates are mapped to +/-10000 so they outrank any centipawn score.
+ *
+ * Spoiler rule: the server only sends grades for moves actually played, and
+ * only to viewers who already posted their own move (see replyView in
+ * lib/server/social.ts). evaluationFor() enforces "only the moves asked for".
+ *
+ * verdict() turns the graded moves into the reveal headline and snarky line.
+ */
+import type { GameEval, PositionEval } from "./mock-data";
+
+export type GradeLabel =
+  | "best"
+  | "great"
+  | "good"
+  | "inaccuracy"
+  | "mistake"
+  | "blunder";
+export type Grade = {
+  uci: string;
+  san: string;
+  label: GradeLabel;
+  /** Mover's score in centipawns (mates mapped to ±10000). */
+  score: number;
+  /** Winning chance given up versus the engine's move, in percentage points. */
+  drop: number;
+};
+export type Evaluation = {
+  engine: string;
+  depth: number;
+  best: string;
+  bestSan: string;
+  bestScore: number;
+  grades: Record<string, Grade>;
+  game?: GameEval;
+};
+
+export const gradeText: Record<GradeLabel, string> = {
+  best: "Best move",
+  great: "Great",
+  good: "Good",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  blunder: "Blunder",
+};
+/** chess.com-style glyph and colour per label. */
+export const gradeStyle: Record<GradeLabel, { glyph: string; color: string }> =
+  {
+    best: { glyph: "★", color: "#5fb846" },
+    great: { glyph: "!", color: "#5c8bd6" },
+    good: { glyph: "✓", color: "#95b776" },
+    inaccuracy: { glyph: "?!", color: "#f7c045" },
+    mistake: { glyph: "?", color: "#e58f2a" },
+    blunder: { glyph: "??", color: "#ca3431" },
+  };
+export const found = (g?: Grade) => g?.label === "best" || g?.label === "great";
+export const bad = (g?: Grade) =>
+  g?.label === "mistake" || g?.label === "blunder";
+
+/** Centipawns with mate mapped to a large, distance-aware value. */
+export function scoreOf(s: { cp?: number; mate?: number }) {
+  if (s.mate !== undefined)
+    return s.mate > 0 ? 10000 - s.mate * 10 : -10000 - s.mate * 10;
+  return s.cp ?? 0;
+}
+/** Lichess's winning-chance model, 0 to 100. */
+export function winChance(cp: number) {
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+export function gradeMove(e: PositionEval, uci: string): Grade | undefined {
+  const move = e.moves.find((m) => m.uci === uci);
+  if (!move || !e.moves.length) return;
+  const best = scoreOf(e.moves[0]),
+    score = scoreOf(move);
+  const drop = Math.max(0, winChance(best) - winChance(score));
+  const label: GradeLabel =
+    uci === e.best || score >= best
+      ? "best"
+      : drop < 2
+        ? "great"
+        : drop < 5
+          ? "good"
+          : drop < 10
+            ? "inaccuracy"
+            : drop < 20
+              ? "mistake"
+              : "blunder";
+  return { uci, san: move.san, label, score, drop: Math.round(drop * 10) / 10 };
+}
+/** Grades only for the given moves, so a view never carries the full list. */
+export function evaluationFor(
+  e: PositionEval,
+  ucis: string[],
+  game?: GameEval,
+): Evaluation {
+  const grades: Record<string, Grade> = {};
+  for (const uci of ucis) {
+    const g = gradeMove(e, uci);
+    if (g) grades[uci] = g;
+  }
+  const best = e.moves.find((m) => m.uci === e.best) ?? e.moves[0];
+  return {
+    engine: e.engine,
+    depth: e.depth,
+    best: best.uci,
+    bestSan: best.san,
+    bestScore: scoreOf(best),
+    grades,
+    game,
+  };
+}
+/** "+1.2", "-0.4", "M3" from a mover-relative centipawn score. */
+export function formatScore(score: number) {
+  if (Math.abs(score) >= 9000) {
+    const n = Math.max(1, Math.round((10000 - Math.abs(score)) / 10));
+    return (score > 0 ? "M" : "-M") + n;
+  }
+  return (score >= 0 ? "+" : "") + (score / 100).toFixed(1);
+}
+
+export type Participant = {
+  id: string;
+  handle: string;
+  uci: string;
+  sender?: boolean;
+};
+export type Verdict = {
+  title: string;
+  line: string;
+  winners: string[];
+  tone: "win" | "lose" | "even";
+};
+function pick<T>(options: T[], seed: string) {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return options[Math.abs(h) % options.length];
+}
+function list(names: string[]) {
+  return names.length <= 1
+    ? names.join("")
+    : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+}
+/** Who found the correct move, phrased for the viewer. */
+export function verdict(
+  e: Evaluation,
+  people: Participant[],
+  viewer: string,
+  seed: string,
+): Verdict | undefined {
+  const graded = people
+    .map((p) => ({ ...p, grade: e.grades[p.uci] }))
+    .filter((p) => p.grade);
+  if (graded.length < 2) return;
+  const name = (p: Participant) => (p.id === viewer ? "You" : "@" + p.handle);
+  const lower = (p: Participant) => (p.id === viewer ? "you" : "@" + p.handle);
+  const sender = graded.find((p) => p.sender);
+  const friends = graded.filter((p) => !p.sender);
+  const winners = graded.filter((p) => found(p.grade));
+  const losers = graded.filter((p) => !found(p.grade));
+  const meWon = winners.some((p) => p.id === viewer);
+  const tone: Verdict["tone"] = !winners.length
+    ? "even"
+    : meWon
+      ? "win"
+      : "lose";
+  const ids = winners.map((p) => p.id);
+  const best = e.bestSan;
+  if (!winners.length) {
+    if (graded.every((p) => bad(p.grade)))
+      return {
+        title: "Nobody found it.",
+        line: pick(
+          [
+            `${graded.length > 2 ? "You all" : "You both"} should improve. The engine wanted ${best}.`,
+            `The board won this round. ${best} was hiding in plain sight.`,
+            `Back to puzzles, everyone. The move was ${best}.`,
+          ],
+          seed + viewer,
+        ),
+        winners: [],
+        tone,
+      };
+    const closest = [...graded].sort((a, b) => b.grade.score - a.grade.score)[0];
+    return {
+      title: "Close, but no.",
+      line: `Nobody found ${best}. ${name(closest)} came closest with ${closest.grade.san}.`,
+      winners: [],
+      tone,
+    };
+  }
+  if (!losers.length)
+    return {
+      title: "Great minds.",
+      line:
+        graded.length > 2
+          ? `Everyone found ${best}. Tough crowd to trick.`
+          : `You both found ${best}. Nobody's getting fooled today.`,
+      winners: ids,
+      tone,
+    };
+  const winnerNames = list(winners.map(name));
+  if (sender && found(sender.grade) && !friends.some((p) => found(p.grade)))
+    return {
+      title: sender.id === viewer ? "You called it." : `${name(sender)} called it.`,
+      line: pick(
+        [
+          `${best} was the move. ${list(friends.map(name))} missed it. Back to the puzzle rush.`,
+          `${name(sender)} knew. ${list(friends.map(lower))} didn't.`,
+          `${name(sender)} found ${best} over the board. ${list(friends.map(name))} had all the time in the world and still didn't.`,
+        ],
+        seed + viewer,
+      ),
+      winners: ids,
+      tone,
+    };
+  if (sender && !found(sender.grade)) {
+    const title =
+      winners.length === 1
+        ? winners[0].id === viewer
+          ? "You won."
+          : `${name(winners[0])} won.`
+        : `${winnerNames} won.`;
+    const verb = winners.length === 1 && winners[0].id !== viewer ? "finds" : "find";
+    const line = bad(sender.grade)
+      ? pick(
+          [
+            `${name(sender)} played ${sender.grade.san}. ${winnerNames} found ${best}. Maybe let ${winners.length === 1 ? lower(winners[0]) : "them"} play your next blitz game${sender.id === viewer ? "" : ", @" + sender.handle}.`,
+            `${name(sender)} blundered with ${sender.grade.san}; ${winnerNames} ${verb} ${best} like it was nothing.`,
+            `${sender.grade.san}? Really? ${winnerNames} ${verb} ${best}.`,
+          ],
+          seed + viewer,
+        )
+      : `${winnerNames} found ${best}, better than ${lower(sender)}'s ${sender.grade.san}.`;
+    return { title, line, winners: ids, tone };
+  }
+  return {
+    title: `${winnerNames} found it.`,
+    line: `${list(losers.map(name))} missed ${best}.`,
+    winners: ids,
+    tone,
+  };
+}

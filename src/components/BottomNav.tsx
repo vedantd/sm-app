@@ -1,6 +1,7 @@
 "use client";
 
 import { useApp } from "@/lib/store";
+import { inboxUnread, responsesUnread } from "@/lib/conversations";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -39,6 +40,24 @@ const tabs = [
             strokeWidth="2"
           />
           <path d="M2 8h18" stroke="#0B0B0B" strokeWidth="2" />
+        </svg>
+      </span>
+    ),
+  },
+  {
+    href: "/responses",
+    label: "Responses",
+    icon: (active: boolean) => (
+      <span
+        className={`grid h-8 w-9 place-items-center rounded-full ${active ? "bg-lime" : ""}`}
+      >
+        <svg width="22" height="20" viewBox="0 0 22 20" fill="none" aria-hidden>
+          <path
+            d="M3 17V10M9 17V5M15 17v-8M21 17H1"
+            stroke="#0B0B0B"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
         </svg>
       </span>
     ),
@@ -87,23 +106,16 @@ const tabs = [
 ];
 
 export function BottomNav() {
-  const { activity, requests: allRequests } = useApp();
-  const unread = new Set(
-    activity
-      .filter(
-        (n) =>
-          (n.kind !== "friend" || n.text !== "sent a friend request") &&
-          !n.read,
-      )
-      .map((n) => n.thread || n.share || n.id),
-  ).size;
+  const { activity, sent, requests: allRequests } = useApp();
+  const unread = inboxUnread(activity);
+  const newMoves = responsesUnread(sent);
   const requests = allRequests.filter(
     (r) => r.status === "pending" && r.direction === "incoming",
   ).length;
   const pathname = usePathname();
   return (
     <nav className="mobile-only sticky bottom-0 z-20 border-t-2 border-ink/10 bg-cream/95 px-4 pb-2 pt-2 backdrop-blur">
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-5 gap-1">
         {tabs.map((tab) => {
           const active =
             pathname.startsWith(tab.href) ||
@@ -114,14 +126,14 @@ export function BottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`relative flex flex-col items-center gap-1 rounded-xl py-1 text-[12px] ${
+              className={`relative flex flex-col items-center gap-1 whitespace-nowrap rounded-xl py-1 text-[11px] ${
                 active ? "font-extrabold text-ink" : "font-semibold text-ink/50"
               }`}
             >
               {tab.icon(active)}
               {tab.href === "/people" && requests > 0 && (
                 <span
-                  className="absolute right-3 top-0 rounded-full border-2 border-ink bg-violet-soft px-1.5 font-mono text-ink"
+                  className="absolute right-1 top-0 rounded-full border-2 border-ink bg-violet-soft px-1.5 font-mono text-ink"
                   aria-label={requests + " incoming requests"}
                 >
                   {requests}
@@ -129,10 +141,18 @@ export function BottomNav() {
               )}
               {tab.href === "/inbox" && unread > 0 && (
                 <span
-                  className="absolute right-3 top-0 rounded-full border-2 border-ink bg-coral px-1.5 font-mono text-ink"
+                  className="absolute right-1 top-0 rounded-full border-2 border-ink bg-coral px-1.5 font-mono text-ink"
                   aria-label={unread + " unread activities"}
                 >
                   {unread}
+                </span>
+              )}
+              {tab.href === "/responses" && newMoves > 0 && (
+                <span
+                  className="absolute right-1 top-0 rounded-full border-2 border-ink bg-lime px-1.5 font-mono text-ink"
+                  aria-label={newMoves + " new moves"}
+                >
+                  {newMoves}
                 </span>
               )}
               {tab.label}

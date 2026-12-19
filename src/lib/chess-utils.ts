@@ -101,3 +101,28 @@ export function readGame(raw: string) {
   return { headers, moves, result, checkmate: chess.isCheckmate() };
 }
 export type Moment = ReturnType<typeof readGame>["moves"][number];
+
+/** Moments for a line of UCI moves played from `fen`. */
+export function lineMoments(fen: string, ucis: string[]): Moment[] {
+  const chess = new Chess(fen);
+  return ucis.map((uci, index) => {
+    const m = chess.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    });
+    const number = Number(m.before.split(" ")[5]);
+    return {
+      index,
+      number,
+      color: m.color,
+      label: number + (m.color === "w" ? ". " : "... ") + m.san,
+      san: m.san,
+      uci: m.lan,
+      before: m.before,
+      after: m.after,
+      from: m.from,
+      to: m.to,
+    };
+  });
+}

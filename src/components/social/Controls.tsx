@@ -209,7 +209,7 @@ export function DeliveryCard({
       <Link
         href={
           d.owner
-            ? "/inbox/" + d.challenge
+            ? "/responses/" + d.challenge
             : d.shared
               ? "/reveal/" + d.share
               : d.played

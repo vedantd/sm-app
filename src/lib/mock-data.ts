@@ -20,6 +20,25 @@ export type Reply = {
   read: boolean;
   at?: number;
 };
+/** Engine score of one legal move, from the mover's point of view. */
+export type MoveEval = {
+  uci: string;
+  san: string;
+  cp?: number;
+  mate?: number;
+};
+/** Every legal move of the shared position, scored at share time. */
+export type PositionEval = {
+  engine: string;
+  depth: number;
+  best: string;
+  moves: MoveEval[];
+};
+/** Evaluation after each ply of the game, from White's point of view. */
+export type GameEval = {
+  depth: number;
+  plies: { cp?: number; mate?: number }[];
+};
 export type Challenge = {
   token: string;
   owner: string;
@@ -38,6 +57,8 @@ export type Challenge = {
   revoked?: boolean;
   expiresAt?: number;
   createdAt?: number;
+  positionEval?: PositionEval;
+  gameEval?: GameEval;
 };
 export type Draft = {
   game: Game;
@@ -45,6 +66,10 @@ export type Draft = {
   question: string;
   note: string;
   includeLink: boolean;
+  positionEval?: PositionEval;
+  gameEval?: GameEval;
+  /** Question and comment suggested for the picked moment. */
+  suggested?: { question: string; note: string };
 };
 
 export const MAYA_TOKEN = "maya32";

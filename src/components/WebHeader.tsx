@@ -6,11 +6,13 @@ export function WebHeader({
   path,
   signedIn,
   unread,
+  newMoves = 0,
   friendRequests = 0,
 }: {
   path: string;
   signedIn: boolean;
   unread: number;
+  newMoves?: number;
   friendRequests?: number;
 }) {
   const invite = path.startsWith("/c/");
@@ -32,13 +34,22 @@ export function WebHeader({
         <Logo />
         <nav aria-label="Main">
           {signedIn ? (
-            ["/games", "/inbox", "/people", "/profile"].map((href, index) => (
+            ["/games", "/inbox", "/responses", "/people", "/profile"].map(
+              (href, index) => (
               <Link
                 key={href}
                 href={href}
                 aria-current={active.startsWith(href) ? "page" : undefined}
               >
-                {["Games", "Inbox", "Friends", "Profile"][index]}
+                {["Games", "Inbox", "Responses", "Friends", "Profile"][index]}
+                {href === "/responses" && newMoves > 0 && (
+                  <span
+                    className="ml-2 rounded-full bg-lime px-2 font-mono text-sm"
+                    aria-label={newMoves + " new moves"}
+                  >
+                    {newMoves}
+                  </span>
+                )}
                 {href === "/people" && friendRequests > 0 && (
                   <span
                     className="ml-2 rounded-full bg-violet-soft px-2 font-mono text-sm"
@@ -56,7 +67,8 @@ export function WebHeader({
                   </span>
                 )}
               </Link>
-            ))
+              ),
+            )
           ) : (
             <>
               <Link href="/#how-it-works">How it works</Link>

@@ -11,7 +11,15 @@ import {
   type Player,
 } from "../challenges";
 import { gameLink } from "../imports";
-import { maya, type Challenge, type Draft } from "../mock-data";
+import { readGame } from "../chess-utils";
+import { evaluationFor } from "../grading";
+import {
+  maya,
+  type Challenge,
+  type Draft,
+  type GameEval,
+  type PositionEval,
+} from "../mock-data";
 import {
   defaultPreferences,
   emptyView,
@@ -19,6 +27,7 @@ import {
   type Activity,
   type Block,
   type ChallengeView,
+  type ChatMessage,
   type Circle,
   type Delivery,
   type Friendship,
@@ -57,6 +66,7 @@ export type DB = {
   blocks: Block[];
   circles: Circle[];
   threads: Thread[];
+  chatMessages: ChatMessage[];
   activity: Activity[];
   reports: Report[];
 };
@@ -78,9 +88,18 @@ export const initialDB = (): DB => ({
   blocks: [],
   circles: [],
   threads: [],
+  chatMessages: [],
   activity: [],
   reports: [],
 });
+// Player ids contain hyphens, so stored person keys use ":" as the separator.
+const personKey = (a: string, b: string) =>
+  "person:" + [a, b].sort().join(":");
+const groupKey = (circle: string) => "group:" + circle;
+export const resultsHref = (token: string) => "/responses/" + token;
+/** Results links were previously under /inbox/; accept both forms. */
+const resultsToken = (href: string) =>
+  href.split("?")[0].match(/^\/(?:inbox|responses)\/([\w-]+)$/)?.[1];
 const id = () => randomUUID();
 const now = () => Date.now();
 const fail = (text: string): never => {
@@ -242,6 +261,30 @@ function threadPlayers(db: DB, t: Thread) {
       .map((d) => d.player),
   ];
 }
+/** The viewer's chat id for a position thread. */
+export function threadChat(db: DB, t: Thread, viewer: string) {
+  const s = requireIt(db.shares.find((x) => x.id === t.share));
+  if (s.kind === "circle") return "group-" + s.target;
+  const owner = challenge(db, s).owner;
+  return "person-" + (viewer === owner ? t.recipient : owner);
+}
+const chatHref = (chat: string, position?: string) =>
+  "/chat/" + chat + (position ? "?position=" + position : "");
+function messagesFor(db: DB, p: string): ChatMessage[] {
+  return db.chatMessages.flatMap((m) => {
+    if (blocked(db, p, m.author)) return [];
+    const [kind, ...ids] = m.conversation.split(":");
+    if (kind === "group") {
+      const mine = member(findCircle(db, ids[0]), p);
+      if (!mine || m.at < (mine.joinedAt ?? 0)) return [];
+      return [{ ...m, conversation: "group-" + ids[0] }];
+    }
+    if (!ids.includes(p)) return [];
+    const other = ids[0] === p ? ids[1] : ids[0];
+    if (!mutual(db, p, other)) return [];
+    return [{ ...m, conversation: "person-" + other }];
+  });
+}
 /** Author-only tracking, derived from deliveries/snapshot eligibility, not the
  * current friend/group graph. Unknown anonymous link visitors are not counted. */
 function trackingFor(db: DB, c: Challenge, p: string): PositionTracking {
@@ -306,6 +349,14 @@ function trackingFor(db: DB, c: Challenge, p: string): PositionTracking {
       .sort((a, b) => b.at - a.at),
   };
 }
+/**
+ * Projects a Challenge for one viewer. `visible` (owner, or the viewer has
+ * already posted a move) gates everything that would spoil the puzzle: the
+ * answer, game PGN, note and engine grades. Engine data is never spread from
+ * the stored Challenge; `evaluation` is built with evaluationFor() so it only
+ * contains grades for moves actually played, and `graded` just tells the play
+ * screen that engine grading will happen.
+ */
 function replyView(db: DB, c: Challenge, p: string, share?: Share) {
   const d = share && delivery(db, share, p);
   const own = c.owner === p;
@@ -359,11 +410,20 @@ function replyView(db: DB, c: Challenge, p: string, share?: Share) {
                 n.kind === "move" &&
                 n.player === p &&
                 n.actor === r.playerId &&
-                n.href.split("?")[0] === "/inbox/" + c.token,
+                resultsToken(n.href) === c.token,
             )?.at
           : undefined),
     })),
     sourceUnverified: c.token !== "maya32",
+    evaluation:
+      visible && c.positionEval
+        ? evaluationFor(
+            c.positionEval,
+            [c.answerUci, ...allowed.map((r) => r.uci)],
+            c.gameEval,
+          )
+        : undefined,
+    graded: !!c.positionEval,
   };
   if (share) {
     out.audience = audience(db, share);
@@ -698,6 +758,7 @@ export function view(
           };
         })
     : [];
+  const messages = signed ? messagesFor(db, p) : [];
   const prefs = a?.preferences || defaultPreferences;
   const activity = signed
     ? db.activity
@@ -730,6 +791,7 @@ export function view(
     ...ds.map((d) => d.creator.id),
     ...sent.flatMap((c) => c.replies.map((r) => r.playerId)),
     ...activity.map((n) => n.actor),
+    ...messages.map((m) => m.author),
   ]);
   if (safeProfile) people.add(safeProfile.id);
   const ci = db.circles.find(
@@ -759,10 +821,13 @@ export function view(
     deliveries: [...ds, ...myPosts],
     sentDeliveries,
     threads,
+    messages,
     activity,
     preferences: prefs,
     unread: new Set(
-      activity.filter((n) => !n.read).map((n) => n.thread || n.share || n.id),
+      activity
+        .filter((n) => !n.read)
+        .map((n) => n.thread || n.share || n.chat || n.id),
     ).size,
     circleInvite: ci
       ? {
@@ -806,6 +871,70 @@ function sanitizePGN(d: Draft) {
   for (const k of Object.keys(chess.getHeaders()))
     if (!["FEN", "SetUp", "Result"].includes(k)) chess.removeHeader(k);
   return chess.pgn();
+}
+const MAX_SCORE = 100000;
+const score = (s: Record<string, unknown>) => {
+  const out: { cp?: number; mate?: number } = {};
+  for (const k of ["cp", "mate"] as const) {
+    const v = s[k];
+    if (v === undefined) continue;
+    if (!Number.isInteger(v) || Math.abs(v as number) > MAX_SCORE)
+      return undefined;
+    out[k] = v as number;
+  }
+  return out.cp === undefined && out.mate === undefined ? undefined : out;
+};
+/** Engine data comes from the sender's browser. Accept it only if it scores
+ * exactly the legal moves of the position; otherwise drop it silently. */
+export function cleanPositionEval(
+  raw: unknown,
+  fen: string,
+): PositionEval | undefined {
+  if (!raw || typeof raw !== "object") return;
+  const e = raw as Record<string, unknown>;
+  if (!Array.isArray(e.moves) || typeof e.best !== "string") return;
+  const legal = new Map(
+    new Chess(fen)
+      .moves({ verbose: true })
+      .map((m) => [m.from + m.to + (m.promotion ?? ""), m.san]),
+  );
+  if (!legal.size || e.moves.length !== legal.size) return;
+  const moves: PositionEval["moves"] = [];
+  for (const m of e.moves as Record<string, unknown>[]) {
+    const uci = typeof m?.uci === "string" ? m.uci : "";
+    const s = m && typeof m === "object" ? score(m) : undefined;
+    if (!legal.has(uci) || !s || moves.some((x) => x.uci === uci)) return;
+    moves.push({ uci, san: legal.get(uci)!, ...s });
+  }
+  if (moves[0].uci !== e.best) return;
+  const depth = Number(e.depth);
+  return {
+    engine: typeof e.engine === "string" ? e.engine.slice(0, 40) : "Engine",
+    depth: Number.isInteger(depth) && depth > 0 && depth < 100 ? depth : 0,
+    best: e.best,
+    moves,
+  };
+}
+/** Same trust rule for the whole-game eval: one entry per ply or nothing. */
+export function cleanGameEval(
+  raw: unknown,
+  pgn: string,
+): GameEval | undefined {
+  if (!raw || typeof raw !== "object") return;
+  const e = raw as Record<string, unknown>;
+  if (!Array.isArray(e.plies)) return;
+  if (e.plies.length !== readGame(pgn).moves.length) return;
+  const plies: GameEval["plies"] = [];
+  for (const p of e.plies) {
+    const s = p && typeof p === "object" ? score(p) : undefined;
+    if (!s) return;
+    plies.push(s);
+  }
+  const depth = Number(e.depth);
+  return {
+    depth: Number.isInteger(depth) && depth > 0 && depth < 100 ? depth : 0,
+    plies,
+  };
 }
 function assertLimit(db: DB, p: string, kind: Activity["kind"], limit = 40) {
   if (
@@ -887,6 +1016,14 @@ function deleteAccount(db: DB, p: string) {
     t.messages = t.messages.filter((m) => m.author !== p);
     t.mutedBy = t.mutedBy.filter((x) => x !== p);
   }
+  db.chatMessages = db.chatMessages.filter((m) => {
+    const [kind, ...ids] = m.conversation.split(":");
+    return (
+      m.author !== p &&
+      !(kind === "person" && ids.includes(p)) &&
+      !(kind === "group" && removedCircles.has(ids[0]))
+    );
+  });
   db.deliveries = db.deliveries.filter(
     (d) =>
       d.player !== p &&
@@ -902,7 +1039,7 @@ function deleteAccount(db: DB, p: string) {
       !removedShares.has(n.share || "") &&
       !removedThreads.has(n.thread || "") &&
       !removedCircles.has(n.circle || "") &&
-      !owned.has(n.href.split("?")[0].replace(/^\/inbox\//, "")) &&
+      !owned.has(resultsToken(n.href) || "") &&
       !removedCircles.has(n.href.replace(/^\/circles\//, "")),
   );
   // Preserve other reporters' restricted moderation records; remove the
@@ -1382,8 +1519,24 @@ export function mutate(
       };
       const c = challengeFromDraft(a, clean, id());
       c.gamePgn = sanitizePGN(clean);
+      c.positionEval = cleanPositionEval(d.positionEval, c.fen);
+      c.gameEval = cleanGameEval(d.gameEval, c.gamePgn);
       db.challenges.unshift(c);
       return { value: c.token };
+    }
+    case "attachEval": {
+      const c = ownChallenge();
+      const e = cleanPositionEval(input.positionEval, c.fen);
+      if (!e) fail("Engine analysis didn't match this position.");
+      c.positionEval = e;
+      return {};
+    }
+    case "attachGameEval": {
+      const c = ownChallenge();
+      const e = cleanGameEval(input.gameEval, c.gamePgn);
+      if (!e) fail("Engine analysis didn't match this game.");
+      c.gameEval = e;
+      return {};
     }
     case "makeLink": {
       const c = ownChallenge();
@@ -1511,7 +1664,7 @@ export function mutate(
         p,
         "move",
         "played your challenge",
-        "/inbox/" + c.token + "?player=" + encodeURIComponent(p),
+        resultsHref(c.token) + "?player=" + encodeURIComponent(p),
         {
           share: s.id,
           thread: d.thread,
@@ -1561,7 +1714,7 @@ export function mutate(
     case "readChallenge": {
       const c = ownChallenge();
       for (const n of db.activity)
-        if (n.player === p && n.href.split("?")[0] === "/inbox/" + c.token)
+        if (n.player === p && resultsToken(n.href) === c.token)
           n.read = true;
       for (const r of c.replies) r.read = true;
       return {};
@@ -1605,7 +1758,8 @@ export function mutate(
       t.messages.push({ id: id(), author: p, text, kind: action, at: now() });
       const s = requireIt(db.shares.find((s) => s.id === t.share));
       for (const u of threadPlayers(db, t))
-        if (threadAllowed(db, t, u))
+        if (threadAllowed(db, t, u)) {
+          const chat = threadChat(db, t, u);
           notify(
             db,
             u,
@@ -1614,14 +1768,70 @@ export function mutate(
             action === "comment"
               ? "replied to a position"
               : "reacted to a position",
-            "/talk/" + t.id,
+            chatHref(chat, challenge(db, s).token),
             {
               share: s.id,
               thread: t.id,
+              chat,
               circle: s.kind === "circle" ? s.target : undefined,
             },
           );
+        }
       return {};
+    }
+    case "chatSend": {
+      const conversation = str(input.conversation, 120);
+      const text = short(input.text, 500);
+      if (
+        db.chatMessages.filter((m) => m.author === p && m.at > now() - 60000)
+          .length >= 20
+      )
+        fail("Slow down a little.");
+      if (conversation.startsWith("person-")) {
+        const u = conversation.slice(7);
+        if (
+          u === p ||
+          !mutual(db, p, u) ||
+          !db.accounts.some((x) => x.id === u && x.handle)
+        )
+          fail("You can only message friends.");
+        db.chatMessages.push({
+          id: id(),
+          conversation: personKey(p, u),
+          author: p,
+          text,
+          at: now(),
+        });
+        notify(db, u, p, "comment", "sent you a message", "/chat/person-" + p, {
+          chat: "person-" + p,
+        });
+        return {};
+      }
+      if (conversation.startsWith("group-")) {
+        const c = findCircle(db, conversation.slice(6));
+        if (!c || !member(c, p) || c.archived)
+          fail("Join the group to send messages.");
+        db.chatMessages.push({
+          id: id(),
+          conversation: groupKey(c!.id),
+          author: p,
+          text,
+          at: now(),
+        });
+        for (const m of c!.members)
+          if (m.status === "active")
+            notify(
+              db,
+              m.player,
+              p,
+              "comment",
+              "sent a message in " + c!.name,
+              "/chat/group-" + c!.id,
+              { chat: "group-" + c!.id, circle: c!.id },
+            );
+        return {};
+      }
+      return fail("Conversation unavailable.");
     }
     default:
       return fail("Unknown action.");

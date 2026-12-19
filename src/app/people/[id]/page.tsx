@@ -1,6 +1,7 @@
 "use client";
-import { use, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
+import { buildConversations, threadChatHref } from "@/lib/conversations";
 import { Button } from "@/components/Button";
 import { Flow } from "@/components/Flow";
 import { Rook } from "@/components/Rook";
@@ -18,7 +19,9 @@ export default function Profile({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params),
-    { profile, user, friends, blocks, threads } = useApp();
+    app = useApp(),
+    { profile, user, friends, blocks, threads } = app;
+  const chats = useMemo(() => buildConversations(app), [app]);
   const { run, busy, error, notice } = useSocialAction();
   const [confirm, setConfirm] = useState<"block" | "remove" | null>(null);
   const person =
@@ -72,7 +75,11 @@ export default function Profile({
             <div className="panel space-y-3">
               <h2 className="eyebrow">Shared positions</h2>
               {shared.map((t) => (
-                <Button key={t.id} variant="secondary" href={"/talk/" + t.id}>
+                <Button
+                  key={t.id}
+                  variant="secondary"
+                  href={threadChatHref(chats, t.id) ?? "/inbox"}
+                >
                   {t.title}
                 </Button>
               ))}

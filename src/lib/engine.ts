@@ -1,0 +1,257 @@
+/**
+ * Browser-side Stockfish (WASM) wrapper. CLIENT ONLY: it spawns a Web Worker.
+ *
+ * - Engine files live in public/engine/ and are copied from node_modules by
+ *   scripts/copy-engine.mjs on `npm install` (they are gitignored).
+ * - Single-threaded "lite" build, so no COOP/COEP headers are needed.
+ * - We speak UCI over postMessage. All calls are serialized through `job()`
+ *   because one worker can only search one position at a time.
+ * - The server never runs the engine. Results are computed in the sender's
+ *   browser at share time and validated server-side (cleanPositionEval /
+ *   cleanGameEval in lib/server/social.ts) before being stored.
+ *
+ * Entry points: analyzePosition (score every legal move), analyzeGame
+ * (eval after every ply), analyzeTop (top-N moves), bestMove (engine reply
+ * for practice mode).
+ */
+import { Chess } from "chess.js";
+import type { GameEval, MoveEval, PositionEval } from "./mock-data";
+import { scoreOf } from "./grading";
+
+export const ENGINE_NAME = "Stockfish 19 lite";
+const ENGINE_URL = "/engine/stockfish-19-lite-single.js";
+
+export type InfoLine = {
+  depth: number;
+  multipv: number;
+  cp?: number;
+  mate?: number;
+  move: string;
+};
+/** Parse one UCI `info` line that carries a score and a principal variation. */
+export function parseInfo(line: string): InfoLine | undefined {
+  if (!line.startsWith("info ") || line.includes(" bound ")) return;
+  const depth = line.match(/ depth (\d+)/),
+    score = line.match(/ score (cp|mate) (-?\d+)/),
+    pv = line.match(/ pv (\S+)/);
+  if (!depth || !score || !pv) return;
+  const multipv = Number(line.match(/ multipv (\d+)/)?.[1] ?? 1);
+  const value = Number(score[2]);
+  return {
+    depth: Number(depth[1]),
+    multipv,
+    move: pv[1],
+    ...(score[1] === "cp" ? { cp: value } : { mate: value }),
+  };
+}
+/** Build a PositionEval from the engine's output for every legal move. */
+export function collectPosition(
+  fen: string,
+  lines: string[],
+): PositionEval | undefined {
+  const chess = new Chess(fen);
+  const legal = chess.moves({ verbose: true });
+  const latest = new Map<string, InfoLine>();
+  for (const line of lines) {
+    const info = parseInfo(line);
+    if (info) latest.set(info.move, info);
+  }
+  const moves: MoveEval[] = [];
+  for (const m of legal) {
+    const uci = m.from + m.to + (m.promotion ?? "");
+    const info = latest.get(uci);
+    if (!info) return;
+    moves.push({ uci, san: m.san, cp: info.cp, mate: info.mate });
+  }
+  moves.sort((a, b) => scoreOf(b) - scoreOf(a));
+  return {
+    engine: ENGINE_NAME,
+    depth: Math.min(...[...latest.values()].map((i) => i.depth)),
+    best: moves[0].uci,
+    moves,
+  };
+}
+type Listener = (line: string) => void;
+let worker: Worker | undefined;
+let ready: Promise<void> | undefined;
+const listeners = new Set<Listener>();
+let queue: Promise<unknown> = Promise.resolve();
+
+function reset() {
+  worker?.terminate();
+  worker = undefined;
+  ready = undefined;
+  listeners.clear();
+}
+function send(command: string) {
+  worker!.postMessage(command);
+}
+function waitFor(match: (line: string) => boolean, ms: number) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      listeners.delete(listener);
+      reject(new Error("Engine timed out."));
+    }, ms);
+    const listener = (line: string) => {
+      if (!match(line)) return;
+      clearTimeout(timer);
+      listeners.delete(listener);
+      resolve();
+    };
+    listeners.add(listener);
+  });
+}
+function boot() {
+  if (ready) return ready;
+  if (typeof Worker === "undefined")
+    return Promise.reject(new Error("Engine unavailable."));
+  worker = new Worker(ENGINE_URL);
+  worker.onmessage = (e) => {
+    const line = String(e.data);
+    for (const l of [...listeners]) l(line);
+  };
+  worker.onerror = () => reset();
+  ready = (async () => {
+    const ok = waitFor((l) => l === "uciok", 15000);
+    send("uci");
+    await ok;
+  })().catch((e) => {
+    reset();
+    throw e;
+  });
+  return ready;
+}
+/** Runs jobs one at a time; a failed job tears the worker down. */
+function job<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(async () => {
+    await boot();
+    try {
+      return await fn();
+    } catch (e) {
+      reset();
+      throw e;
+    }
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+async function search(fen: string, multipv: number, go: string, ms: number) {
+  const lines: string[] = [];
+  const collect: Listener = (l) => {
+    if (l.startsWith("info ")) lines.push(l);
+  };
+  listeners.add(collect);
+  try {
+    const isReady = waitFor((l) => l === "readyok", 5000);
+    send("setoption name MultiPV value " + multipv);
+    send("position fen " + fen);
+    send("isready");
+    await isReady;
+    const done = waitFor((l) => l.startsWith("bestmove"), ms);
+    send("go " + go);
+    await done;
+    return lines;
+  } finally {
+    listeners.delete(collect);
+  }
+}
+
+/** Score every legal move of a position. */
+export function analyzePosition(
+  fen: string,
+  { depth = 12, movetime = 6000 } = {},
+): Promise<PositionEval> {
+  const count = new Chess(fen).moves().length;
+  if (!count) return Promise.reject(new Error("No legal moves."));
+  return job(async () => {
+    send("ucinewgame");
+    const lines = await search(
+      fen,
+      count,
+      `depth ${depth} movetime ${movetime}`,
+      movetime + 6000,
+    );
+    const result = collectPosition(fen, lines);
+    if (!result) throw new Error("Engine returned an incomplete analysis.");
+    return result;
+  });
+}
+
+/** The engine's move in a position, for playing on against it. */
+export function bestMove(
+  fen: string,
+  { movetime = 800 } = {},
+): Promise<string> {
+  return job(async () => {
+    let best = "";
+    const done = waitFor((l) => {
+      if (!l.startsWith("bestmove")) return false;
+      best = l.split(" ")[1] ?? "";
+      return true;
+    }, movetime + 6000);
+    const isReady = waitFor((l) => l === "readyok", 5000);
+    send("setoption name MultiPV value 1");
+    send("position fen " + fen);
+    send("isready");
+    await isReady;
+    send("go movetime " + movetime);
+    await done;
+    if (!best || best === "(none)") throw new Error("No engine move.");
+    return best;
+  });
+}
+
+/** The top `count` moves of a position, best first. */
+export function analyzeTop(
+  fen: string,
+  count = 2,
+  { depth = 10 } = {},
+): Promise<MoveEval[]> {
+  return job(async () => {
+    const lines = await search(fen, count, `depth ${depth}`, 15000);
+    const latest = new Map<number, InfoLine>();
+    for (const line of lines) {
+      const info = parseInfo(line);
+      if (info) latest.set(info.multipv, info);
+    }
+    const chess = new Chess(fen);
+    return [...latest.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, i]) => {
+        const m = chess.moves({ verbose: true }).find(
+          (x) => x.from + x.to + (x.promotion ?? "") === i.move,
+        );
+        return { uci: i.move, san: m?.san ?? i.move, cp: i.cp, mate: i.mate };
+      });
+  });
+}
+
+/** Evaluate the position after each ply, from White's point of view. */
+export function analyzeGame(
+  fens: string[],
+  onProgress?: (done: number, total: number) => void,
+  { depth = 10 } = {},
+): Promise<GameEval> {
+  return job(async () => {
+    send("ucinewgame");
+    const plies: GameEval["plies"] = [];
+    for (const fen of fens) {
+      const chess = new Chess(fen);
+      const white = chess.turn() === "w" ? 1 : -1;
+      if (chess.isCheckmate()) plies.push({ cp: -10000 * white });
+      else if (chess.isGameOver()) plies.push({ cp: 0 });
+      else {
+        const lines = await search(fen, 1, `depth ${depth}`, 15000);
+        const info = lines.map(parseInfo).filter(Boolean).at(-1);
+        if (!info) throw new Error("Engine returned no evaluation.");
+        plies.push(
+          info.mate !== undefined
+            ? { mate: info.mate * white }
+            : { cp: (info.cp ?? 0) * white },
+        );
+      }
+      onProgress?.(plies.length, fens.length);
+    }
+    return { depth, plies };
+  });
+}

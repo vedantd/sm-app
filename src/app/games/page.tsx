@@ -64,11 +64,11 @@ export default function GamesPage() {
               </Link>
             </div>
           </div>
-          <Link href="/inbox/moments" className="results-inbox-shortcut">
+          <Link href="/responses" className="results-inbox-shortcut">
             <span className="result-shortcut-icon" aria-hidden>
               ♟
             </span>{" "}
-            Sent positions{" "}
+            Responses{" "}
             <span className="result-shortcut-count">
               {newMoves
                 ? newMoves + (newMoves === 1 ? " new move" : " new moves")

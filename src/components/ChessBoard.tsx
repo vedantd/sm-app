@@ -4,6 +4,8 @@ import { useId, useMemo, useState } from "react";
 import { Piece, pieceNames } from "./Piece";
 import type { Square, PieceSymbol } from "chess.js";
 import { boardFromFen, tryMove } from "@/lib/chess-utils";
+import { gradeStyle, type GradeLabel } from "@/lib/grading";
+import { GradeIcon } from "./Grades";
 
 type Props = {
   fen: string;
@@ -18,6 +20,10 @@ type Props = {
     fen: string;
   }) => void;
   highlightLast?: { from?: string; to?: string };
+  /** Grade-coloured last move, with the grade icon on its destination. */
+  marker?: { square: string; grade: GradeLabel };
+  /** A square to ring, e.g. the piece a hint points at. */
+  hint?: string;
   className?: string;
 };
 
@@ -28,6 +34,8 @@ export function ChessBoard({
 
   onMoveSelect,
   highlightLast,
+  marker,
+  hint,
   className = "",
 }: Props) {
   const boardId = useId();
@@ -90,15 +98,20 @@ export function ChessBoard({
                   type="button"
                   disabled={!interactive || !!promotion}
                   onClick={() => onSquareClick(cell.square, own)}
+                  style={
+                    isLast && marker && !isSelected
+                      ? { background: gradeStyle[marker.grade].color + "b3" }
+                      : undefined
+                  }
                   className={`relative aspect-square text-[clamp(1.35rem,7.2vw,1.85rem)] leading-none transition ${
                     isSelected || isLast
                       ? "bg-lime"
                       : isLight
                         ? "bg-[var(--board-light)]"
                         : "bg-[var(--board-dark)]"
-                  } ${isSelected ? "ring-2 ring-inset ring-ink" : ""} ${
+                  } ${isSelected || hint === cell.square ? "ring-2 ring-inset ring-ink" : ""} ${
                     isLast ? "ring-1 ring-inset ring-ink/30" : ""
-                  } ${interactive ? "cursor-pointer active:brightness-95" : "cursor-default"}`}
+                  } ${hint === cell.square && !isSelected ? "animate-pulse" : ""} ${interactive ? "cursor-pointer active:brightness-95" : "cursor-default"}`}
                   aria-label={cell.square}
                   aria-describedby={boardId + cell.square}
                   aria-pressed={interactive ? isSelected : undefined}
@@ -113,6 +126,13 @@ export function ChessBoard({
                     <span className="absolute inset-[7%]">
                       <Piece {...cell.piece} />
                     </span>
+                  )}
+                  {marker?.square === cell.square && (
+                    <GradeIcon
+                      label={marker.grade}
+                      size="sm"
+                      className="board-marker"
+                    />
                   )}
                   {fi === 0 && (
                     <span className="absolute left-0.5 top-1 font-mono leading-none text-[8px] font-bold text-ink/60">

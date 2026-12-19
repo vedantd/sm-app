@@ -7,6 +7,7 @@ import { useApp } from "@/lib/store";
 import {
   buildConversations,
   chatUrl,
+  type ChatItem,
   type Conversation,
   type ChatPosition,
 } from "@/lib/conversations";
@@ -14,7 +15,10 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/Button";
 import { Rook } from "@/components/Rook";
+import { GradeBadge } from "@/components/Grades";
+import { message as errorText } from "@/components/Flow";
 import { Status, useSocialAction } from "./Controls";
+import { PositionThumbnail } from "./PositionThumbnail";
 import { Logo } from "@/components/Logo";
 
 export function ChatAvatar({
@@ -67,7 +71,7 @@ function stamp(at: number) {
 function positionHref(d: ChatPosition) {
   if (d.owner)
     return (
-      "/inbox/" +
+      "/responses/" +
       d.challenge +
       (d.shared && d.conversationId.startsWith("person-")
         ? "?player=" + encodeURIComponent(d.conversationId.slice(7))
@@ -75,23 +79,33 @@ function positionHref(d: ChatPosition) {
     );
   return (d.shared ? "/reveal/" : d.played ? "/play/" : "/c/") + d.share;
 }
+const cardId = (d: ChatPosition) => "chat-position-" + d.id;
 
-function PositionBubble({
+function PositionCard({
   d,
   group,
+  highlighted,
   reply,
 }: {
   d: ChatPosition;
   group: boolean;
-  reply?: (id: string) => void;
+  highlighted: boolean;
+  reply?: (d: ChatPosition) => void;
 }) {
-  const { user, sent } = useApp();
+  const { sent, challenges, user } = useApp();
+  const challenge =
+    challenges.find((c) => c.token === d.share) ??
+    challenges.find((c) => c.token === d.challenge);
+  const own = sent.find((c) => c.token === d.challenge);
   const played =
     d.owner && !group && d.shared
-      ? sent
-          .find((c) => c.token === d.challenge)
-          ?.replies.find((r) => r.playerId === d.conversationId.slice(7))
+      ? own?.replies.find((r) => r.playerId === d.conversationId.slice(7))
       : undefined;
+  const graded = d.owner ? own : challenge;
+  const gradedUci = d.owner
+    ? played?.uci
+    : challenge?.replies.find((r) => r.playerId === user?.id)?.uci;
+  const grade = gradedUci ? graded?.evaluation?.grades[gradedUci] : undefined;
   const { run, busy, error } = useSocialAction();
   const label = d.owner
     ? group
@@ -121,109 +135,147 @@ function PositionBubble({
         : d.available
           ? "Play position"
           : "View position";
-  const t = d.discussion;
   return (
-    <div className="chat-position-set">
-      <div className={"chat-bubble-wrap " + (d.owner ? "chat-mine" : "")}>
-        {group && !d.owner && (
-          <span className="chat-author">@{d.creator.handle}</span>
-        )}
-        <article className="chat-position">
-          <div className="chat-card-kicker">
-            <span>♟ Position</span>
-            <span
-              className={
-                "chat-status " +
-                (!d.owner && !d.played && d.available ? "chat-turn" : "")
-              }
-            >
-              {label}
-            </span>
-          </div>
+    <div
+      id={cardId(d)}
+      className={
+        "chat-bubble-wrap " +
+        (d.owner ? "chat-mine " : "") +
+        (highlighted ? "chat-highlight" : "")
+      }
+    >
+      {group && !d.owner && (
+        <span className="chat-author">@{d.creator.handle}</span>
+      )}
+      <article className="chat-position">
+        <div className="chat-card-kicker">
+          <span>♟ Position</span>
+          <span
+            className={
+              "chat-status " +
+              (!d.owner && !d.played && d.available ? "chat-turn" : "")
+            }
+          >
+            {label}
+          </span>
+        </div>
+        <div className="chat-position-body">
+          {challenge && (
+            <PositionThumbnail
+              fen={challenge.fen}
+              orientation={challenge.sideToMove}
+            />
+          )}
           <h3>{d.question}</h3>
-          <Link href={positionHref(d)} className="chat-card-action">
-            {action}
-            <span aria-hidden>↗</span>
-          </Link>
-          <div className="chat-card-foot">
-            {t ? (
-              <>
-                <button onClick={() => reply?.(t.id)} disabled={!reply}>
-                  Reply
-                </button>
-                <Link href={"/talk/" + t.id}>
-                  Discussion{" "}
-                  {t.messages.length ? "· " + t.messages.length : "↗"}
-                </Link>
-              </>
-            ) : (
-              <span>
-                {d.available && !d.played ? "Replies unlock after playing" : ""}
-              </span>
-            )}
-            {!d.owner && !d.played && (
-              <button
-                disabled={busy}
-                onClick={() => void run("dismiss", { delivery: d.id })}
-              >
-                Dismiss
-              </button>
-            )}
-            <time>{stamp(d.at)}</time>
-          </div>
-          {error && <p className="feedback">{error}</p>}
-        </article>
-      </div>
-      {t?.messages
-        .filter((m) => m.kind === "comment")
-        .map((m) => {
-          const mine = m.author === user?.id;
-          return (
-            <div
-              key={m.id}
-              className={"chat-bubble-wrap " + (mine ? "chat-mine" : "")}
+          <GradeBadge grade={grade} />
+        </div>
+        <Link href={positionHref(d)} className="chat-card-action">
+          {action}
+          <span aria-hidden>↗</span>
+        </Link>
+        <div className="chat-card-foot">
+          {d.discussion && reply ? (
+            <button onClick={() => reply(d)}>Reply</button>
+          ) : (
+            !d.owner &&
+            d.available &&
+            !d.shared && <span>Play to reply</span>
+          )}
+          {!d.owner && !d.played && (
+            <button
+              disabled={busy}
+              onClick={() => void run("dismiss", { delivery: d.id })}
             >
-              {group && !mine && (
-                <span className="chat-author">
-                  @
-                  {t.members.find((p) => p.id === m.author)?.handle || "Player"}
-                </span>
-              )}
-              <div className="chat-message-bubble">
-                <p>{m.text}</p>
-                <div>
-                  {reply && (
-                    <button onClick={() => reply(t.id)}>Reply ↗</button>
-                  )}
-                  <time>{stamp(m.at)}</time>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+              Dismiss
+            </button>
+          )}
+          <time>{stamp(d.at)}</time>
+        </div>
+        {error && <p className="feedback">{error}</p>}
+      </article>
+    </div>
+  );
+}
+
+function TextBubble({
+  item,
+  group,
+  mine,
+  focus,
+}: {
+  item: Exclude<ChatItem, { kind: "position" }>;
+  group: boolean;
+  mine: boolean;
+  focus: (d: ChatPosition) => void;
+}) {
+  return (
+    <div className={"chat-bubble-wrap " + (mine ? "chat-mine" : "")}>
+      {group && !mine && (
+        <span className="chat-author">@{item.author.handle}</span>
+      )}
+      <div className="chat-message-bubble">
+        {item.kind === "reply" && (
+          <button
+            className="chat-quote"
+            onClick={() => focus(item.replyTo)}
+            aria-label={"Go to position: " + item.replyTo.question}
+          >
+            <span aria-hidden>♟</span>
+            <span>{item.replyTo.question}</span>
+          </button>
+        )}
+        <p>{item.text}</p>
+        <div>
+          <time>{stamp(item.at)}</time>
+        </div>
+      </div>
     </div>
   );
 }
 
 function ConversationPane({ c }: { c: Conversation }) {
-  const { act, requests } = useApp();
+  const { act, requests, user } = useApp();
   const router = useRouter();
   const { run, busy, error, notice } = useSocialAction();
   const feed = useRef<HTMLDivElement>(null);
   const previous = useRef("");
-  const [replyId, setReplyId] = useState(""),
-    [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState<ChatPosition>(),
+    [text, setText] = useState(""),
+    [sending, setSending] = useState(false),
+    [sendError, setSendError] = useState(""),
+    [highlight, setHighlight] = useState("");
   const composer = useRef<HTMLInputElement>(null);
-  const thread = c.positions.find(
-    (d) => d.discussion?.id === replyId,
-  )?.discussion;
-  const beginReply = (id: string) => {
-    setReplyId(id);
-    setText("");
+  const focusPosition = (d: ChatPosition) => {
+    document
+      .getElementById(cardId(d))
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlight(d.id);
+  };
+  const beginReply = (d: ChatPosition) => {
+    setReplyTo(d);
+    composer.current?.focus();
   };
   useEffect(() => {
-    if (replyId) composer.current?.focus();
-  }, [replyId]);
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(""), 2200);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+  const positionParam = useRef(
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("position"),
+  );
+  useEffect(() => {
+    const target = positionParam.current;
+    if (!target) return;
+    const d = c.positions.find(
+      (d) => d.challenge === target || d.share === target,
+    );
+    if (!d) return;
+    positionParam.current = null;
+    previous.current = c.id;
+    requestAnimationFrame(() => focusPosition(d));
+  }, [c.id, c.positions]);
   const unreadKey = c.unreadIds.join(",");
   useEffect(() => {
     if (!unreadKey) return;
@@ -235,12 +287,12 @@ function ConversationPane({ c }: { c: Conversation }) {
     const node = feed.current;
     if (!node) return;
     if (
-      previous.current !== c.id ||
+      (previous.current !== c.id && !positionParam.current) ||
       node.scrollHeight - node.scrollTop - node.clientHeight < 220
     )
       node.scrollTop = node.scrollHeight;
     previous.current = c.id;
-  }, [c.id, c.positions.length, c.latestAt]);
+  }, [c.id, c.items.length]);
   const group = c.group;
   const myRequest = requests.find(
     (r) =>
@@ -259,6 +311,28 @@ function ConversationPane({ c }: { c: Conversation }) {
     memberCount +
     (memberCount === 1 ? " member" : " members") +
     (inviteCount ? " · " + inviteCount + " invited" : "");
+  const canReply = !group?.archived;
+  const activeReply =
+    replyTo && c.positions.find((d) => d.id === replyTo.id)?.discussion;
+  async function send() {
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setSendError("");
+    try {
+      if (activeReply)
+        await act("comment", { thread: activeReply.id, text: body });
+      else await act("chatSend", { conversation: c.id, text: body });
+      setText("");
+      setReplyTo(undefined);
+    } catch (e) {
+      setSendError(errorText(e));
+    } finally {
+      setSending(false);
+    }
+  }
+  const shareHref =
+    "/games?" + (group ? "circle=" + group.id : "friend=" + c.person!.id);
   return (
     <section className="chat-pane" aria-label={"Conversation with " + c.title}>
       <header className="chat-pane-header">
@@ -285,6 +359,19 @@ function ConversationPane({ c }: { c: Conversation }) {
                 : "Shared position"}
           </small>
         </Link>
+        {group?.myStatus === "active" && (
+          <button
+            className="chat-info"
+            disabled={busy}
+            aria-label={group.muted ? "Unmute group" : "Mute group"}
+            title={group.muted ? "Unmute group" : "Mute group"}
+            onClick={() =>
+              void run("circleMute", { circle: group.id, mute: !group.muted })
+            }
+          >
+            {group.muted ? "🔕" : "🔔"}
+          </button>
+        )}
         <Link
           href={group ? "/circles/" + group.id : "/people/" + c.person!.id}
           className="chat-info"
@@ -355,98 +442,105 @@ function ConversationPane({ c }: { c: Conversation }) {
             )}
             <Status error={error} notice={notice} />
           </div>
-        ) : !c.positions.length ? (
+        ) : !c.items.length ? (
           <div className="chat-empty">
             <ChatAvatar title={c.title} group={!!group} />
             <h2>{c.title}</h2>
             <p>
               {group
                 ? memberCount < 2 && inviteCount > 0
-                  ? "Your friends have been invited. Wait for them to join before sharing a position."
-                  : "Share a game with the group when you're ready."
-                : "Send your first chess position."}
+                  ? "Your friends have been invited. Say hello while you wait for them to join."
+                  : "Say hello or share a position with the group."
+                : c.canSend
+                  ? "Say hi or send your first chess position."
+                  : "Add them as a friend to start chatting."}
             </p>
           </div>
         ) : (
-          c.positions.map((d, i) => (
-            <div key={d.id}>
-              {(i === 0 ||
-                new Date(c.positions[i - 1].at).toDateString() !==
-                  new Date(d.at).toDateString()) && (
-                <div className="chat-date">
-                  {new Date(d.at).toLocaleDateString([], {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
-                </div>
-              )}
-              <PositionBubble
-                d={d}
-                group={!!group}
-                reply={group?.archived ? undefined : beginReply}
-              />
-            </div>
-          ))
-        )}
-      </div>
-      {thread && !group?.archived ? (
-        <footer className="chat-composer">
-          <div className="chat-reply-context">
-            <span>
-              Replying to <strong>{thread.title}</strong>
-            </span>
-            <button
-              onClick={() => {
-                setReplyId("");
-                setText("");
-              }}
-              aria-label="Cancel reply"
-            >
-              ×
-            </button>
+          <div className="chat-timeline">
+            {c.items.map((item, i) => (
+              <div key={item.kind + item.id} className="chat-timeline-item">
+                {(i === 0 ||
+                  new Date(c.items[i - 1].at).toDateString() !==
+                    new Date(item.at).toDateString()) && (
+                  <div className="chat-date">
+                    {new Date(item.at).toLocaleDateString([], {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </div>
+                )}
+                {item.kind === "position" ? (
+                  <PositionCard
+                    d={item.position}
+                    group={!!group}
+                    highlighted={highlight === item.position.id}
+                    reply={canReply ? beginReply : undefined}
+                  />
+                ) : (
+                  <TextBubble
+                    item={item}
+                    group={!!group}
+                    mine={item.author.id === user?.id}
+                    focus={focusPosition}
+                  />
+                )}
+              </div>
+            ))}
           </div>
+        )}
+        {!isInvited && !pending && <Status error={error} notice={notice} />}
+      </div>
+      {(c.canSend || activeReply) && !isInvited && !pending ? (
+        <footer className="chat-composer">
+          {activeReply && replyTo && (
+            <div className="chat-reply-context">
+              <span>
+                Replying to <strong>{replyTo.question}</strong>
+              </span>
+              <button
+                onClick={() => setReplyTo(undefined)}
+                aria-label="Cancel reply"
+              >
+                ×
+              </button>
+            </div>
+          )}
           <form
             className="chat-reply-form"
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              if (!text.trim() || busy) return;
-              if (await run("comment", { thread: thread.id, text })) {
-                setText("");
-                setReplyId("");
-              }
+              void send();
             }}
           >
+            {c.canSend && (
+              <Link
+                href={shareHref}
+                className="chat-share-button"
+                aria-label="Share a position"
+                title="Share a position"
+              >
+                ♟
+              </Link>
+            )}
             <input
               ref={composer}
-              aria-label="Reply to position"
-              placeholder="Write a reply"
+              aria-label={activeReply ? "Reply to position" : "Message"}
+              placeholder={activeReply ? "Write a reply" : "Message"}
               value={text}
               maxLength={500}
               onChange={(e) => setText(e.target.value)}
             />
             <button
-              aria-label="Send reply"
-              disabled={busy || !text.trim()}
+              aria-label="Send"
+              disabled={sending || !text.trim()}
               type="submit"
             >
               ↑
             </button>
           </form>
-          <Status error={error} notice={notice} />
-        </footer>
-      ) : c.canSend ? (
-        <footer className="chat-composer">
-          <Link
-            href={
-              "/games?" +
-              (group ? "circle=" + group.id : "friend=" + c.person!.id)
-            }
-            className="chat-send"
-          >
-            <span aria-hidden>＋</span> Share a position{" "}
-            <span aria-hidden>↗</span>
-          </Link>
+          {sendError && <p className="feedback">{sendError}</p>}
         </footer>
       ) : (
         !isInvited &&
@@ -454,7 +548,7 @@ function ConversationPane({ c }: { c: Conversation }) {
         !group && (
           <footer className="chat-composer">
             <Link href={"/people/" + c.person!.id} className="chat-send">
-              Add friend to send positions ↗
+              Add friend to chat ↗
             </Link>
           </footer>
         )
@@ -473,7 +567,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
     [newOpen, setNewOpen] = useState(false);
   const filtered = chats.filter(
     (c) =>
-      (c.kind === "group" || c.positions.length || c.id === selectedId) &&
+      (c.kind === "group" || c.items.length || c.id === selectedId) &&
       c.title.toLowerCase().includes(query.trim().toLowerCase()) &&
       (filter === "all" ||
         (filter === "unread" && !!c.unread) ||
@@ -488,10 +582,6 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
     ["groups", "Groups"],
     ["turn", "Your turn"],
   ];
-  const newMoves = app.sent.reduce(
-    (n, c) => n + c.replies.filter((r) => !r.read).length,
-    0,
-  );
   const groupRequests = app.requests.filter(
     (r) =>
       r.direction === "incoming" &&
@@ -501,6 +591,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
   const updates = app.activity.filter(
     (n) =>
       !n.read &&
+      n.kind !== "move" &&
       !chats.some((c) => c.unreadIds.includes(n.id)) &&
       (n.kind !== "friend" || n.text !== "sent a friend request"),
   ).length;
@@ -553,18 +644,6 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 </Link>
               </div>
             )}
-            <Link href="/inbox/moments" className="results-inbox-shortcut">
-              <span className="result-shortcut-icon" aria-hidden>
-                ♟
-              </span>{" "}
-              Sent positions{" "}
-              <span className="result-shortcut-count">
-                {newMoves
-                  ? newMoves + (newMoves === 1 ? " new move" : " new moves")
-                  : "Track replies"}
-              </span>
-              <span aria-hidden>›</span>
-            </Link>
             {groupRequests > 0 && (
               <Link className="request-inbox-shortcut" href="/requests">
                 {groupRequests} group{" "}

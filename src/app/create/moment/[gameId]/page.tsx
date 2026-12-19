@@ -8,6 +8,8 @@ import { Timeline } from "@/components/Timeline";
 import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
 import { useApp } from "@/lib/store";
+import { tagStyle } from "@/lib/moments";
+import { useMoments } from "@/lib/use-moments";
 
 export default function Page({
   params,
@@ -42,6 +44,15 @@ function Picker({ game }: { game: Game }) {
     [mine, setMine] = useState(true),
     [flip, setFlip] = useState(false);
   const [error, setError] = useState("");
+  const { progress, result } = useMoments(game.id + game.pgn, moves, side);
+  const suggestions = useMemo(() => result?.suggestions ?? [], [result]);
+  const marks = useMemo(
+    () =>
+      Object.fromEntries(
+        suggestions.map((s) => [s.index, tagStyle[s.tag].color]),
+      ),
+    [suggestions],
+  );
   const m = moves[index];
   if (!own.length)
     return (
@@ -58,14 +69,18 @@ function Picker({ game }: { game: Game }) {
     setAfter(false);
   }
   function usePosition() {
+    const picked = suggestions.find((s) => s.index === index);
+    const same = previous?.plyIndex === index;
     try {
       save({
         draft: {
           game,
           plyIndex: index,
-          question: previous?.question ?? "",
-          note: previous?.note ?? "",
+          question: (same && previous?.question) || picked?.question || "",
+          note: (same && previous?.note) || picked?.note || "",
           includeLink: previous?.includeLink ?? false,
+          gameEval: result?.gameEval,
+          suggested: picked && { question: picked.question, note: picked.note },
         },
       });
       router.push("/create/question");
@@ -119,6 +134,44 @@ function Picker({ game }: { game: Game }) {
         />
       }
     >
+      <section className="suggestions" aria-label="Suggested moments">
+        <p className="eyebrow">
+          {result
+            ? suggestions.length
+              ? "Worth sharing"
+              : "No standout moments. Pick any move."
+            : "Finding shareable moments" +
+              (progress
+                ? ` · ${Math.round((progress[0] / progress[1]) * 100)}%`
+                : "…")}
+        </p>
+        {suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((s) => (
+              <button
+                key={s.index}
+                className="chip suggestion-chip"
+                aria-pressed={index === s.index}
+                onClick={() => select(s.index)}
+              >
+                <span
+                  className="suggestion-glyph"
+                  style={{ background: tagStyle[s.tag].color }}
+                  aria-hidden
+                >
+                  {tagStyle[s.tag].glyph}
+                </span>
+                {tagStyle[s.tag].label} · {moves[s.index].label}
+              </button>
+            ))}
+          </div>
+        )}
+        {suggestions.find((s) => s.index === index) && (
+          <p className="sub">
+            “{suggestions.find((s) => s.index === index)!.question}”
+          </p>
+        )}
+      </section>
       <div>
         <div className="flex items-center justify-between">
           <p className="eyebrow">
@@ -143,6 +196,8 @@ function Picker({ game }: { game: Game }) {
         </div>
         <Timeline
           moves={mine ? own : moves}
+          shown={moves}
+          marks={marks}
           current={index}
           onChange={select}
         />

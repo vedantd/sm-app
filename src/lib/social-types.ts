@@ -1,5 +1,6 @@
 import type { Player } from "./challenges";
 import type { Challenge, Reply } from "./mock-data";
+import type { Evaluation } from "./grading";
 export type Person = Pick<Player, "id" | "handle">;
 export type Friendship = {
   id: string;
@@ -75,6 +76,15 @@ export type Message = {
   kind: "comment" | "reaction";
   at: number;
 };
+/** A plain conversation message. Stored with a canonical key: "person-<a>-<b>"
+ * (sorted ids) or "group-<circle>". Views project it as the viewer's chat id. */
+export type ChatMessage = {
+  id: string;
+  conversation: string;
+  author: string;
+  text: string;
+  at: number;
+};
 export type Thread = {
   id: string;
   share: string;
@@ -128,6 +138,9 @@ export type ChallengeView = Challenge & {
   unavailableReason?: string;
   sourceUnverified?: boolean;
   tracking?: PositionTracking;
+  /** Engine grades of the moves actually played; only after the viewer plays. */
+  evaluation?: Evaluation;
+  graded?: boolean;
 };
 export type DeliveryView = Delivery & {
   challenge: string;
@@ -153,6 +166,7 @@ export type Activity = {
   share?: string;
   thread?: string;
   circle?: string;
+  chat?: string;
   read: boolean;
   at: number;
 };
@@ -187,6 +201,7 @@ export type SocialView = {
   deliveries: DeliveryView[];
   sentDeliveries: SentDelivery[];
   threads: ThreadView[];
+  messages: ChatMessage[];
   activity: Activity[];
   preferences: Preferences;
   unread: number;
@@ -205,6 +220,7 @@ export const emptyView: SocialView = {
   deliveries: [],
   sentDeliveries: [],
   threads: [],
+  messages: [],
   activity: [],
   preferences: defaultPreferences,
   unread: 0,

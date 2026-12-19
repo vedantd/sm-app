@@ -16,6 +16,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
+import { inboxUnread, responsesUnread } from "./conversations";
 
 const ACTIVE = "samemove-demo-session";
 type Workspace = { draft?: Draft; games: Game[] };
@@ -31,7 +32,7 @@ function work(id: string): Workspace {
 }
 function endpoint(path: string) {
   const match = path.match(
-    /^\/(c|play|reveal|ending|inbox|people|join)\/([\w-]+)$/,
+    /^\/(c|play|reveal|ending|inbox|responses|people|join)\/([\w-]+)$/,
   );
   const params = new URLSearchParams();
   if (match)
@@ -215,7 +216,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const app = useSocialApp(),
     path = usePathname();
   const privatePage =
-    /^\/(games|create|inbox|profile|people|requests|circles|talk|chat)(\/|$)/.test(
+    /^\/(games|create|inbox|responses|profile|people|requests|circles|talk|chat)(\/|$)/.test(
       path,
     );
   if (!app.ready)
@@ -236,17 +237,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       <WebHeader
         path={path}
         signedIn={!!app.user}
-        unread={
-          new Set(
-            app.activity
-              .filter(
-                (n) =>
-                  !n.read &&
-                  (n.kind !== "friend" || n.text !== "sent a friend request"),
-              )
-              .map((n) => n.thread || n.share || n.id),
-          ).size
-        }
+        unread={inboxUnread(app.activity)}
+        newMoves={responsesUnread(app.sent)}
         friendRequests={
           app.requests.filter(
             (r) => r.status === "pending" && r.direction === "incoming",

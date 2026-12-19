@@ -26,7 +26,7 @@ export default function InvitationPage({
       ? "View your move"
       : "Accept challenge";
   const path = owner
-    ? "/inbox/" + (challenge.canonicalId || id)
+    ? "/responses/" + (challenge.canonicalId || id)
     : attempt
       ? "/reveal/" + id
       : user

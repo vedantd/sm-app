@@ -3,18 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "postinstall": "node scripts/copy-engine.mjs",
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "tsc tests/*.test.ts --outDir node_modules/.cache/samemove-tests --target es2022 --module commonjs --strict --skipLibCheck && node node_modules/.cache/samemove-tests/tests/flows.test.js && node node_modules/.cache/samemove-tests/tests/social.test.js && node node_modules/.cache/samemove-tests/tests/database.test.js"
+    "test": "tsc tests/*.test.ts --outDir node_modules/.cache/samemove-tests --target es2022 --module commonjs --strict --skipLibCheck && node node_modules/.cache/samemove-tests/tests/flows.test.js && node node_modules/.cache/samemove-tests/tests/social.test.js && node node_modules/.cache/samemove-tests/tests/database.test.js && node node_modules/.cache/samemove-tests/tests/grading.test.js && node node_modules/.cache/samemove-tests/tests/moments.test.js"
   },
   "dependencies": {
     "chess.js": "^1.0.0",
     "next": "^16.5.3",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "stockfish": "19.0.2"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",

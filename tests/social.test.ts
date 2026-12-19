@@ -3,6 +3,7 @@ import {
   buildConversations,
   personChat,
   groupChat,
+  threadChatHref,
 } from "../src/lib/conversations";
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
@@ -15,8 +16,14 @@ import {
   session,
   type DB,
 } from "../src/lib/server/social";
-import { maya, mockGames, type Draft } from "../src/lib/mock-data";
+import {
+  maya,
+  mockGames,
+  type Draft,
+  type PositionEval,
+} from "../src/lib/mock-data";
 import { readGame } from "../src/lib/chess-utils";
+import { Chess } from "chess.js";
 const config = { demo: true, google: false };
 const draft: Draft = {
   game: mockGames[0],
@@ -385,7 +392,9 @@ test("public-link chat histories remain per respondent and batched reads are pri
     action(db, player, "lock", { share: link, uci: answer(db, ch) });
   }
   const bThread = db.threads.find((t) => t.recipient === b)!.id;
+  const cThread = db.threads.find((t) => t.recipient === c)!.id;
   action(db, b, "comment", { thread: bThread, text: "Bobby's private line" });
+  action(db, c, "comment", { thread: cThread, text: "Carol's line" });
   const chats = buildConversations(view(db, a, {}, config));
   const cb = chats.find((x) => x.id === personChat(b))!;
   const cc = chats.find((x) => x.id === personChat(c))!;
@@ -401,6 +410,111 @@ test("public-link chat histories remain per respondent and batched reads are pri
   const next = buildConversations(view(db, a, {}, config));
   assert.equal(next.find((x) => x.id === personChat(b))?.unread, 0);
   assert.ok(next.find((x) => x.id === personChat(c))!.unread > 0);
+});
+
+test("chat messages are limited to friends and active group members", () => {
+  const { db, a, b, c, d } = setup();
+  connect(db, a, b);
+  action(db, a, "chatSend", { conversation: personChat(b), text: "gg" });
+  assert.throws(() =>
+    action(db, a, "chatSend", { conversation: personChat(c), text: "hi" }),
+  );
+  const bView = view(db, b, {}, config);
+  assert.deepEqual(
+    bView.messages.map((m) => [m.conversation, m.text]),
+    [[personChat(a), "gg"]],
+  );
+  const note = bView.activity.find((n) => n.kind === "comment")!;
+  assert.equal(note.href, "/chat/" + personChat(a));
+  assert.equal(view(db, c, {}, config).messages.length, 0);
+  action(db, b, "block", { target: a });
+  assert.equal(view(db, b, {}, config).messages.length, 0);
+  assert.throws(() =>
+    action(db, a, "chatSend", { conversation: personChat(b), text: "?" }),
+  );
+
+  connect(db, a, c);
+  connect(db, a, d);
+  const circle = action(db, a, "circleCreate", {
+    name: "Club",
+    targets: [c, d],
+  });
+  assert.throws(() =>
+    action(db, c, "chatSend", { conversation: groupChat(circle), text: "x" }),
+  );
+  action(db, c, "circleAnswer", { circle, accept: true });
+  action(db, c, "chatSend", { conversation: groupChat(circle), text: "hey" });
+  assert.equal(view(db, a, {}, config).messages[0].text, "hey");
+  db.chatMessages[db.chatMessages.length - 1].at -= 1000;
+  action(db, d, "circleAnswer", { circle, accept: true });
+  // Members only see messages sent after they joined.
+  assert.equal(view(db, d, {}, config).messages.length, 0);
+  action(db, c, "circleLeave", { circle });
+  assert.equal(view(db, c, {}, config).messages.length, 0);
+  assert.throws(() =>
+    action(db, c, "chatSend", { conversation: groupChat(circle), text: "x" }),
+  );
+});
+
+test("position replies stay locked until played and link to the chat", () => {
+  const { db, a, b } = setup();
+  connect(db, a, b);
+  const ch = publish(db, a);
+  action(db, a, "send", { challenge: ch, targets: [b] });
+  const s = share(db, ch, "direct", b);
+  const thread = db.threads.find((t) => t.share === s)!.id;
+  assert.throws(() => action(db, b, "comment", { thread, text: "Spoiler" }));
+  action(db, b, "lock", { share: s, uci: answer(db, ch) });
+  action(db, b, "comment", { thread, text: "Nice one" });
+  const note = view(db, a, {}, config).activity.find(
+    (n) => n.kind === "comment",
+  )!;
+  assert.equal(note.href, "/chat/" + personChat(b) + "?position=" + ch);
+  assert.equal(note.chat, personChat(b));
+});
+
+test("conversation timeline merges positions, messages and replies in order", () => {
+  const { db, a, b } = setup();
+  connect(db, a, b);
+  let clock = 1_000_000;
+  const realNow = Date.now;
+  Date.now = () => (clock += 1000);
+  try {
+    action(db, a, "chatSend", { conversation: personChat(b), text: "first" });
+    const ch = publish(db, a);
+    action(db, a, "send", { challenge: ch, targets: [b] });
+    const s = share(db, ch, "direct", b);
+    action(db, b, "lock", { share: s, uci: answer(db, ch) });
+    const thread = db.threads.find((t) => t.share === s)!.id;
+    action(db, b, "comment", { thread, text: "reply" });
+    action(db, b, "chatSend", { conversation: personChat(a), text: "last" });
+  } finally {
+    Date.now = realNow;
+  }
+  const chat = buildConversations(view(db, a, {}, config)).find(
+    (x) => x.id === personChat(b),
+  )!;
+  assert.deepEqual(
+    chat.items.map((i) => i.kind),
+    ["message", "position", "reply", "message"],
+  );
+  const reply = chat.items[2];
+  assert.ok(reply.kind === "reply" && reply.replyTo.challenge);
+  assert.equal(
+    threadChatHref(
+      buildConversations(view(db, b, {}, config)),
+      reply.replyTo.thread,
+    ),
+    "/chat/" + personChat(a) + "?position=" + reply.replyTo.challenge,
+  );
+  assert.equal(chat.preview, "last");
+  // Locked moves are tracked in Responses, so they do not count as chat unread.
+  assert.equal(
+    chat.unread,
+    view(db, a, {}, config).activity.filter(
+      (n) => !n.read && n.kind === "comment",
+    ).length,
+  );
 });
 
 test("friend request center is directional, handles cancellation, decline and stale actions", () => {
@@ -783,7 +897,7 @@ test("sent position tracking counts one move per friend across direct, group and
   assert.ok(r.responses[0].reply?.at);
   assert.ok(
     view(db, a, {}, config).activity.some(
-      (n) => n.href === "/inbox/" + ch + "?player=" + b,
+      (n) => n.href === "/responses/" + ch + "?player=" + b,
     ),
   );
   assert.equal(
@@ -846,4 +960,101 @@ test("sent tracking respects group snapshot, removals, and blocks", () => {
     false,
   );
   assert.equal(positionResults(sent()).responses.length, 0);
+});
+
+function engineEval(fen: string): PositionEval {
+  const moves = new Chess(fen)
+    .moves({ verbose: true })
+    .map((m, i) => ({ uci: m.lan, san: "??", cp: 100 - i * 40 }));
+  return { engine: "test", depth: 10, best: moves[0].uci, moves };
+}
+test("engine analysis is validated against the position and dropped when it doesn't match", () => {
+  const { db, a } = setup();
+  const first = publish(db, a);
+  const fen = db.challenges.find((x) => x.token === first)!.fen;
+  const bad = engineEval(fen);
+  bad.moves.pop();
+  const dropped = action(db, a, "publish", {
+    draft: { ...draft, positionEval: bad },
+  });
+  assert.equal(
+    db.challenges.find((x) => x.token === dropped)!.positionEval,
+    undefined,
+  );
+  const kept = action(db, a, "publish", {
+    draft: { ...draft, positionEval: engineEval(fen) },
+  });
+  const e = db.challenges.find((x) => x.token === kept)!.positionEval!;
+  assert.equal(e.moves.length, new Chess(fen).moves().length);
+  assert.ok(e.moves.every((m) => m.san !== "??"));
+  const plies = readGame(draft.game.pgn).moves.map(() => ({ cp: 5 }));
+  const withGame = action(db, a, "publish", {
+    draft: { ...draft, gameEval: { depth: 10, plies } },
+  });
+  assert.equal(
+    db.challenges.find((x) => x.token === withGame)!.gameEval?.plies.length,
+    plies.length,
+  );
+  const shortGame = action(db, a, "publish", {
+    draft: { ...draft, gameEval: { depth: 10, plies: plies.slice(2) } },
+  });
+  assert.equal(
+    db.challenges.find((x) => x.token === shortGame)!.gameEval,
+    undefined,
+  );
+  assert.throws(() =>
+    action(db, a, "attachEval", { challenge: dropped, positionEval: bad }),
+  );
+  assert.throws(() =>
+    action(db, a, "attachEval", {
+      challenge: dropped,
+      positionEval: { ...engineEval(fen), best: "a1a1" },
+    }),
+  );
+});
+test("engine grades stay hidden until the recipient plays, then cover only played moves", () => {
+  const { db, a, b, c } = setup();
+  connect(db, a, b);
+  const ch = publish(db, a);
+  const target = db.challenges.find((x) => x.token === ch)!;
+  assert.throws(() =>
+    action(db, b, "attachEval", {
+      challenge: ch,
+      positionEval: engineEval(target.fen),
+    }),
+  );
+  action(db, a, "attachEval", {
+    challenge: ch,
+    positionEval: engineEval(target.fen),
+  });
+  const plies = readGame(target.gamePgn).moves.map(() => ({ cp: 10 }));
+  assert.throws(() =>
+    action(db, c, "attachGameEval", { challenge: ch, gameEval: { depth: 8, plies } }),
+  );
+  assert.throws(() =>
+    action(db, a, "attachGameEval", {
+      challenge: ch,
+      gameEval: { depth: 8, plies: plies.slice(1) },
+    }),
+  );
+  action(db, a, "attachGameEval", { challenge: ch, gameEval: { depth: 8, plies } });
+  action(db, a, "send", { challenge: ch, targets: [b] });
+  const s = share(db, ch, "direct", b);
+  const before = view(db, b, { token: s }, config).current!;
+  assert.equal(before.evaluation, undefined);
+  assert.equal(before.graded, true);
+  assert.ok(!JSON.stringify(before).includes('"cp"'));
+  const legal = new Chess(target.fen).moves({ verbose: true });
+  const mine = legal.find((m) => m.lan !== target.answerUci)!.lan;
+  action(db, b, "lock", { share: s, uci: mine });
+  const after = view(db, b, { token: s }, config).current!.evaluation!;
+  assert.deepEqual(
+    Object.keys(after.grades).sort(),
+    [mine, target.answerUci].sort(),
+  );
+  assert.equal(after.game?.plies.length, plies.length);
+  const owner = view(db, a, {}, config).challenges.find(
+    (x) => x.token === ch,
+  )!;
+  assert.ok(owner.evaluation!.grades[mine]);
 });

@@ -132,6 +132,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
           </Button>
           <p className="text-center text-[13px] font-semibold text-ink/55">
             {hint}
+            {challenge.graded && " Engine-graded after you play."}
           </p>
         </div>
       </BoardLayout>

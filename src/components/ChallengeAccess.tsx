@@ -55,7 +55,7 @@ export function ChallengeAccess({
   const redirect = !challenge
     ? null
     : owner
-      ? "/inbox/" + (challenge.canonicalId || id)
+      ? "/responses/" + (challenge.canonicalId || id)
       : problem
         ? null
         : !user

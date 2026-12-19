@@ -10,6 +10,9 @@
 !.yarn/releases
 !.yarn/versions
 
+# copied from node_modules/stockfish by postinstall
+/public/engine/
+
 # testing
 /coverage
 

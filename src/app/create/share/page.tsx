@@ -13,6 +13,7 @@ import {
 } from "@/components/social/Controls";
 import { useApp } from "@/lib/store";
 import { unavailable } from "@/lib/challenges";
+import { GameAnalysis } from "@/components/GameAnalysis";
 export default function SharePage({
   searchParams,
 }: {
@@ -90,7 +91,7 @@ export default function SharePage({
               Send a <em>challenge.</em>
             </h1>
           </div>
-          <Link href={"/inbox/" + c.token} className="chip">
+          <Link href={"/responses/" + c.token} className="chip">
             Track position ↗
           </Link>
         </div>
@@ -107,6 +108,7 @@ export default function SharePage({
               Each person gets one move. Your answer and notes stay hidden until
               they play.
             </p>
+            <GameAnalysis c={c} />
           </div>
           <h2 className="text-xl font-bold">Send inside SameMove</h2>
           <input
@@ -274,7 +276,7 @@ export default function SharePage({
               </Button>
             )}
           </div>
-          <Button variant="secondary" href={"/inbox/" + c.token}>
+          <Button variant="secondary" href={"/responses/" + c.token}>
             Track position
           </Button>
         </section>
