@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, now
@@ -27,6 +27,8 @@ LEASE = timedelta(minutes=10)
 async def claim_handle(sessions):
     """Reserve one account/provider. Never keep a DB transaction open over I/O."""
     async with sessions() as db:
+        # Share the short write-lock ordering with authenticated API mutations.
+        await db.execute(text("SELECT pg_advisory_xact_lock(72419701)"))
         handle = await db.scalar(
             select(ChessHandle).join(User, User.id == ChessHandle.user_id)
             .where(User.status == "active", User.handle.is_not(None),
@@ -47,6 +49,7 @@ async def claim_handle(sessions):
 
 async def current_handle(db, claim):
     uid, provider, username, lease = claim
+    await db.execute(text("SELECT pg_advisory_xact_lock(72419701)"))
     user = await db.scalar(select(User).where(User.id == uid, User.status == "active").with_for_update())
     if not user:
         return None
@@ -135,7 +138,7 @@ async def run_refresher(sessions, config):
 
 def owner_games(uid):
     return (
-        select(Game, GameMomentScan)
+        select(Game, GameMomentScan).select_from(Game)
         .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
               (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
         .join(GameMomentScan, GameMomentScan.game_id == Game.id)

@@ -7,6 +7,7 @@ export function destination(value: string | null) {
   const params=new URLSearchParams();
   for(const [key,val] of new URLSearchParams(query)) {
     if(key==="reply"&&path.startsWith("/chat/")&&val==="1")params.set(key,val);
+    else if(key==="ply"&&path.startsWith("/create/moment/")&&/^\d{1,4}$/.test(val)&&Number(val)<=1023)params.set(key,val);
     else if(allowedQuery.has(key)&&/^[a-zA-Z0-9_-]{1,100}$/.test(val))params.set(key,val);
   }
   return path+(params.size?"?"+params:"");

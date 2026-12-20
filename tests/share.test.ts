@@ -87,3 +87,9 @@ test("public profile and discover return paths are allowlisted, not arbitrary re
   assert.ok(isSource("disc"));
   assert.equal(positionHref({ ...position, own: true }), "/responses/challenge-1");
 });
+
+test("recommended position survives sign-in on the scoped picker route",()=>{
+  assert.equal(destination("/create/moment/abc?ply=6"),"/create/moment/abc?ply=6");
+  assert.equal(destination("/create/moment/abc?ply=9999"),"/create/moment/abc");
+  assert.equal(destination("/inbox?ply=6"),"/inbox");
+});

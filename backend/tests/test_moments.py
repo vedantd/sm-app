@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app import moments
-from app.auth import now
+from app.auth import now, safe_next
 from app.chess_logic import parse_game
 from app.models import ChessHandle, GameMomentScan, Game
 from app.moment_engine import scan_game, describe
@@ -22,6 +22,12 @@ MATE_PGN = '''[White "alice"]
 [FEN "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1"]
 
 1. Qf8# 1-0'''
+
+
+def test_picker_auth_continuation():
+    assert safe_next("/create/moment/abc?ply=6") == "/create/moment/abc?ply=6"
+    assert safe_next("/create/moment/abc?ply=9999") == "/create/moment/abc"
+    assert safe_next("/inbox?ply=6") == "/inbox"
 
 
 def test_mover_relative_mate_and_different_move():
