@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await profilePreview(handle);
   if (!p)
     return {
-      title: "SameMove profile",
+      title: "Player profile",
       description: "One position, one move per friend. One move. No takebacks.",
       robots: { index: false, follow: false },
       openGraph: { type: "website", siteName: "SameMove" },
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = "@" + p.handle + " on SameMove";
   const description = `${plural(p.positions, "public position")} · ${plural(p.movesReceived, "move")} received. Follow and play their positions. One move. No takebacks.`;
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: url },
     openGraph: { title, description, url, type: "profile", siteName: "SameMove" },
