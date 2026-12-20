@@ -62,6 +62,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
     expect((await preview.json()).current.answerUci).toBe("");
     await visitor.getByRole("link",{name:"Play your move"}).click();
+    await expect(visitor).toHaveURL(/\/play\//);
     await visitor.getByRole("button",{name:"e2",exact:true}).click();
     await visitor.getByRole("button",{name:"e4",exact:true}).click();
     await visitor.getByRole("button",{name:"Change",exact:true}).click();
@@ -74,6 +75,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     // This seeded session represents a Google callback before username creation; the guest's move survives it.
     await b.goto(link);
     await b.getByRole("link",{name:"Play your move"}).click();
+    await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Sign in to lock in d4"}).click();
@@ -397,6 +399,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Following",exact:true}).click();
     await b.getByRole("link",{name:/Public browser puzzle/}).click();
     await b.getByRole("link",{name:"Play your move"}).click();
+    await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Lock in d4"}).click();
