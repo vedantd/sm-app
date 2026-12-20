@@ -82,7 +82,8 @@ test("public profile and discover return paths are allowlisted, not arbitrary re
   assert.equal(destination("/u/../profile"), "/inbox");
   assert.equal(publicProfileHref("vedant_123"), "/u/vedant_123");
   const position: PublicPosition = { id: "challenge-1", token: "share-1", creator: "vedant", question: "What would you play?", fen: "", sideToMove: "w", moveNumber: 1, publishedAt: 0, plays: 1, played: false, own: false };
-  assert.equal(positionHref(position), "/c/share-1");
-  assert.equal(positionHref({ ...position, played: true }), "/c/share-1");
+  assert.equal(positionHref(position), "/c/share-1?s=disc");
+  assert.equal(positionHref({ ...position, played: true }), "/c/share-1?s=disc");
+  assert.ok(isSource("disc"));
   assert.equal(positionHref({ ...position, own: true }), "/responses/challenge-1");
 });

@@ -73,10 +73,10 @@ function PublicProfileBody({ handle }: { handle: string }) {
         </section> : <>
           <section className="public-profile-hero">
             <div className="flex items-center gap-4">
-              <Rook color="violet" size={90} className="shrink-0 -rotate-6" />
+              <Rook color="violet" size={profile.handle.length > 9 ? 64 : 90} className="shrink-0 -rotate-6" />
               <div className="min-w-0">
                 <p className="eyebrow">{profile.enabled ? "Public profile" : "Private profile"}</p>
-                <h1 className="title !text-3xl break-words">@{profile.handle}</h1>
+                <h1 className={"title [overflow-wrap:anywhere] " + (profile.handle.length > 13 ? "!text-xl" : profile.handle.length > 9 ? "!text-2xl" : "!text-3xl")}>@{profile.handle}</h1>
               </div>
             </div>
             <div className="public-stats" aria-label="Public profile statistics">
@@ -86,9 +86,9 @@ function PublicProfileBody({ handle }: { handle: string }) {
                 <button type="button" disabled={!profile.enabled} onClick={() => setNetwork(v => v === "followers" ? undefined : "followers")} aria-pressed={network === "followers"}><strong>{profile.stats.followers.toLocaleString()}</strong><span>Followers</span></button>
                 <button type="button" disabled={!profile.enabled} onClick={() => setNetwork(v => v === "following" ? undefined : "following")} aria-pressed={network === "following"}><strong>{profile.stats.following.toLocaleString()}</strong><span>Following</span></button>
               </div>
-              <p className="sub text-center">{profile.stats.playersReached.toLocaleString()} distinct players on currently public positions</p>
+              <p className="sub text-center px-3">{profile.stats.playersReached.toLocaleString()} distinct {profile.stats.playersReached === 1 ? "player" : "players"} on currently public positions</p>
             </div>
-            {profile.own ? <Button variant="secondary" href="/profile">Profile settings</Button> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
+            {profile.own ? <>{profile.enabled && <ShareProfile handle={profile.handle} />}<Button variant="secondary" href="/profile">Profile settings</Button></> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
               <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
               <><Button variant="secondary" href="/profile">Enable your profile to follow</Button><p className="sub">Following is public. Friendships remain separate and private.</p></>}
             {profile.enabled && <CopyField label="Public profile link" value={location.origin + publicProfileHref(profile.handle)} />}
@@ -110,6 +110,24 @@ function PublicProfileBody({ handle }: { handle: string }) {
       {user && <BottomNav />}
     </PhoneShell>
   );
+}
+
+function ShareProfile({ handle }: { handle: string }) {
+  const [status, setStatus] = useState("");
+  async function share() {
+    const url = location.origin + publicProfileHref(handle);
+    setStatus("");
+    if (navigator.share) {
+      try { await navigator.share({ title: "@" + handle + " on SameMove", text: "Play my chess positions on SameMove. One move. No takebacks.", url }); return; }
+      catch (e) { if (e instanceof Error && e.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); setStatus("Profile link copied."); }
+    catch { setStatus("Copy the link below to share your profile."); }
+  }
+  return <div className="space-y-1">
+    <Button variant="lime" onClick={() => void share()}>Share profile</Button>
+    {status && <p className="sub text-center" role="status">{status}</p>}
+  </div>;
 }
 
 function NetworkList({ handle, direction, onClose }: { handle: string; direction: NetworkOrder; onClose: () => void }) {

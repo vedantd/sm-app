@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from .auth import now
 from .models import ShareStat
 
-SOURCES = {"native", "copy", "wa", "x", "tg", "sms", "mail", "story"}
+SOURCES = {"native", "copy", "wa", "x", "tg", "sms", "mail", "story", "disc"}
 FIELDS = ("opens", "signins", "accepted", "played")
 
 

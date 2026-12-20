@@ -272,6 +272,16 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(guest.getByText("Public browser puzzle",{exact:true})).toBeVisible();
     await expect(guest.getByText("private until played")).toHaveCount(0);
     await expect(guest.getByRole("link",{name:"Sign in to follow"})).toBeVisible();
+    const bot={headers:{"user-agent":"facebookexternalhit/1.1"}};
+    const profileCard=await (await guest.request.get(origin+"/u/"+author.handle,bot)).text();
+    expect(profileCard).toContain(`<meta property="og:title" content="@${author.handle} on SameMove"`);
+    expect(profileCard).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/u\/[a-z0-9_]+\/opengraph-image/);
+    expect(profileCard).not.toContain("noindex");
+    const profileImage=await guest.request.get(origin+"/u/"+author.handle+"/opengraph-image");
+    expect(profileImage.headers()["content-type"]).toBe("image/png");
+    expect(await (await guest.request.get(origin+"/u/nobody_here_404",bot)).text()).toContain('<meta name="robots" content="noindex, nofollow"');
+    await a.goto(origin+"/u/"+author.handle);
+    await expect(a.getByRole("button",{name:"Share profile"})).toBeVisible();
     await b.goto(origin+"/profile");
     await b.getByRole("button",{name:"Enable public profile"}).click();
     await expect(b.getByRole("link",{name:"View public profile"})).toBeVisible();
@@ -303,6 +313,8 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(a.getByRole("link",{name:new RegExp("@"+follower.handle)})).toBeVisible();
     await a.getByRole("button",{name:"Close",exact:true}).click();
     await expect(a.getByText("1 played",{exact:true})).toBeVisible();
+    await a.goto(origin+"/responses/"+challenge);
+    await expect(a.getByText("Most opens from Discover.")).toBeVisible();
     await b.goto(origin+"/u/"+author.handle);
     await b.getByRole("button",{name:"Following · Unfollow"}).click();
     await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();

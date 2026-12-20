@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- ImageResponse renders to PNG; next/image does not apply. */
 import { ImageResponse } from "next/og";
 import { boardSvg } from "@/lib/board-svg";
+import { plural, profilePreview } from "@/lib/profile-preview";
 import { sharePreview, sideName } from "@/lib/share-preview";
 
 const lime = "#C8FF3D",
@@ -75,6 +76,59 @@ export async function inviteCard(id: string, size: { width: number; height: numb
           }}
         >
           One move. No takebacks.
+        </div>
+      </div>
+    </div>,
+    size,
+  );
+}
+
+/** The 1200x630 link preview for /u/[handle]. Anything but a public profile gets the generic card. */
+export async function profileCard(handle: string, size: { width: number; height: number }) {
+  const p = await profilePreview(handle);
+  if (!p) return message(size, "What would you play?", "One move. No takebacks.");
+  const board = p.top && "data:image/svg+xml;utf8," + encodeURIComponent(boardSvg(p.top.fen, p.top.sideToMove));
+  return new ImageResponse(
+    <div
+      style={{
+        display: "flex",
+        height: "100%",
+        width: "100%",
+        background: lime,
+        color: ink,
+        padding: 40,
+        gap: 48,
+        alignItems: "center",
+      }}
+    >
+      {board && <img src={board} width={550} height={550} alt="" />}
+      <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 24, alignItems: board ? "flex-start" : "center" }}>
+        <div style={{ display: "flex", fontSize: 34, fontWeight: 700 }}>Public profile on SameMove</div>
+        <div
+          style={{
+            display: "flex",
+            fontSize: Math.min(board ? 72 : 110, Math.floor((board ? 900 : 1800) / (p.handle.length + 1))),
+            fontWeight: 800,
+            letterSpacing: -2,
+            lineHeight: 1.05,
+          }}
+        >
+          @{p.handle}
+        </div>
+        <div style={{ display: "flex", fontSize: 34, fontWeight: 700 }}>
+          {plural(p.positions, "position") + " · " + plural(p.movesReceived, "move") + " received"}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            background: violet,
+            border: "4px solid " + ink,
+            padding: "12px 30px",
+            fontSize: 32,
+            transform: "rotate(-3deg)",
+          }}
+        >
+          Follow and play their positions
         </div>
       </div>
     </div>,

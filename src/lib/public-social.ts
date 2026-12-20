@@ -26,7 +26,7 @@ export type PublicProfile = PublicPerson & Page<PublicPosition> & {
 export type DiscoverOrder = "following" | "popular" | "recent";
 export type NetworkOrder = "followers" | "following";
 export const publicProfileHref = (handle: string) => "/u/" + encodeURIComponent(handle);
-export const positionHref = (p: PublicPosition) => p.own ? "/responses/" + p.id : "/c/" + p.token;
+export const positionHref = (p: PublicPosition) => p.own ? "/responses/" + p.id : "/c/" + p.token + "?s=disc";
 export const profilePath = (handle: string) => "/public/profiles/" + encodeURIComponent(handle.toLowerCase());
 export const publicProfile = (handle: string, order: "recent" | "popular", offset: number, signal?: AbortSignal) =>
   v1Request<PublicProfile>(`${profilePath(handle)}?order=${order}&offset=${offset}`, "GET", undefined, undefined, signal);

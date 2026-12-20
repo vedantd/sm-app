@@ -118,6 +118,7 @@ async def test_external_loop_and_races(app):
             assert spoiler not in preview.text
         assert (await anonymous.post(base + "/accept")).status_code == 401
         assert (await anonymous.post(base + "/events", json={"kind": "open", "source": "wa"})).status_code == 204
+        assert (await anonymous.post(base + "/events", json={"kind": "open", "source": "disc"})).status_code == 204
         assert (await anonymous.post(base + "/events", json={"kind": "signin", "source": "bogus"})).status_code == 204
         assert (await anonymous.post(base + "/events", json={"kind": "played"})).status_code == 422
         assert (await anonymous.post("/api/v1/shares/00000000-0000-0000-0000-000000000000/events", json={"kind": "open"})).status_code == 204
@@ -135,7 +136,7 @@ async def test_external_loop_and_races(app):
         tracking = (await a.get(f"/api/v1/responses/{cid}")).json()
         assert len(tracking["replies"]) == 1 and tracking["replies"][0]["playerId"] == bob
         owned = next(c for c in (await a.get("/api/v1/bootstrap")).json()["challenges"] if c["token"] == cid)
-        assert owned["linkStats"] == {"opens": 1, "signins": 1, "accepted": 1, "played": 1, "bySource": {"wa": 1}}
+        assert owned["linkStats"] == {"opens": 2, "signins": 1, "accepted": 1, "played": 1, "bySource": {"wa": 1, "disc": 1}}
         assert "linkStats" not in (await b.get("/api/v1/bootstrap?token=" + sid)).json()["current"]
         assert (await a.delete(f"/api/v1/challenges/{cid}/shares/link")).status_code == 204
         gone = await other.get(base)
