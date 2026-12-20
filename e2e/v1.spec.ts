@@ -104,7 +104,8 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const milestones=a.getByRole("region",{name:"Your milestones"});
     await expect(milestones.locator(".milestone-chip").filter({hasText:"First spark"})).toBeVisible();
     await milestones.getByText("See all milestones").click();
-    await expect(milestones.getByRole("progressbar",{name:"Position maker progress"})).toHaveAttribute("value","1");
+    await expect(milestones.locator(".milestone-next")).toBeHidden();
+    await expect(milestones.locator(".milestone-details").getByRole("progressbar",{name:"Position maker progress"})).toHaveAttribute("value","1");
     await a.screenshot({path:test.info().outputPath("desktop-private-milestones.png")});
     await a.goto(origin+"/responses");
     await a.getByText("Browser smoke: What would you play?",{exact:true}).click();

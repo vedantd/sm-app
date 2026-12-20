@@ -89,12 +89,12 @@ function PublicProfileBody({ handle }: { handle: string }) {
               </div>
               <p className="sub text-center px-3">{profile.stats.playersReached.toLocaleString()} distinct {profile.stats.playersReached === 1 ? "player" : "players"} on currently public positions</p>
             </div>
-            {profile.enabled && <PublicAchievements achievements={profile.achievements}/>}
             {profile.own ? <div className="public-profile-actions">{profile.enabled && <ShareProfile handle={profile.handle} />}<Link className="chip" href="/profile">Profile settings</Link></div> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
               <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
               <><Button variant="secondary" href="/profile">Enable your profile to follow</Button><p className="sub">Following is public. Friendships remain separate and private.</p></>}
             {!profile.own && user && <div className="public-profile-actions"><FriendButton person={profile} /><details className="profile-more"><summary>More</summary><div><Link className="text-sm font-bold underline" href={"/people/" + profile.id}>Player details</Link><ReportButton subject={"player:" + profile.id} /></div></details></div>}
             {!profile.own && profile.enabled && <details className="profile-copy-link"><summary>Share profile link</summary><CopyField label="Public profile link" value={location.origin + publicProfileHref(profile.handle)} /></details>}
+            {profile.enabled && <PublicAchievements achievements={profile.achievements}/>}
             <Feedback error={error} />
           </section>
           {network ? <NetworkList key={handle + network + revision} handle={handle} direction={network} onClose={() => setNetwork(undefined)} /> : <section className="space-y-3" aria-label="Public positions">

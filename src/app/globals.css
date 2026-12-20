@@ -1103,3 +1103,6 @@ button.results-search { margin:0; width:min(100%,290px); }
 .public-achievements .milestone-chip { flex:1 1 200px; }
 .home-recap-actions { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 12px; }
 .home-recap-actions a { font-size:.79rem; font-weight:800; color:#513483; padding:.3rem 0; }
+
+.personal-milestones:has(.milestone-details[open]) > .milestone-chips,
+.personal-milestones:has(.milestone-details[open]) > .milestone-next { display:none; }
