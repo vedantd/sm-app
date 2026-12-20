@@ -72,7 +72,8 @@ async def test_milestones_from_actual_attempts(app):
         assert await public() == set()
         # Query parameters cannot select another person's private milestone state.
         r = await readers[1].get(private_path, params={"userId":owner})
-        assert r.status_code == 200 and not any(m["earned"] for m in r.json()["milestones"])
+        assert r.status_code == 200 and r.json()["ownerId"] == players[1]
+        assert not any(m["earned"] for m in r.json()["milestones"])
         duplicate, duplicate_sid = await publish(0, "duplicate")
         await play(readers[0], duplicate_sid, "d2d4")
         # Same imported game/ply, same player, even with a different challenge.

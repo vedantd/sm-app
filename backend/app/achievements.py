@@ -41,9 +41,14 @@ def public_achievements(answered: int, players: int):
     # Only creator milestones based on currently listed, public-attributed
     # responses. Never pass the private user's played or received totals here.
     counts = {"answered": answered, "players": players}
+    descriptions = {
+        "first_spark": "Received a public reply.",
+        "position_maker": "5 different positions received replies.",
+        "circle_builder": "5 different players replied.",
+    }
     return [
-        {"id": code, "title": title, "description": description}
-        for code, title, description, metric, target in CREATOR
+        {"id": code, "title": title, "description": descriptions[code]}
+        for code, title, _, metric, target in CREATOR
         if counts[metric] >= target
     ]
 
@@ -63,4 +68,4 @@ async def milestones(request: Request, db: AsyncSession = Depends(database)):
         func.count(func.distinct(tuple_(received.c.game_id, received.c.ply_index))),
         func.count(func.distinct(received.c.respondent_id)),
     ))).one()
-    return {"milestones": progress(played, answered, players)}
+    return {"ownerId": user.id, "milestones": progress(played, answered, players)}

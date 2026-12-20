@@ -55,7 +55,10 @@ export function PersonalMilestones({ owner }: { owner: string }) {
       controller=new AbortController();
       try {
         const data=await getMilestones(controller.signal);
-        if(active){setResult({owner,milestones:data.milestones});setError(false);}
+        if(active){
+          if(data.ownerId!==owner){setResult(undefined);setError(true);return;}
+          setResult({owner,milestones:data.milestones});setError(false);
+        }
       } catch {
         if(active){setResult(undefined);setError(true);}
       } finally {controller=undefined;}

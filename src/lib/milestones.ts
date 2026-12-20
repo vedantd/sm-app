@@ -13,7 +13,7 @@ export type Milestone = Achievement & {
 };
 
 export function getMilestones(signal?: AbortSignal) {
-  return v1Request<{milestones: Milestone[]}>("/me/milestones", "GET", undefined, undefined, signal);
+  return v1Request<{ownerId: string; milestones: Milestone[]}>("/me/milestones", "GET", undefined, undefined, signal);
 }
 
 /** Deterministic next goal: closest uncompleted milestone, catalog order on ties. */
