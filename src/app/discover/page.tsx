@@ -58,7 +58,7 @@ function DiscoverBody() {
   return <PhoneShell className="wide">
     {user ? <TabHeader /> : <TopBar center={<Logo />} />}
     <main className="flow public-discover-main">
-      <div><h1 className="title">Discover.</h1><p className="sub">Interesting positions from real games, shared by their players.</p></div>
+      <div><h1 className="title">Discover.</h1><p className="sub">Positions from real games.</p></div>
       <input className="field" type="search" maxLength={19} placeholder="Find a player by username" aria-label="Search public profiles" value={search} onChange={e => { setSearch(e.target.value); setPeople(undefined); setError(""); }} />
       {!searching && <div className="flex flex-wrap gap-2" aria-label="Position feed">
         {options.map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { if (order !== o) { setOrder(o); setPage(undefined); setError(""); } }}>{labels[o]}</button>)}
@@ -69,7 +69,7 @@ function DiscoverBody() {
       </section> : !page && !error ? <p role="status" className="sub">Finding positions…</p> : page?.items.length ? <>
         <div className="public-position-grid">{page.items.map(p => <PublicPositionCard key={p.id} position={p} />)}</div>
         {page.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
-      </> : !error && <section className="panel space-y-3"><Rook size={64} color="violet" className="mx-auto" /><h2 className="section-title text-center">{order === "following" ? "Find people to follow" : "No positions yet"}</h2><p className="sub text-center">{order === "following" ? "Discover players and follow them to see their next moves here." : "Be one of the first to share a moment with everyone."}</p><Button href={order !== "following" ? (user ? "/games" : signInHref(needsName ? "/username" : "/sign-in", "/discover")) : undefined} onClick={order === "following" ? () => { setOrder("recent"); setPage(undefined); } : undefined}>{order === "following" ? "Browse recent positions" : user ? "Share a position" : "Join SameMove"}</Button></section>}
+      </> : !error && <section className="panel space-y-3"><h2 className="section-title text-center">{order === "following" ? "Find people to follow" : "No positions yet"}</h2><p className="sub text-center">{order === "following" ? "Follow players to see their positions here." : "Share a position from one of your games."}</p><Button href={order !== "following" ? (user ? "/games" : signInHref(needsName ? "/username" : "/sign-in", "/discover")) : undefined} onClick={order === "following" ? () => { setOrder("recent"); setPage(undefined); } : undefined}>{order === "following" ? "Browse recent positions" : user ? "Share a position" : "Join SameMove"}</Button></section>}
     </main>
     {user && <BottomNav />}
   </PhoneShell>;

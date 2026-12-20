@@ -12,6 +12,9 @@ from test_core import PGN, app, client, login  # shared disposable integration f
 def test_public_auth_continuations():
     assert safe_next("/u/player_123") == "/u/player_123"
     assert safe_next("/discover") == "/discover"
+    assert safe_next("/chat/person-123?position=456&reply=1") == "/chat/person-123?position=456&reply=1"
+    assert safe_next("/discover?reply=1") == "/discover"
+    assert safe_next("/chat/person-123?reply=evil") == "/chat/person-123"
     assert safe_next("/u/../admin") == "/inbox"
     assert safe_next("//evil.test/u/player") == "/inbox"
 
@@ -83,6 +86,16 @@ async def test_public_profiles_following_and_attribution(app):
         p = (await guest.get(path)).json()
         assert p["stats"]["movesReceived"] == p["stats"]["playersReached"] == p["items"][0]["plays"] == 1
         assert not p["items"][0]["played"] and (await c.get(path)).json()["items"][0]["played"]
+        # Following is not a friendship: a public response opens a position
+        # thread, but general personal messaging remains friends-only.
+        state = (await c.get("/api/v1/bootstrap?token="+sid)).json()
+        thread_id = state["current"]["threadId"]
+        assert (await c.post("/api/v1/compat/actions/chatSend",json={"input":{"conversation":"person-"+owner,"text":"not allowed"}})).status_code == 403
+        assert (await c.post("/api/v1/compat/actions/comment",json={"input":{"thread":thread_id,"text":"Public position reply"}})).status_code == 200
+        owner_view = (await a.get("/api/v1/bootstrap")).json()
+        thread = next(t for t in owner_view["threads"] if t["id"] == thread_id)
+        assert any(m["text"] == "Public position reply" for m in thread["messages"])
+        assert "Public position reply" not in (await guest.get(path)).text
         assert (await a.delete(listing)).status_code==204
         assert (await guest.get(path)).json()["stats"]["positions"]==0
         assert (await guest.get(play)).status_code==200

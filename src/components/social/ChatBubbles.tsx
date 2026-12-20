@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useApp } from "@/lib/store";
 import type { ChatItem, ChatPosition } from "@/lib/conversations";
-import { GradeBadge } from "@/components/Grades";
 import { useSocialAction } from "./Controls";
 import { PositionThumbnail } from "./PositionThumbnail";
 import { chatStamp } from "@/lib/when";
@@ -32,7 +32,7 @@ export function PositionCard({
   highlighted: boolean;
   reply?: (d: ChatPosition) => void;
 }) {
-  const { sent, challenges, user } = useApp();
+  const { sent, challenges } = useApp();
   const challenge =
     challenges.find((c) => c.token === d.share) ??
     challenges.find((c) => c.token === d.challenge);
@@ -41,12 +41,8 @@ export function PositionCard({
     d.owner && !group && d.shared
       ? own?.replies.find((r) => r.playerId === d.conversationId.slice(7))
       : undefined;
-  const graded = d.owner ? own : challenge;
-  const gradedUci = d.owner
-    ? played?.uci
-    : challenge?.replies.find((r) => r.playerId === user?.id)?.uci;
-  const grade = gradedUci ? graded?.evaluation?.grades[gradedUci] : undefined;
   const { run, busy, error } = useSocialAction();
+  const [options, setOptions] = useState(false);
   const label = d.owner
     ? group
       ? d.progress || "Shared to group"
@@ -107,26 +103,23 @@ export function PositionCard({
             />
           )}
           <h3>{d.question}</h3>
-          <GradeBadge grade={grade} />
         </div>
-        <Link href={positionHref(d)} className="chat-card-action">
+        <Link href={positionHref(d)} className={"chat-card-action" + (!d.owner && !d.played && d.available ? " chat-card-play" : "")}>
           {action}
         </Link>
         <div className="chat-card-foot">
           {d.discussion && reply ? (
-            <button onClick={() => reply(d)}>Reply</button>
+            <button className="chat-position-reply" onClick={() => reply(d)}>Reply</button>
           ) : (
             !d.owner &&
             d.available &&
             !d.shared && <span>Play to reply</span>
           )}
-          {!d.owner && !d.played && (
-            <button
-              disabled={busy}
-              onClick={() => void run("dismiss", { delivery: d.id })}
-            >
-              Dismiss
-            </button>
+          {!d.owner && !d.played && d.available && (
+            <div className="chat-card-more">
+              <button type="button" aria-label="Position options" aria-expanded={options} className="chat-more-trigger" onClick={() => setOptions(v => !v)}>···</button>
+              {options && <button className="chat-dismiss-action" disabled={busy} onClick={async () => { await run("dismiss", { delivery: d.id }); setOptions(false); }}>Dismiss position</button>}
+            </div>
           )}
           <time>{chatStamp(d.at)}</time>
         </div>

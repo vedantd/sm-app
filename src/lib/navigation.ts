@@ -6,7 +6,8 @@ export function destination(value: string | null) {
   if(rest.length || !allowedPath.test(path))return "/inbox";
   const params=new URLSearchParams();
   for(const [key,val] of new URLSearchParams(query)) {
-    if(allowedQuery.has(key)&&/^[a-zA-Z0-9_-]{1,100}$/.test(val))params.set(key,val);
+    if(key==="reply"&&path.startsWith("/chat/")&&val==="1")params.set(key,val);
+    else if(allowedQuery.has(key)&&/^[a-zA-Z0-9_-]{1,100}$/.test(val))params.set(key,val);
   }
   return path+(params.size?"?"+params:"");
 }

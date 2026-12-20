@@ -8,6 +8,7 @@ import {
   buildConversations,
   chatUrl,
   waitingPositions,
+  inboxUpdates,
   type Conversation,
   type ChatPosition,
 } from "@/lib/conversations";
@@ -20,21 +21,26 @@ import { Status, useSocialAction } from "./Controls";
 import { ChatAvatar } from "./ChatAvatar";
 import { cardId, PositionCard, TextBubble } from "./ChatBubbles";
 import { TabHeader } from "@/components/TabHeader";
-import { PushPrompt } from "@/components/PushPrompt";
 import { formatWhen } from "@/lib/when";
 
-function ConversationPane({ c }: { c: Conversation }) {
+function ConversationPane({ c, initialPosition, openReply }: { c: Conversation; initialPosition?: string; openReply?: boolean }) {
   const { act, requests, user } = useApp();
   const router = useRouter();
   const { run, busy, error, notice } = useSocialAction();
   const feed = useRef<HTMLDivElement>(null);
   const previous = useRef("");
   const [replyTo, setReplyTo] = useState<ChatPosition>(),
-    [text, setText] = useState(""),
+    [drafts, setDrafts] = useState<Record<string, string>>({}),
     [sending, setSending] = useState(false),
     [sendError, setSendError] = useState(""),
     [highlight, setHighlight] = useState("");
-  const composer = useRef<HTMLInputElement>(null);
+  const [positionsOpen, setPositionsOpen] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const handledTarget = useRef("");
+  const activeReply = !c.group?.archived && replyTo && c.positions.find(d => d.id === replyTo.id)?.discussion;
+  const draftKey = replyTo ? "position:" + replyTo.id : "chat";
+  const text = drafts[draftKey] ?? "";
+  const setText = (value: string) => setDrafts(d => ({ ...d, [draftKey]: value }));
   const focusPosition = (d: ChatPosition) => {
     document
       .getElementById(cardId(d))
@@ -42,41 +48,41 @@ function ConversationPane({ c }: { c: Conversation }) {
     setHighlight(d.id);
   };
   const beginReply = (d: ChatPosition) => {
+    if (!d.discussion || sending) return;
     setReplyTo(d);
-    composer.current?.focus();
+    requestAnimationFrame(() => composer.current?.focus());
   };
   useEffect(() => {
     if (!highlight) return;
     const timer = setTimeout(() => setHighlight(""), 2200);
     return () => clearTimeout(timer);
   }, [highlight]);
-  const positionParam = useRef(
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("position"),
-  );
+  // Reveal and Results deep-links identify the exact position. Comments on
+  // positions are only available when the server projected an authorized thread.
   useEffect(() => {
-    const target = positionParam.current;
-    if (!target) return;
-    const d = c.positions.find(
-      (d) => d.challenge === target || d.share === target,
-    );
+    if (!initialPosition) return;
+    const key = initialPosition + ":" + !!openReply;
+    if (handledTarget.current === key) return;
+    const d = c.positions.find(d => d.challenge === initialPosition || d.share === initialPosition);
     if (!d) return;
-    positionParam.current = null;
+    handledTarget.current = key;
     previous.current = c.id;
-    requestAnimationFrame(() => focusPosition(d));
-  }, [c.id, c.positions]);
+    requestAnimationFrame(() => {
+      focusPosition(d);
+      if (openReply && d.discussion && !c.group?.archived) setReplyTo(d);
+    });
+  }, [c.id, c.positions, c.group?.archived, initialPosition, openReply]);
   useMarkActivityRead(c.unreadIds);
   useEffect(() => {
     const node = feed.current;
     if (!node) return;
     if (
-      (previous.current !== c.id && !positionParam.current) ||
+      (previous.current !== c.id && !initialPosition) ||
       node.scrollHeight - node.scrollTop - node.clientHeight < 220
     )
       node.scrollTop = node.scrollHeight;
     previous.current = c.id;
-  }, [c.id, c.items.length]);
+  }, [c.id, c.items.length, initialPosition]);
   const group = c.group;
   const myRequest = requests.find(
     (r) =>
@@ -96,19 +102,24 @@ function ConversationPane({ c }: { c: Conversation }) {
     (memberCount === 1 ? " member" : " members") +
     (inviteCount ? " · " + inviteCount + " invited" : "");
   const canReply = !group?.archived;
-  const activeReply =
-    replyTo && c.positions.find((d) => d.id === replyTo.id)?.discussion;
   async function send() {
     const body = text.trim();
     if (!body || sending) return;
+    // Never silently turn a reply into a general message if its thread was revoked.
+    if (replyTo && !activeReply) {
+      setSendError("This position is no longer available for replies.");
+      return;
+    }
+    if (!replyTo && !c.canSend) return;
     setSending(true);
     setSendError("");
     try {
       if (activeReply)
         await act("comment", { thread: activeReply.id, text: body });
       else await act("chatSend", { conversation: c.id, text: body });
-      setText("");
+      setDrafts(d => ({ ...d, [draftKey]: "" }));
       setReplyTo(undefined);
+      requestAnimationFrame(() => { if (feed.current) feed.current.scrollTop = feed.current.scrollHeight; });
     } catch (e) {
       setSendError(errorMessage(e));
     } finally {
@@ -140,30 +151,21 @@ function ConversationPane({ c }: { c: Conversation }) {
                     : memberLabel
               : c.canSend
                 ? "Friend"
-                : "Shared position"}
+                : "Position replies only"}
           </small>
         </Link>
-        {group?.myStatus === "active" && (
-          <button
-            className="chat-info"
-            disabled={busy}
-            aria-label={group.muted ? "Unmute group" : "Mute group"}
-            title={group.muted ? "Unmute group" : "Mute group"}
-            onClick={() =>
-              void run("circleMute", { circle: group.id, mute: !group.muted })
-            }
-          >
-            {group.muted ? "🔕" : "🔔"}
+        {c.positions.length > 0 && !isInvited && !pending && (
+          <button className="chat-positions-toggle" aria-label="Shared positions" aria-expanded={positionsOpen} onClick={() => setPositionsOpen(v => !v)}>
+            <span aria-hidden>♟</span> Positions
           </button>
         )}
-        <Link
-          href={group ? "/circles/" + group.id : "/people/" + c.person!.id}
-          className="chat-info"
-          aria-label={group ? "Group info" : "Player profile"}
-        >
-          ⓘ
-        </Link>
       </header>
+      {positionsOpen && <section className="chat-position-index" aria-label="Shared positions">
+        <div className="chat-position-index-head"><strong>Shared positions · {c.positions.length}</strong><button onClick={() => setPositionsOpen(false)} aria-label="Close positions">×</button></div>
+        {[...c.positions].reverse().map(d => <button key={d.id} className="chat-position-index-row" onClick={() => { setPositionsOpen(false); requestAnimationFrame(() => focusPosition(d)); }}>
+          <span aria-hidden>♟</span><span><strong>{d.question}</strong><small>{d.owner ? "You" : "@" + d.creator.handle} · {formatWhen(d.at)}</small></span><span aria-hidden>›</span>
+        </button>)}
+      </section>}
       <div className="chat-feed" ref={feed}>
         {isInvited || pending ? (
           <div className="chat-empty">
@@ -260,7 +262,7 @@ function ConversationPane({ c }: { c: Conversation }) {
                     d={item.position}
                     group={!!group}
                     highlighted={highlight === item.position.id}
-                    reply={canReply ? beginReply : undefined}
+                    reply={canReply && !sending ? beginReply : undefined}
                   />
                 ) : (
                   <TextBubble
@@ -276,15 +278,16 @@ function ConversationPane({ c }: { c: Conversation }) {
         )}
         {!isInvited && !pending && <Status error={error} notice={notice} />}
       </div>
-      {(c.canSend || activeReply) && !isInvited && !pending ? (
+      {(c.canSend || replyTo) && !isInvited && !pending ? (
         <footer className="chat-composer">
-          {activeReply && replyTo && (
+          {replyTo && (
             <div className="chat-reply-context">
               <span>
-                Replying to <strong>{replyTo.question}</strong>
+                <small>Replying to position</small><strong>{replyTo.question}</strong>
               </span>
               <button
-                onClick={() => setReplyTo(undefined)}
+                onClick={() => { setReplyTo(undefined); setSendError(""); }}
+                disabled={sending}
                 aria-label="Cancel reply"
               >
                 ×
@@ -298,42 +301,46 @@ function ConversationPane({ c }: { c: Conversation }) {
               void send();
             }}
           >
-            {c.canSend && (
+            {c.canSend && !replyTo && (
               <Link
                 href={shareHref}
                 className="chat-share-button"
                 aria-label="Share a position"
                 title="Share a position"
               >
-                ♟
+                <span aria-hidden>♟</span>
               </Link>
             )}
-            <input
+            <textarea
               ref={composer}
-              aria-label={activeReply ? "Reply to position" : "Message"}
-              placeholder={activeReply ? "Write a reply" : "Message"}
+              aria-label={replyTo ? "Reply to position" : "Message"}
+              placeholder={replyTo ? "Write a reply…" : "Message…"}
               value={text}
+              rows={1}
+              disabled={sending || (!!replyTo && !activeReply)}
               maxLength={500}
+              enterKeyHint="send"
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
             />
             <button
               aria-label="Send"
-              disabled={sending || !text.trim()}
+              disabled={sending || !text.trim() || (!!replyTo && !activeReply)}
               type="submit"
             >
               ↑
             </button>
           </form>
-          {sendError && <p className="feedback">{sendError}</p>}
+          {replyTo && !activeReply && <p className="feedback" role="status">This position is no longer available for replies.</p>}
+          {sendError && <p className="feedback" role="alert">{sendError}</p>}
         </footer>
       ) : (
         !isInvited &&
         !pending &&
         !group && (
-          <footer className="chat-composer">
-            <Link href={"/people/" + c.person!.id} className="btn btn-primary w-full">
-              Add friend to chat
-            </Link>
+          <footer className="chat-composer chat-friend-gate">
+            <p>{c.positions.some(d => d.discussion) ? "You can reply to shared positions here." : "Play a shared position to reply."}</p>
+            <Link href={"/people/" + c.person!.id} className="chip">Add friend to chat</Link>
           </footer>
         )
       )}
@@ -342,14 +349,25 @@ function ConversationPane({ c }: { c: Conversation }) {
 }
 
 type Filter = "all" | "unread" | "people" | "groups" | "turn";
-export function ChatInbox({ selectedId }: { selectedId?: string }) {
+export function ChatInbox({ selectedId, initialPosition, openReply }: { selectedId?: string; initialPosition?: string; openReply?: boolean }) {
   const app = useApp();
   const chats = useMemo(() => buildConversations(app), [app]);
   const waiting = useMemo(() => waitingPositions(chats), [chats]);
   const selected = chats.find((c) => c.id === selectedId);
   const [filter, setFilter] = useState<Filter>("all"),
     [query, setQuery] = useState(""),
-    [newOpen, setNewOpen] = useState(false);
+    [newOpen, setNewOpen] = useState(false),
+    [choosingFriend, setChoosingFriend] = useState(false);
+  const friendChats = chats.filter(c => c.kind === "person" && c.canSend).sort((a,b) => a.title.localeCompare(b.title));
+  const newMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!newOpen) return;
+    const close = (e: PointerEvent) => { if (!newMenu.current?.contains(e.target as Node)) { setNewOpen(false); setChoosingFriend(false); } };
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") { setNewOpen(false); setChoosingFriend(false); } };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
+  }, [newOpen]);
   const filtered = chats.filter(
     (c) =>
       (c.kind === "group" || c.items.length || c.id === selectedId) &&
@@ -358,14 +376,13 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
         (filter === "unread" && !!c.unread) ||
         (filter === "people" && c.kind === "person") ||
         (filter === "groups" && c.kind === "group") ||
-        (filter === "turn" && !!c.pending)),
+        (filter === "turn" && (!waiting.length || !!c.pending))),
   );
   const filters: [Filter, string][] = [
     ["all", "All"],
     ["unread", "Unread"],
-    ["people", "Personal"],
+    ["people", "Direct"],
     ["groups", "Groups"],
-    ["turn", "Your turn"],
   ];
   const groupRequests = app.requests.filter(
     (r) =>
@@ -373,13 +390,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
       r.status === "pending" &&
       r.kind !== "friend",
   ).length;
-  const updates = app.activity.filter(
-    (n) =>
-      !n.read &&
-      n.kind !== "move" &&
-      !chats.some((c) => c.unreadIds.includes(n.id)) &&
-      (n.kind !== "friend" || n.text !== "sent a friend request"),
-  ).length;
+  const updates = inboxUpdates(app.activity, chats).filter(n => !n.read).length;
   return (
     <PhoneShell
       className={"wide chat-shell " + (selectedId ? "chat-open" : "")}
@@ -392,7 +403,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
               <h1>
                 Inbox<span>.</span>
               </h1>
-              <div className="chat-head-actions">
+              <div className="chat-head-actions" ref={newMenu}>
                 <Link
                   className="chat-round-button"
                   href="/inbox/updates"
@@ -405,29 +416,26 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   aria-label="New conversation"
                   aria-expanded={newOpen}
                   className="chat-new-button"
-                  onClick={() => setNewOpen(!newOpen)}
+                  onClick={() => { setNewOpen(!newOpen); setChoosingFriend(false); }}
                 >
                   +
                 </button>
+                {newOpen && <div className="chat-new-menu" aria-label="New conversation options">
+                  {choosingFriend ? <>
+                    <button className="chat-menu-back" onClick={() => setChoosingFriend(false)}>← New chat</button>
+                    <div className="chat-new-contacts">
+                      {friendChats.map(c => <Link href={chatUrl(c.id)} key={c.id} onClick={() => setNewOpen(false)}><ChatAvatar title={c.title} small/><strong>{c.title}</strong></Link>)}
+                      {!friendChats.length && <Link href="/people" onClick={() => setNewOpen(false)}>Find friends</Link>}
+                    </div>
+                  </> : <>
+                    <button onClick={() => setChoosingFriend(true)}><ChatAvatar title="Friend" small/><strong>New chat</strong></button>
+                    <Link href="/circles" onClick={() => setNewOpen(false)}><ChatAvatar group title="Group" small/><strong>New group</strong></Link>
+                  </>}
+                </div>}
               </div>
             </div>
-            {newOpen && (
-              <div className="chat-new-menu">
-                <Link href="/people" onClick={() => setNewOpen(false)}>
-                  <ChatAvatar title="Friend" small />
-                  <div>
-                    New chat<small>Choose a friend</small>
-                  </div>
-                </Link>
-                <Link href="/circles" onClick={() => setNewOpen(false)}>
-                  <ChatAvatar group title="Group" small />
-                  <div>
-                    New group<small>Pick friends and name it</small>
-                  </div>
-                </Link>
-              </div>
-            )}
-            {waiting.length > 0 ? (
+            {waiting.length > 0 && (
+              <div className="turn-queue">
               <Link className="turn-banner" href={"/play/" + waiting[0].share}>
                 <span className="turn-banner-icon" aria-hidden>
                   ♟
@@ -440,15 +448,16 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                   </strong>
                   <small>{waiting[0].question}</small>
                 </span>
-                <span className="btn btn-primary btn-sm">Play</span>
+                <span className="turn-play-label">Play →</span>
               </Link>
-            ) : groupRequests > 0 ? (
+              {(waiting.length > 1 || filter === "turn") && <button className="turn-view-all" aria-pressed={filter === "turn"} onClick={() => setFilter(v => v === "turn" ? "all" : "turn")}>{filter === "turn" ? "Show all chats" : "View chats with positions to play"}</button>}
+              </div>
+            )}
+            {groupRequests > 0 && (
               <Link className="request-inbox-shortcut" href="/requests">
                 {groupRequests} group{" "}
                 {groupRequests === 1 ? "request" : "requests"} to review
               </Link>
-            ) : (
-              !selectedId && <PushPrompt context="inbox" />
             )}
             <label className="chat-search">
               <span aria-hidden>⌕</span>
@@ -492,9 +501,6 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
                 <div className="chat-row-body">
                   <div className="chat-row-name">
                     <strong>{c.title}</strong>
-                    {c.kind === "group" && (
-                      <span className="chat-group-label">Group</span>
-                    )}
                     {c.group?.muted && (
                       <span title="Muted" aria-label="Muted">
                         ⊘
@@ -541,7 +547,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
             )}
           </div>
         </section>
-        {selected && <ConversationPane key={selected.id} c={selected} />}
+        {selected && <ConversationPane key={selected.id} c={selected} initialPosition={initialPosition} openReply={openReply} />}
         {!selected && (
           <section
             className={
@@ -549,8 +555,8 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
             }
           >
             <div className="chat-empty">
-              <Rook size={105} color="violet" />
-              <h2>{selectedId ? "Chat unavailable" : "Your move."}</h2>
+              <Rook size={72} color="violet" />
+              <h2>{selectedId ? "Chat unavailable" : "Open a conversation"}</h2>
               <p>
                 {selectedId
                   ? "This conversation is no longer available."
@@ -565,7 +571,7 @@ export function ChatInbox({ selectedId }: { selectedId?: string }) {
           </section>
         )}
       </main>
-      <BottomNav />
+      {!selectedId && <BottomNav />}
     </PhoneShell>
   );
 }

@@ -340,7 +340,7 @@ function Results({
                 ev={ev}
                 player={player}
                 thread={sample ? undefined : thread}
-                chatHref={thread ? (threadChatHref(chats, thread.id) ?? undefined) : undefined}
+                chatHref={thread ? (threadChatHref(chats, thread.id, true) ?? undefined) : undefined}
                 sendAnother={!sample && isFriend ? "/games?friend=" + player.person.id : undefined}
                 onShow={show}
               />
@@ -381,7 +381,7 @@ function Results({
                     <Link
                       key={t.id}
                       className="chip"
-                      href={threadChatHref(chats, t.id) ?? "/inbox"}
+                      href={threadChatHref(chats, t.id, true) ?? "/inbox"}
                     >
                       {t.audience === "Public link" ||
                       t.audience === "Private challenge"

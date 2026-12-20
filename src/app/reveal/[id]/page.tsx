@@ -31,6 +31,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const { evaluation, grading } = useLocalEvaluation(c, [mine.uci], true, [mine.uci]);
   const graded = !!evaluation?.grades[mine.uci];
   const sendBack = useSendBack(c);
+  const replyHref = c.threadId ? threadChatHref(chats, c.threadId, true) : undefined;
   const friendsWithOwner =
     relationship(app.friends, app.user?.id ?? "", c.owner)?.status === "accepted";
   return (
@@ -69,8 +70,8 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         </Link>
         <div className="reveal-actions">
           <Button href={sendBack}>Send one back</Button>
-          {c.threadId && (
-            <Button variant="secondary" href={threadChatHref(chats, c.threadId) ?? "/inbox"}>
+          {replyHref && (
+            <Button variant="secondary" href={replyHref}>
               Reply in chat
             </Button>
           )}

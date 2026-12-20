@@ -4,6 +4,7 @@ import {
   personChat,
   groupChat,
   threadChatHref,
+  inboxUpdates,
 } from "../src/lib/conversations";
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
@@ -507,7 +508,10 @@ test("conversation timeline merges positions, messages and replies in order", ()
     ),
     "/chat/" + personChat(a) + "?position=" + reply.replyTo.challenge,
   );
+  assert.equal(threadChatHref(buildConversations(view(db, b, {}, config)), reply.replyTo.thread, true),
+    "/chat/" + personChat(a) + "?position=" + reply.replyTo.share + "&reply=1");
   assert.equal(chat.preview, "last");
+  assert.ok(inboxUpdates(view(db, a, {}, config).activity, [chat]).every(n => n.kind !== "move" && n.kind !== "comment"));
   // Locked moves are tracked in Responses, so they do not count as chat unread.
   assert.equal(
     chat.unread,

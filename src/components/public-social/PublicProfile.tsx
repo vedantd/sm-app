@@ -73,7 +73,7 @@ function PublicProfileBody({ handle }: { handle: string }) {
         </section> : <>
           <section className="public-profile-hero">
             <div className="flex items-center gap-4">
-              <Rook color="violet" size={profile.handle.length > 9 ? 64 : 90} className="shrink-0 -rotate-6" />
+              <Rook color="violet" size={60} className="shrink-0 -rotate-6" />
               <div className="min-w-0">
                 <p className="eyebrow">{profile.enabled ? "Public profile" : "Private profile"}</p>
                 <h1 className={"title [overflow-wrap:anywhere] " + (profile.handle.length > 13 ? "!text-xl" : profile.handle.length > 9 ? "!text-2xl" : "!text-3xl")}>@{profile.handle}</h1>
@@ -88,11 +88,11 @@ function PublicProfileBody({ handle }: { handle: string }) {
               </div>
               <p className="sub text-center px-3">{profile.stats.playersReached.toLocaleString()} distinct {profile.stats.playersReached === 1 ? "player" : "players"} on currently public positions</p>
             </div>
-            {profile.own ? <>{profile.enabled && <ShareProfile handle={profile.handle} />}<Button variant="secondary" href="/profile">Profile settings</Button></> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
+            {profile.own ? <div className="public-profile-actions">{profile.enabled && <ShareProfile handle={profile.handle} />}<Link className="chip" href="/profile">Profile settings</Link></div> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
               <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
               <><Button variant="secondary" href="/profile">Enable your profile to follow</Button><p className="sub">Following is public. Friendships remain separate and private.</p></>}
-            {profile.enabled && <CopyField label="Public profile link" value={location.origin + publicProfileHref(profile.handle)} />}
-            {!profile.own && user && <div className="flex flex-wrap gap-3 items-center"><FriendButton person={profile} /><Link className="text-sm font-bold underline" href={"/people/" + profile.id}>Friend settings</Link><ReportButton subject={"player:" + profile.id} /></div>}
+            {!profile.own && user && <div className="public-profile-actions"><FriendButton person={profile} /><details className="profile-more"><summary>More</summary><div><Link className="text-sm font-bold underline" href={"/people/" + profile.id}>Player details</Link><ReportButton subject={"player:" + profile.id} /></div></details></div>}
+            {!profile.own && profile.enabled && <details className="profile-copy-link"><summary>Share profile link</summary><CopyField label="Public profile link" value={location.origin + publicProfileHref(profile.handle)} /></details>}
             <Feedback error={error} />
           </section>
           {network ? <NetworkList key={handle + network + revision} handle={handle} direction={network} onClose={() => setNetwork(undefined)} /> : <section className="space-y-3" aria-label="Public positions">
@@ -114,6 +114,7 @@ function PublicProfileBody({ handle }: { handle: string }) {
 
 function ShareProfile({ handle }: { handle: string }) {
   const [status, setStatus] = useState("");
+  const [copyFallback, setCopyFallback] = useState(false);
   async function share() {
     const url = location.origin + publicProfileHref(handle);
     setStatus("");
@@ -122,11 +123,12 @@ function ShareProfile({ handle }: { handle: string }) {
       catch (e) { if (e instanceof Error && e.name === "AbortError") return; }
     }
     try { await navigator.clipboard.writeText(url); setStatus("Profile link copied."); }
-    catch { setStatus("Copy the link below to share your profile."); }
+    catch { setCopyFallback(true); setStatus("Copy this link to share your profile."); }
   }
-  return <div className="space-y-1">
+  return <div className="profile-share-action space-y-1">
     <Button variant="lime" onClick={() => void share()}>Share profile</Button>
     {status && <p className="sub text-center" role="status">{status}</p>}
+    {copyFallback && <CopyField label="Public profile link" value={location.origin + publicProfileHref(handle)} />}
   </div>;
 }
 

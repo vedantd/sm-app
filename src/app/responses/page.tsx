@@ -70,7 +70,7 @@ export default function Responses() {
           <h1 className="title">
             Results<em>.</em>
           </h1>
-          <p className="sub">Who found it on each position you sent.</p>
+          <p className="sub">See what people played on your positions.</p>
         </header>
         <div className="results-toolbar">
           <div className="chat-filters !p-0" aria-label="Filter positions">
@@ -215,7 +215,7 @@ export default function Responses() {
             </h2>
             <p className="sub">
               {!positions.length
-                ? "Send a position from one of your games. Your friends’ moves show up here."
+                ? "Send a position from one of your games. Their moves appear here."
                 : "Try another filter or search."}
             </p>
             {!positions.length ? (

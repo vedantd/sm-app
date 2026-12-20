@@ -43,7 +43,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: bash scripts/v1-browser-smoke.sh
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: browser-test-results
           path: test-results/
+          retention-days: 7

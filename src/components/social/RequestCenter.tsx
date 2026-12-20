@@ -178,7 +178,7 @@ export function RequestLinks() {
         </span>
         <span>
           <strong>Incoming requests</strong>
-          <small>Friends & group invites</small>
+
         </span>
         <span className="request-shortcut-count">
           {pendingRequests(requests, "incoming").length}{" "}
@@ -191,7 +191,7 @@ export function RequestLinks() {
         </span>
         <span>
           <strong>Sent requests</strong>
-          <small>Awaiting a response</small>
+
         </span>
         <span className="request-shortcut-count">
           {pendingRequests(requests, "outgoing").length}{" "}

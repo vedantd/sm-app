@@ -55,7 +55,7 @@ def safe_next(value: str | None) -> str:
         return "/inbox"
     allowed = {"token", "friend", "circle", "player", "position", "line", "from", "source", "move"}
     try:
-        pairs = [(k, v) for k, v in parse_qsl(parsed.query, max_num_fields=10) if k in allowed and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", v)]
+        pairs = [(k, v) for k, v in parse_qsl(parsed.query, max_num_fields=10) if (k in allowed and re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", v)) or (k == "reply" and v == "1" and parsed.path.startswith("/chat/"))]
     except ValueError:
         return "/inbox"
     return parsed.path + ("?" + urlencode(pairs) if pairs else "")

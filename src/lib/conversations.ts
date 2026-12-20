@@ -50,10 +50,10 @@ export const groupChat = (id: string) => "group-" + id;
 export const chatUrl = (id: string) => "/chat/" + id;
 
 /** The chat that hosts a position thread, focused on that position. */
-export function threadChatHref(chats: Conversation[], thread: string) {
+export function threadChatHref(chats: Conversation[], thread: string, reply = false) {
   for (const c of chats) {
     const d = c.positions.find((d) => d.thread === thread);
-    if (d) return chatUrl(c.id) + "?position=" + d.challenge;
+    if (d) return chatUrl(c.id) + "?position=" + encodeURIComponent(reply ? d.share : d.challenge) + (reply && d.discussion ? "&reply=1" : "");
   }
 }
 
@@ -93,6 +93,13 @@ function belongs(n: Activity, chat: Conversation) {
       d.share === n.share &&
       (chat.kind === "group" || n.actor === chat.person?.id),
   );
+}
+
+/** Activity not already owned by a chat, Results or the friend-request center. */
+export function inboxUpdates(activity: Activity[], chats: Conversation[]) {
+  return activity.filter(n => chatActivity(n) &&
+    (n.kind !== "friend" || n.text !== "sent a friend request") &&
+    !chats.some(c => belongs(n, c)));
 }
 
 /** A presentation projection of the server-scoped view. No raw game, answer,

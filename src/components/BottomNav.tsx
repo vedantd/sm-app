@@ -8,9 +8,9 @@ import { usePathname } from "next/navigation";
 
 const allTabs = [
   { href: "/inbox", label: "Inbox" },
+  { href: "/discover", label: "Discover" },
   { href: "/games", label: "Send" },
   { href: "/responses", label: "Results" },
-  { href: "/discover", label: "Discover" },
   { href: "/people", label: "Friends" },
 ] as const;
 export const navTabs = allTabs.filter(tab => v1Mode || tab.href !== "/discover");
@@ -45,8 +45,7 @@ const badgeLabel: Partial<Record<Href, string>> = {
 const icons: Record<Href, React.ReactNode> = {
   "/inbox": (
     <svg width="22" height="20" viewBox="0 0 22 20" fill="none" aria-hidden>
-      <path d="M2 7.5 11 2l9 5.5V17a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5Z" stroke="currentColor" strokeWidth="2" />
-      <path d="M2 8h18" stroke="currentColor" strokeWidth="2" />
+      <path d="M4 3h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
     </svg>
   ),
   "/games": (

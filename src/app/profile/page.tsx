@@ -15,18 +15,10 @@ export default function Profile() {
     <PhoneShell>
       <TopBar center={<Logo />} />
       <main className="flow account-main">
-        <div className="relative my-2 grid place-items-center">
-          <div className="checker-band absolute -inset-x-12 h-9 -rotate-6 border-y-2 border-ink" />
-          <Rook
-            size={116}
-            className="relative rotate-6 rounded-full border-[3px] border-ink bg-violet-soft p-4 shadow-hard"
-          />
+        <div className="account-identity">
+          <Rook size={64} color="violet" className="shrink-0 rounded-full border-2 border-ink bg-violet-soft p-2" />
+          <div className="min-w-0"><h1 className="title !text-2xl [overflow-wrap:anywhere]">@{user?.handle}</h1><p className="sub">Your account</p></div>
         </div>
-        <h1 className="title text-center !text-4xl">@{user?.handle}</h1>
-        <section className="account-section">
-          <h2>Your profile link</h2>
-          <CopyField label="Your profile link" value={location.origin + "/people/" + user!.id} />
-        </section>
         {user && <ProfileVisibility key={user.id} handle={user.handle} />}
         <section className="account-section">
           <div className="flex items-center justify-between gap-2">
@@ -54,6 +46,7 @@ export default function Profile() {
           <p className="sub">Public usernames only. No password needed.</p>
         </section>
         <section className="account-section">
+          <details className="profile-copy-link"><summary>Friend invitation link</summary><CopyField label="Your friend invitation link" value={location.origin + "/people/" + user!.id} /></details>
           <div className="account-list">
             <Link href="/profile/settings" className="account-row">
               <strong>Settings</strong>
