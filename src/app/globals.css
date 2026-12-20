@@ -1020,7 +1020,7 @@ button.results-search { margin:0; width:min(100%,290px); }
 .home-title-row { display:flex; flex-direction:column; gap:12px; margin-bottom:18px; }
 .home-title-row .title { margin:0; }
 .home-switch { display:flex; align-items:center; gap:4px; border-radius:12px; background:#ede8dc; padding:4px; width:100%; max-width:330px; }
-.home-switch a { display:block; flex:1; text-align:center; font-size:.88rem; font-weight:800; padding:.5rem .9rem; border-radius:9px; }
+.home-switch a { display:block; flex:1; white-space:nowrap; text-align:center; font-size:.88rem; font-weight:800; padding:.5rem .9rem; border-radius:9px; }
 .home-switch a[aria-current="page"] { background:#fffaf0; box-shadow:0 1px 3px #2923171c; color:#151515; }
 .personal-home-grid,.home-primary,.home-secondary { display:flex; flex-direction:column; gap:18px; min-width:0; }
 .home-secondary:empty { display:none; }
@@ -1043,6 +1043,7 @@ button.results-search { margin:0; width:min(100%,290px); }
 .home-quiet p { font-size:.88rem; color:#5b544c; margin:.3rem 0 .7rem; }
 .home-quiet-action { display:inline-block; font-size:.85rem; font-weight:800; color:#513483; }
 .home-primary .moment-discovery { margin:0; }
+.home-primary:has(.moment-discovery) .home-quiet { display:none; }
 .home-connect { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:12px; border:1px solid #d7ccbb; background:#fffdf5; }
 .home-connect strong,.home-connect small { display:block; }
 .home-connect strong { font-size:.87rem; }
@@ -1063,7 +1064,7 @@ button.results-search { margin:0; width:min(100%,290px); }
 @media (min-width:820px) {
  .personal-home { padding:28px 24px 48px; }
  .home-title-row { flex-direction:row; align-items:center; justify-content:space-between; }
- .home-switch { width:auto; min-width:255px; }
+ .home-switch { width:auto; min-width:320px; }
  .personal-home-grid { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); align-items:start; gap:24px; }
  .home-recap { padding:18px; }
  .home-action-card { padding:12px; }
