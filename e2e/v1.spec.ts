@@ -86,6 +86,19 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(b).toHaveURL(/\/ending\//);
     await expect(b.getByRole("button",{name:"e4",exact:true}).first()).toBeVisible();
 
+    await a.goto(origin+"/");
+    await expect(a).toHaveURL(/\/home$/);
+    const responses=a.getByRole("region",{name:"New responses"});
+    await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
+    const recap=a.getByRole("region",{name:"Your weekly recap"});
+    await expect(recap.getByText("Moves received")).toBeVisible();
+    await expect(recap.locator(".home-recap-stat").first()).toContainText("1");
+    await a.screenshot({path:test.info().outputPath("desktop-personal-home.png")});
+    await recap.getByRole("button",{name:"Share my recap"}).click();
+    await expect(recap.getByRole("button",{name:"Save image"})).toBeEnabled();
+    const download=a.waitForEvent("download");
+    await recap.getByRole("button",{name:"Save image"}).click();
+    expect((await download).suggestedFilename()).toBe("samemove-weekly-recap.png");
     await a.goto(origin+"/responses");
     await a.getByText("Browser smoke: What would you play?",{exact:true}).click();
     await expect(a).toHaveURL(/\/responses\//);
@@ -255,6 +268,9 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const sent=await api(0,"/challenges/"+challenge+"/shares",{targetUserIds:[friend.id]});
     expect(sent.alreadyPlayed).toEqual([]);
     const b=await contexts[1].newPage();
+    await b.goto(origin+"/home");
+    await expect(b.getByRole("region",{name:"Your turn"}).getByRole("link").filter({hasText:"Play"})).toBeVisible();
+    await b.screenshot({path:test.info().outputPath("mobile-personal-home.png")});
     await b.goto(origin+"/inbox");
     const list=b.getByRole("region",{name:"Inbox conversations"});
     const row=list.locator('a[href="/chat/person-'+sender.id+'"]');
@@ -383,14 +399,14 @@ test("public publishing, profile counts, directional follow and following feed",
   }
 });
 
-test("private cached moments are actionable from Inbox and Send", async ({ browser }) => {
+test("private cached moments are actionable from Home and Send", async ({ browser }) => {
   const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {accounts:{id:string;handle:string;token:string}[]};
   const account=data.accounts[10];
   const context=await browser.newContext({viewport:{width:390,height:844}});
   try {
     await context.addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
     const a=await context.newPage();
-    await a.goto(origin+"/inbox");
+    await a.goto(origin+"/home");
     const shelf=a.getByRole("region",{name:"Worth sharing"});
     await expect(shelf.getByText("Found mate")).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
@@ -404,7 +420,7 @@ test("private cached moments are actionable from Inbox and Send", async ({ brows
     await expect(a.getByPlaceholder("What would you play?")).toHaveValue("How would you finish this?");
     await a.getByRole("button",{name:"Continue"}).click();
     await expect(a).toHaveURL(/\/create\/share\?token=/);
-    await a.goto(origin+"/inbox");
+    await a.goto(origin+"/home");
     await expect(shelf).toHaveCount(0);
   } finally {await context.close();}
 });

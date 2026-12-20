@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { HomeTabs } from "@/components/HomeTabs";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/Button";
 import { Feedback, Notice } from "@/components/Flow";
@@ -58,7 +59,7 @@ function DiscoverBody() {
   return <PhoneShell className="wide">
     {user ? <TabHeader /> : <TopBar center={<Logo />} />}
     <main className="flow public-discover-main">
-      <div><h1 className="title">Discover.</h1><p className="sub">Positions from real games.</p></div>
+      <div className="home-title-row"><h1 className="title">Discover.</h1>{user && <HomeTabs current="discover" />}</div>
       <input className="field" type="search" maxLength={19} placeholder="Find a player by username" aria-label="Search public profiles" value={search} onChange={e => { setSearch(e.target.value); setPeople(undefined); setError(""); }} />
       {!searching && <div className="flex flex-wrap gap-2" aria-label="Position feed">
         {options.map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { if (order !== o) { setOrder(o); setPage(undefined); setError(""); } }}>{labels[o]}</button>)}

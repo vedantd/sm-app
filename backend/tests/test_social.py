@@ -89,6 +89,16 @@ async def test_group_consent_and_one_attempt_across_channels(app):
         assert len(owner["replies"])==2
         assert len(owner["tracking"]["destinations"])==3
         assert len([x for x in av["activity"] if x["kind"]=="move"])==2
+        r=await a.get("/api/v1/me/weekly-recap")
+        assert r.status_code==200,r.text
+        recap=r.json()
+        assert recap["endAt"]-recap["startAt"]==7*24*60*60*1000
+        assert [recap[k] for k in ("positionsShared","positionsPlayed","movesReceived","playersReached")]==[1,0,2,2]
+        br=await b.get("/api/v1/me/weekly-recap",params={"userId":aid})
+        assert br.status_code==200,br.text
+        assert [br.json()[k] for k in ("positionsShared","positionsPlayed","movesReceived","playersReached")]==[0,1,0,0]
+        async with client(app) as guest:
+            assert (await guest.get("/api/v1/me/weekly-recap")).status_code==401
         await cmd(a,"chatSend",conversation="group-"+gid,text="before newcomer")
         invite=next(g["invite"] for g in av["circles"] if g["id"]==gid)
         await cmd(d,"circleRequest",invite=invite)
@@ -99,7 +109,21 @@ async def test_group_consent_and_one_attempt_across_channels(app):
         await cmd(c,"circleRequest",invite=invite)
         await cmd(a,"circleApprove",circle=gid,target=cid,accept=True)
         assert "current" not in await view(c,token=group_share)
+        r=await a.get("/api/v1/me/weekly-recap")
+        assert r.status_code==200,r.text
+        assert r.json()["movesReceived"]==1 # group-only response is no longer visible
+        # A canonical attempt outside the rolling window no longer counts.
+        async with app.state.sessions() as db:
+            await db.execute(update(Attempt).where(Attempt.id==uuid.UUID(attempt)).values(created_at=now()-timedelta(days=8)))
+            await db.commit()
+        r=await a.get("/api/v1/me/weekly-recap")
+        assert r.status_code==200 and r.json()["movesReceived"]==0,r.text
+        # Restore timestamp so the block path is tested independently.
+        async with app.state.sessions() as db:
+            await db.execute(update(Attempt).where(Attempt.id==uuid.UUID(attempt)).values(created_at=now()))
+            await db.commit()
         await cmd(b,"block",target=aid)
+        assert (await a.get("/api/v1/me/weekly-recap")).json()["movesReceived"]==0
         assert "current" not in await view(b,token=link)
         # Block removes the response from owner's visible aggregate.
         av=await view(a)

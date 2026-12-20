@@ -1,0 +1,100 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { BottomNav } from "@/components/BottomNav";
+import { HomeTabs } from "@/components/HomeTabs";
+import { PhoneShell } from "@/components/PhoneShell";
+import { TabHeader } from "@/components/TabHeader";
+import { MomentRecommendations } from "@/components/MomentRecommendations";
+import { WeeklyRecap } from "@/components/WeeklyRecap";
+import { PublicPositionCard } from "@/components/public-social/PositionCard";
+import { PositionThumbnail } from "@/components/social/PositionThumbnail";
+import { ChatAvatar } from "@/components/social/ChatAvatar";
+import { Button } from "@/components/Button";
+import { useApp } from "@/lib/store";
+import { v1Mode } from "@/lib/api/compat";
+import { homeActions } from "@/lib/home";
+import { discoverPositions, type PublicPosition } from "@/lib/public-social";
+
+export default function HomePage() {
+  const app=useApp();
+  if(!v1Mode) return <PhoneShell><main className="flow"><Button href="/inbox">Open Inbox</Button></main></PhoneShell>;
+  if(!app.user)return null; // the AppProvider owns sign-in continuation
+  return <Home key={app.user.id} owner={app.user.id} handle={app.user.handle}/>;
+}
+
+function Home({owner,handle}:{owner:string;handle:string}) {
+  const app=useApp();
+  const {waiting,replies}=useMemo(()=>homeActions(app,app.sent),[app]);
+  const [following,setFollowing]=useState<PublicPosition[]>();
+  // A small public preview below your private actions. Same scoped public-feed
+  // endpoint and cards as Discover; never fetch recipient details or solutions.
+  useEffect(()=>{
+    let active=true, controller:AbortController|undefined;
+    const load=async()=>{
+      if(controller||document.hidden)return;
+      controller=new AbortController();
+      try{
+        const page=await discoverPositions("following",0,controller.signal);
+        if(active)setFollowing(page.items);
+      }catch{/* Discover is still available if this preview is offline. */}
+      finally{controller=undefined;}
+    };
+    void load();
+    const timer=window.setInterval(load,60_000);
+    window.addEventListener("focus",load);
+    return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener("focus",load);};
+  },[owner]);
+  const pendingIds=new Set(waiting.map(d=>d.challenge));
+  const followPositions=following?.filter(p=>!p.own&&!p.played&&!pendingIds.has(p.id)&&!app.deliveries.some(d=>d.challenge===p.id&&d.played)).slice(0,2);
+  return <PhoneShell className="wide">
+    <main className="personal-home">
+      <TabHeader />
+      <header className="home-title-row">
+        <h1 className="title">Your <em>move.</em></h1>
+        <HomeTabs current="home"/>
+      </header>
+      <div className="personal-home-grid">
+        <div className="home-primary">
+          {waiting.length>0 && <section aria-label="Your turn" className="home-section">
+            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2><Link href="/inbox">Inbox →</Link></div>
+            <div className="home-action-list">{waiting.slice(0,2).map(d=>{
+              const c=app.challenges.find(c=>c.token===d.share);
+              return <Link href={"/play/"+d.share} className="home-action-card pending" key={d.challenge}>
+                {c?<PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>:<ChatAvatar title={d.creator.handle}/>}
+                <span className="home-action-text"><strong>{d.question||"What would you play?"}</strong><small>@{d.creator.handle}{d.circleId?" · "+d.audience:""}</small></span>
+                <span className="home-action-cta">Play →</span>
+              </Link>;
+            })}</div>
+          </section>}
+          {replies.length>0&&<section aria-label="New responses" className="home-section">
+            <div className="home-section-heading"><h2>New moves <span>{replies.reduce((n,r)=>n+r.count,0)}</span></h2><Link href="/responses">Results →</Link></div>
+            <div className="home-action-list">{replies.slice(0,2).map(({challenge:c,count,recent})=><Link href={"/responses/"+c.token} className="home-action-card" key={c.token}>
+              <PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>
+              <span className="home-action-text"><strong>{c.question}</strong><small>@{recent.handle}{count>1?" and "+(count-1)+" more":" played"}</small></span>
+              <span className="home-action-cta">Compare →</span>
+            </Link>)}</div>
+          </section>}
+          {!waiting.length&&!replies.length&&<section className="home-quiet" aria-label="Next step">
+            <h2>{app.sent.length || app.deliveries.some(d=>d.played) ? "You’re caught up." : "Start with a position."}</h2>
+            <p>Send a position from a game of yours, or find one from the community.</p>
+            <Link className="home-quiet-action" href="/games">Send a position →</Link>
+          </section>}
+          <MomentRecommendations limit={1}/>
+          {!app.user?.chesscom&&!app.user?.lichess&&<Link href="/profile/edit" className="home-connect">
+            <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>
+          </Link>}
+          {followPositions && followPositions.length>0&&<section className="home-section home-follow" aria-label="From players you follow">
+            <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
+            <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
+          </section>}
+          {following && !followPositions?.length&&<Link href="/discover" className="home-connect"><span><strong>Find something to play</strong><small>Explore public positions and players.</small></span><b aria-hidden>→</b></Link>}
+        </div>
+        <aside className="home-secondary">
+          <WeeklyRecap owner={owner} handle={handle}/>
+        </aside>
+      </div>
+    </main>
+    <BottomNav/>
+  </PhoneShell>;
+}

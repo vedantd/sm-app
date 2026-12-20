@@ -38,6 +38,7 @@ def test_redirect_and_provider_validation():
     for dangerous in ["https://evil.test", "//evil.test", "/\\evil.test", "/%2f%2fevil", "/c/123?next=https://evil.test"]:
         target = auth.safe_next(dangerous)
         assert not target.startswith("//") and "evil.test" not in target
+    assert auth.safe_next("/home") == "/home"
     assert auth.safe_next("/play/123") == "/play/123"
     assert chesscom_game_url("https://www.chess.com/game/live/123?ref=x") == ("https://www.chess.com/game/live/123", "live:123")
     with pytest.raises(HTTPException):

@@ -474,7 +474,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const app = useSocialApp(),
     path = usePathname();
   const privatePage =
-    /^\/(games|create|inbox|responses|profile|people|requests|circles|talk|chat)(\/|$)/.test(
+    /^\/(home|games|create|inbox|responses|profile|people|requests|circles|talk|chat)(\/|$)/.test(
       path,
     );
   if (!app.ready)

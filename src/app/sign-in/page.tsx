@@ -15,7 +15,7 @@ import { InAppNotice } from "@/components/InAppNotice";
 function SignInInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = destination(params.get("next") || "/inbox");
+  const next = destination(params.get("next") || (v1Mode ? "/home" : "/inbox"));
   const app = useApp();
   const { user, google, needsName } = app;
   const demo = !v1Mode && app.demo;

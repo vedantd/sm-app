@@ -1,3 +1,4 @@
+import { homeActions, hasRecap, recapMetrics } from "../src/lib/home";
 import { positionResults } from "../src/lib/position-results";
 import {
   buildConversations,
@@ -867,6 +868,7 @@ test("sent position tracking counts one move per friend across direct, group and
     circle = share(db, ch, "circle", group);
   const link = action(db, a, "makeLink", { challenge: ch });
   assert.equal(positionResults(sent()).waiting.length, 3);
+  assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 1);
   assert.equal(
     sent().tracking?.destinations.find((d) => d.id === link)?.recipients.length,
     0,
@@ -898,6 +900,11 @@ test("sent position tracking counts one move per friend across direct, group and
   assert.equal(r.matched, 1);
   assert.equal(r.unread, 1);
   assert.equal(r.responses[0].destinations.length, 3);
+  assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 0);
+  const digest=homeActions(view(db, a, {}, config), [sent()]);
+  assert.equal(digest.replies.length,1);
+  assert.equal(digest.replies[0].count,1);
+  assert.equal(digest.replies[0].recent.id,b);
   assert.ok(r.responses[0].reply?.at);
   assert.ok(
     view(db, a, {}, config).activity.some(
@@ -910,6 +917,7 @@ test("sent position tracking counts one move per friend across direct, group and
   );
   action(db, a, "readChallenge", { challenge: ch });
   assert.equal(positionResults(sent()).unread, 0);
+  assert.equal(homeActions(view(db, a, {}, config), [sent()]).replies.length,0);
   assert.equal(
     view(db, a, {}, config).activity.filter((n) => n.kind === "move" && !n.read)
       .length,
@@ -1061,4 +1069,13 @@ test("engine grades stay hidden until the recipient plays, then cover only playe
     (x) => x.token === ch,
   )!;
   assert.ok(owner.evaluation!.grades[mine]);
+});
+
+
+test("recap exposes only four aggregate metrics and hides an empty week", () => {
+  const zero={startAt:0,endAt:604800000,positionsShared:0,positionsPlayed:0,movesReceived:0,playersReached:0};
+  assert.equal(hasRecap(zero),false);
+  const active={...zero,positionsShared:1,positionsPlayed:3,movesReceived:4,playersReached:2};
+  assert.equal(hasRecap(active),true);
+  assert.deepEqual(recapMetrics(active).map(m=>m.value),[4,2,1,3]);
 });

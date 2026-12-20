@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApp, useMarkActivityRead } from "@/lib/store";
@@ -456,7 +455,6 @@ export function ChatInbox({ selectedId, initialPosition, openReply }: { selected
               {(waiting.length > 1 || activeFilter === "turn") && <button className="turn-view-all" aria-pressed={activeFilter === "turn"} onClick={() => setFilter(v => v === "turn" ? "all" : "turn")}>{activeFilter === "turn" ? "Show all chats" : "View chats with positions to play"}</button>}
               </div>
             )}
-            {!selectedId && !waiting.length && <MomentRecommendations compact />}
             {groupRequests > 0 && (
               <Link className="request-inbox-shortcut" href="/requests">
                 {groupRequests} group{" "}

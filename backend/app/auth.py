@@ -23,7 +23,7 @@ from .models import AuthFlow, ChessHandle, Identity, Session, User
 router = APIRouter()
 ISSUER = "https://accounts.google.com"
 SAFE_ROUTES = re.compile(
-    r"^/(?:|games|inbox(?:/[a-zA-Z0-9_-]+)?|requests(?:/sent)?|"
+    r"^/(?:|home|games|inbox(?:/[a-zA-Z0-9_-]+)?|requests(?:/sent)?|"
     r"profile(?:/(?:settings|edit|delete|lichess))?|responses(?:/[a-zA-Z0-9_-]+)?|"
     r"discover|u/[a-zA-Z0-9_]+|people(?:/[a-zA-Z0-9_-]+)?|circles(?:/[a-zA-Z0-9_-]+)?|"
     r"create/(?:import|find|link|pgn|moment/[a-zA-Z0-9_-]+|question|share)|"
@@ -120,7 +120,7 @@ async def get_session(request: Request, db: AsyncSession = Depends(database)):
 
 
 @router.get("/auth/google/start")
-async def start(request: Request, next: str = "/inbox", purpose: str = "signin", db: AsyncSession = Depends(database)):
+async def start(request: Request, next: str = "/home", purpose: str = "signin", db: AsyncSession = Depends(database)):
     cfg = request.app.state.config
     bound=None
     if purpose=="reauth":

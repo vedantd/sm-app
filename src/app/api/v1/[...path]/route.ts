@@ -11,6 +11,7 @@ const routes: [RegExp, string[]][] = [
   [/^auth\/google\/(start|callback)$/, ["GET"]],
   [/^auth\/(logout|logout-all)$/, ["POST"]],
   [/^me$/, ["GET", "PATCH", "DELETE"]],
+  [/^me\/weekly-recap$/, ["GET"]],
   [/^me\/workspace$/, ["DELETE"]],
   [/^me\/push-subscriptions$/, ["POST", "DELETE"]],
   [/^me\/push-subscriptions\/test$/, ["POST"]],

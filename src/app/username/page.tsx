@@ -14,7 +14,7 @@ import { v1Mode } from "@/lib/api/compat";
 function Username() {
   const params = useSearchParams(),
     router = useRouter();
-  const next = destination(params.get("next")),
+  const next = destination(params.get("next") || (v1Mode ? "/home" : "/inbox")),
     existing = params.get("mode") === "return";
   const app = useApp();
   const { players, signIn, signOut, deleteProfile, needsName } = app;

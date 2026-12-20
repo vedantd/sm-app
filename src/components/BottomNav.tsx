@@ -7,13 +7,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const allTabs = [
+  { href: "/home", label: "Home" },
   { href: "/inbox", label: "Inbox" },
-  { href: "/discover", label: "Discover" },
   { href: "/games", label: "Send" },
   { href: "/responses", label: "Results" },
   { href: "/people", label: "Friends" },
 ] as const;
-export const navTabs = allTabs.filter(tab => v1Mode || tab.href !== "/discover");
+export const navTabs = allTabs.filter(tab => v1Mode || tab.href !== "/home");
 type Href = (typeof allTabs)[number]["href"];
 
 /** Which tab a path belongs to; shared by the mobile and desktop navs. */
@@ -21,7 +21,7 @@ export function activeTab(path: string): Href | undefined {
   if (/^\/(inbox|chat|talk|circles)/.test(path)) return "/inbox";
   if (/^\/(games|create)/.test(path)) return "/games";
   if (path.startsWith("/responses")) return "/responses";
-  if (/^\/(discover|u)(\/|$)/.test(path)) return "/discover";
+  if (/^\/(home|discover|u)(\/|$)/.test(path)) return "/home";
   if (/^\/(people|requests)/.test(path)) return "/people";
 }
 
@@ -58,10 +58,9 @@ const icons: Record<Href, React.ReactNode> = {
       <path d="M3 17V10M9 17V5M15 17v-8M21 17H1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
   ),
-  "/discover": (
+  "/home": (
     <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden>
-      <circle cx="11" cy="11" r="9" stroke="currentColor" strokeWidth="2" />
-      <path d="m15.5 6.5-2.8 6.2-6.2 2.8 2.8-6.2 6.2-2.8Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="m2 10 9-8 9 8M4.5 9v10h4.2v-6h4.6v6H18V9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   ),
   "/people": (

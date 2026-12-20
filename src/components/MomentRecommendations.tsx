@@ -11,14 +11,14 @@ import { errorMessage } from "@/lib/errors";
 
 const href = (m: RecommendedMoment) => "/create/moment/" + m.gameId + "?ply=" + m.index;
 
-export function MomentRecommendations({ compact = false }: { compact?: boolean }) {
+export function MomentRecommendations({ compact = false, limit = 3 }: { compact?: boolean; limit?: number }) {
   const { user } = useApp();
   const { result, dismiss } = useRecommendedMoments(user?.id);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const moments = result?.moments ?? [];
   if (!moments.length) return null;
-  const displayed = compact ? moments.slice(0, 1) : moments;
+  const displayed = moments.slice(0, compact ? 1 : limit);
   return (
     <section className={compact ? "moment-discovery compact" : "moment-discovery"} aria-label="Worth sharing">
       {!compact && <h2 className="font-extrabold text-lg">Worth sharing</h2>}

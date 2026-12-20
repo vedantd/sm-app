@@ -11,7 +11,7 @@ export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean 
   const next = path.startsWith("/c/")
     ? path.replace("/c/", "/play/")
     : path === "/"
-      ? "/inbox"
+      ? (v1Mode ? "/home" : "/inbox")
       : path;
   return (
     <header className="web-header">

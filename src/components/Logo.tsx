@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { v1Mode } from "@/lib/api/compat";
 import { useOptionalApp } from "@/lib/store";
 import { TwinRooks } from "./Rook";
 
@@ -12,7 +13,7 @@ export function Logo({
   size?: "sm" | "md";
 }) {
   const signedIn = !!useOptionalApp()?.user;
-  href ??= signedIn ? "/inbox" : "/";
+  href ??= signedIn ? (v1Mode ? "/home" : "/inbox") : "/";
   const rook = size === "sm" ? 22 : 28;
   const text = size === "sm" ? "text-[15px]" : "text-[17px]";
   return (

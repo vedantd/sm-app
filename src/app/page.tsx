@@ -8,6 +8,7 @@ import { Button } from "@/components/Button";
 import { Rook } from "@/components/Rook";
 import { Sparkle } from "@/components/Sparkles";
 import { ChessBoard } from "@/components/ChessBoard";
+import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 
 const steps = [
@@ -33,7 +34,7 @@ export default function Home() {
   const { user } = useApp();
   const router = useRouter();
   useEffect(() => {
-    if (user) router.replace("/inbox");
+    if (user) router.replace(v1Mode ? "/home" : "/inbox");
   }, [user, router]);
   if (user) return <PageLoading />;
   return (
