@@ -59,7 +59,7 @@ export default function Home() {
               <Button variant="secondary" href="#how-it-works">How it works</Button>
             </div>
           </div>
-          <div className="hero-art" aria-hidden>
+          <div className="hero-art" role="group" aria-label="Example position">
             <Sparkle size={48} className="absolute -left-[12%] top-[8%]" />
             <Sparkle size={24} className="absolute -left-[14%] top-[19%]" />
             <ChessBoard
@@ -68,7 +68,7 @@ export default function Home() {
               highlightLast={{ from: "d8", to: "d5" }}
             />
             <Rook size={132} className="hero-rook" eyes="wow" />
-            <span className="hero-tag">White to move</span>
+            <span className="hero-tag" aria-hidden>White to move</span>
             <Sparkle size={42} className="absolute -right-[7%] bottom-[9%]" />
           </div>
         </section>
