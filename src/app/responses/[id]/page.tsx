@@ -258,11 +258,11 @@ function Results({
           </div>
           {!sample && !results.closed && (
             <Button
-              href={"/create/share?token=" + c.token}
+              href={"/responses/" + c.token + "/share"}
               className="!w-auto"
               variant="secondary"
             >
-              Send to more friends
+              {results.notShared ? "Share position" : "Share again"}
             </Button>
           )}
         </header>

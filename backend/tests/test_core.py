@@ -40,6 +40,9 @@ def test_redirect_and_provider_validation():
         assert not target.startswith("//") and "evil.test" not in target
     assert auth.safe_next("/home") == "/home"
     assert auth.safe_next("/play/123") == "/play/123"
+    assert auth.safe_next("/inbox/position/123") == "/inbox/position/123"
+    assert auth.safe_next("/responses/123/share") == "/responses/123/share"
+    assert auth.safe_next("/responses/123/share/evil") == "/inbox"
     assert chesscom_game_url("https://www.chess.com/game/live/123?ref=x") == ("https://www.chess.com/game/live/123", "live:123")
     with pytest.raises(HTTPException):
         chesscom_game_url("https://evil.test/game/live/123")

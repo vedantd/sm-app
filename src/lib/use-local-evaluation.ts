@@ -73,7 +73,7 @@ export function useLocalEvaluation(
   const focusKey = focus.join(",");
   const local = enabled && v1Mode && !c.evaluation;
   const ucis = [c.answerUci, ...c.replies.map((r) => r.uci), ...extra];
-  const key = ucis.join(",");
+  const key = c.token + "|" + c.fen;
   const [state, setState] = useState<State>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {

@@ -31,12 +31,13 @@ export function PhoneShell({
 }
 
 /** Suspense fallback for pages that read search params. */
-export function PageLoading() {
+export function PageLoading({ bg = "cream" }: { bg?: "cream" | "lime" } = {}) {
   return (
-    <PhoneShell>
-      <p role="status" className="m-auto p-6 font-semibold">
-        Loading…
-      </p>
+    <PhoneShell className="wide route-loading-shell" bg={bg}>
+      <div className="route-loading-content" aria-busy="true">
+        <div className="route-loading-skeleton" aria-hidden="true"><span/><span/><span/></div>
+        <p role="status" className="sub">Loading…</p>
+      </div>
     </PhoneShell>
   );
 }

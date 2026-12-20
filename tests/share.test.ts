@@ -73,7 +73,7 @@ test("a move picked before sign-in is restored only if legal", () => {
   assert.equal(promo.uci, "a7a8n");
 });
 
-import { destination } from "../src/lib/navigation";
+import { destination, projectionEndpoint } from "../src/lib/navigation";
 import { publicProfileHref, positionHref, type PublicPosition } from "../src/lib/public-social";
 
 test("public profile and discover return paths are allowlisted, not arbitrary redirects", () => {
@@ -108,4 +108,14 @@ test("send-back intent is short lived, account scoped and preserves alternate im
   assert.deepEqual(makeIntent("alice",{from:"reply"},now)?.target,undefined);
   assert.equal(gamesHref({from:"reply",circle:"group-id"}),"/games?from=reply&circle=group-id");
   assert.equal(gamesHref({from:"reply",friend:"//evil.test"}),"/games?from=reply");
+});
+
+test("private invitation and old-position reshare bootstrap the exact token",()=>{
+  assert.equal(projectionEndpoint("/inbox/position/abc"),"/api/social?token=abc");
+  assert.equal(projectionEndpoint("/responses/abc/share"),"/api/social?token=abc");
+  assert.equal(projectionEndpoint("/responses/abc"),"/api/social?token=abc");
+  assert.equal(projectionEndpoint("/responses"),"/api/social?");
+  assert.equal(destination("/inbox/position/abc"),"/inbox/position/abc");
+  assert.equal(destination("/responses/abc/share"),"/responses/abc/share");
+  assert.equal(destination("/inbox/position/abc/evil"),"/inbox");
 });

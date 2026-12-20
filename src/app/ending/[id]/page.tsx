@@ -15,7 +15,7 @@ export default function Page({
   const { id } = use(params),
     { line } = use(searchParams);
   return (
-    <ChallengeAccess id={id}>
+    <ChallengeAccess key={id} id={id}>
       {(c, attempt) => (
         <Replay
           back={"/reveal/" + id}

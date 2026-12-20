@@ -11,7 +11,7 @@ from app.auth import digest, now
 from app.config import settings
 from app.db import make_database
 from app.chess_logic import parse_game
-from app.models import ChessHandle, Game, GameMomentScan, Session, User
+from app.models import ChessHandle, Game, GameMomentScan, Session, User, Challenge, Share
 from app.moment_engine import VERSION
 
 
@@ -45,10 +45,35 @@ async def main():
                 suggestions=[{"index":6,"tag":"foundMate","impact":90,"reason":"You found a mating move.",
                     "fen":pos["fen"],"side":"w","moveNumber":4,"question":"How would you finish this?",
                     "note":"I played Qxf7#.","best":9999,"played":9999,"bestSan":"Qxf7#","playedSan":"Qxf7#"}]))
+            # A separate account with 101 positions: the oldest is only
+            # accessible through paging or a token-scoped bootstrap.
+            archive_user=User(handle="archive_"+suffix)
+            db.add(archive_user);await db.flush()
+            archive_token=secrets.token_urlsafe(32)
+            db.add(Session(user_id=archive_user.id,token_hash=digest(archive_token),auth_at=now(),
+                           last_seen_at=now(),expires_at=now()+timedelta(hours=1)))
+            records.append({"id":str(archive_user.id),"handle":archive_user.handle,"token":archive_token})
+            archive_game=Game(owner_id=archive_user.id,provider="chesscom",imported_for="alice",raw_pgn=pgn,
+                              source_verified=False,**parse_game(pgn,"alice"))
+            db.add(archive_game);await db.flush()
+            timestamp=now()-timedelta(days=90)
+            archive_challenge=Challenge(owner_id=archive_user.id,game_id=archive_game.id,ply_index=6,
+                                        question="Archive challenge to share again",private_note="",include_source_link=False,
+                                        created_at=timestamp,**position(archive_game.replay_pgn,6,"w"))
+            db.add(archive_challenge);await db.flush()
+            archive_share=Share(challenge_id=archive_challenge.id,kind="link",created_at=timestamp)
+            db.add(archive_share)
+            for index in range(100):
+                db.add(Challenge(owner_id=archive_user.id,game_id=archive_game.id,ply_index=6,
+                                 question=f"Closed archive fixture {index}",private_note="",include_source_link=False,
+                                 created_at=timestamp+timedelta(minutes=index+1),closed_at=now(),
+                                 **position(archive_game.replay_pgn,6,"w")))
+            await db.flush()
+            archive={"challenge":str(archive_challenge.id),"link":str(archive_share.id)}
             await db.commit()
         path=Path(sys.argv[1])
         path.touch(mode=0o600,exist_ok=False)
-        path.write_text(json.dumps({"accounts":records,"recipientHandle":"recipient_"+suffix}))
+        path.write_text(json.dumps({"accounts":records,"recipientHandle":"recipient_"+suffix,"archive":archive}))
     finally:
         await engine.dispose()
 

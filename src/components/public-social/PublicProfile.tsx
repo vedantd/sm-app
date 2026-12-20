@@ -26,6 +26,7 @@ function PublicProfileBody({ handle }: { handle: string }) {
   const { user, needsName } = useApp();
   const [profile, setProfile] = useState<Profile>();
   const [order, setOrder] = useState<"recent" | "popular">("recent");
+  const [loadedOrder, setLoadedOrder] = useState<"recent" | "popular">();
   const [network, setNetwork] = useState<NetworkOrder>();
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
@@ -36,10 +37,11 @@ function PublicProfileBody({ handle }: { handle: string }) {
     const controller = new AbortController();
     publicProfile(handle, order, 0, controller.signal).then(p => {
       if (controller.signal.aborted) return;
-      setProfile(p); setError(""); setMissing(false);
+      setProfile(p); setLoadedOrder(order); setError(""); setMissing(false);
     }).catch(e => {
       if (controller.signal.aborted) return;
-      setMissing(e instanceof ApiError && e.status === 404); setError(errorMessage(e)); setProfile(undefined);
+      const notFound=e instanceof ApiError && e.status === 404;
+      setMissing(notFound); setError(errorMessage(e)); if(notFound)setProfile(undefined);
     });
     return () => controller.abort();
   }, [handle, order, revision]);
@@ -55,7 +57,7 @@ function PublicProfileBody({ handle }: { handle: string }) {
     finally { setBusy(false); }
   }
   async function more() {
-    if (!profile || profile.nextOffset === null || busy) return;
+    if (!profile || loadedOrder !== order || profile.nextOffset === null || busy) return;
     setBusy(true); setError("");
     try {
       const page = await publicProfile(handle, order, profile.nextOffset);
@@ -104,8 +106,8 @@ function PublicProfileBody({ handle }: { handle: string }) {
                 {(["recent", "popular"] as const).map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { setOrder(o); }}>{o === "recent" ? "Recent" : "Popular"}</button>)}
               </div>
             </div>
-            {!profile.items.length ? <div className="panel space-y-3"><p className="font-bold">No public positions yet.</p><p className="sub">{profile.own ? "Publish a position from a finished game to start your public collection." : "Follow to find their next public position."}</p>{profile.own && <Button href="/games">Find a position</Button>}</div> : <div className="public-position-grid">{profile.items.map(p => <PublicPositionCard key={p.id} position={p} showCreator={false} />)}</div>}
-            {profile.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
+            {loadedOrder !== order ? <div className="feed-loading" role="status"><div className="route-loading-skeleton" aria-hidden="true"><span/><span/><span/></div><span className="sub">{error ? "Could not load this order. Try again." : "Finding positions…"}</span>{error && <button className="chip" onClick={()=>setRevision(n=>n+1)}>Retry</button>}</div> : !profile.items.length ? <div className="panel space-y-3"><p className="font-bold">No public positions yet.</p><p className="sub">{profile.own ? "Publish a position from a finished game to start your public collection." : "Follow to find their next public position."}</p>{profile.own && <Button href="/games">Find a position</Button>}</div> : <div className="public-position-grid">{profile.items.map(p => <PublicPositionCard key={p.id} position={p} showCreator={false} />)}</div>}
+            {loadedOrder === order && profile.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
           </section>}
         </>}
       </main>

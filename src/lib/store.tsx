@@ -3,6 +3,7 @@ import { SHARE_INTENT_KEY } from "./share-intent";
 
 import {
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -15,12 +16,14 @@ import {
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/Button";
 import { WebHeader } from "@/components/WebHeader";
+import { BottomNav } from "@/components/BottomNav";
+import { TabHeader } from "@/components/TabHeader";
 import { errorMessage, LOAD_FAILED } from "./errors";
 import { PhoneShell } from "@/components/PhoneShell";
 import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
-import { signInHref } from "./navigation";
+import { signInHref, projectionEndpoint as endpoint } from "./navigation";
 import {
   v1Mode,
   bootstrap,
@@ -47,24 +50,6 @@ function work(id: string): Workspace {
   } catch {
     return { games: [] };
   }
-}
-function endpoint(path: string) {
-  const match = path.match(
-    /^\/(c|play|reveal|ending|inbox|responses|people|join|create\/moment)\/([\w-]+)$/,
-  );
-  const params = new URLSearchParams();
-  if (match)
-    params.set(
-      match[1] === "people"
-        ? "profile"
-        : match[1] === "join"
-          ? "invite"
-          : match[1] === "create/moment"
-            ? "game"
-            : "token",
-      match[2],
-    );
-  return "/api/social?" + params;
 }
 function clearLocal(id: string) {
   try {
@@ -111,6 +96,7 @@ function useSocialApp() {
   const [ready, setReady] = useState(false),
     [error, setError] = useState(""),
     [loaded, setLoaded] = useState("");
+  const [loadFailure, setLoadFailure] = useState<{scope:string;message:string}>();
   const revision = useRef(0),
     draftPending = useRef(0),
     draftQueue = useRef<Promise<void>>(Promise.resolve()),
@@ -127,6 +113,7 @@ function useSocialApp() {
     setData(v);
     setReady(true);
     setError("");
+    setLoadFailure(undefined);
     const id = v.user?.id || "";
     if (v1Mode) {
       applySession(v as Bootstrap);
@@ -179,9 +166,10 @@ function useSocialApp() {
                 ? lastPoll.current.version
                 : undefined;
             const v = await bootstrap(query, known, controller.signal);
-            if (n === seq.current) {
+            if (n === seq.current && endpoint(requestPath) === endpoint(pathRef.current)) {
               if ("unchanged" in v) {
                 setError("");
+                setLoadFailure(undefined);
               } else {
                 apply(v, requestPath);
                 lastPoll.current = v.version
@@ -203,9 +191,9 @@ function useSocialApp() {
         });
         const v = await res.json();
         if (!res.ok) throw Error(v.error || LOAD_FAILED);
-        if (n === seq.current) apply(v, requestPath);
+        if (n === seq.current && endpoint(requestPath) === endpoint(pathRef.current)) apply(v, requestPath);
       } catch (e) {
-        if (n === seq.current) {
+        if (n === seq.current && endpoint(requestPath) === endpoint(pathRef.current)) {
           if (v1Mode) {
             pollFailures.current++;
             retryAt.current =
@@ -215,7 +203,11 @@ function useSocialApp() {
                 Math.min(60000, 2000 * 2 ** Math.min(5, pollFailures.current)),
               );
           }
-          setError(errorMessage(e));
+          const message=errorMessage(e);
+          setLoadFailure({scope:endpoint(requestPath),message});
+          // A failed background poll shouldn't erase content or briefly flash a
+          // connection warning. Persistent failures and explicit retries do.
+          if(force || !v1Mode || pollFailures.current >= 2) setError(message);
         }
       }
     },
@@ -436,6 +428,8 @@ function useSocialApp() {
         (c) => c.owner === data.user?.id && !c.shareId,
       ),
       ready: isReady,
+      initialized: ready,
+      loadingError: loadFailure?.scope === endpoint(path) ? loadFailure.message : "",
       error,
       refresh,
       act,
@@ -454,6 +448,7 @@ function useSocialApp() {
       data,
       workspace,
       isReady,
+      ready, loadFailure, path,
       error,
       refresh,
       act,
@@ -478,23 +473,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     /^\/(home|games|create|inbox|responses|profile|people|requests|circles|talk|chat)(\/|$)/.test(
       path,
     );
-  if (!app.ready)
-    return (
-      <PhoneShell>
-        <p role="status" className="m-auto p-6 font-semibold">
-          {app.error || "Loading SameMove…"}
-        </p>
-        {app.error && (
-          <div className="p-6">
-            <Button onClick={() => void app.refresh()}>Retry</Button>
-          </div>
-        )}
-      </PhoneShell>
-    );
+  // Keep the signed-in header and its badges mounted across scoped
+  // navigation. Never render a destination with the previous route's private
+  // projection; only the neutral route shell remains while it loads.
+  const tabPage = /^(?:\/home|\/inbox|\/games|\/responses|\/people|\/discover|\/requests|\/requests\/sent)$/.test(path);
   return (
     <Context.Provider value={app}>
-      <WebHeader path={path} signedIn={!!app.user} />
-      {v1Mode && app.error && (
+      {app.initialized && <WebHeader path={path} signedIn={!!app.user} />}
+      {app.ready && v1Mode && app.error && (
         <div
           role="status"
           className="fixed z-50 bottom-20 right-4 max-w-[18rem] rounded-xl border-2 border-ink bg-cream px-3 py-2 text-xs font-semibold shadow-hard-sm"
@@ -505,7 +491,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
           </button>
         </div>
       )}
-      {!app.user && privatePage ? (
+      {!app.ready ? (
+        <PhoneShell className="wide route-loading-shell" bg={/^\/(?:c|inbox\/position)\//.test(path) ? "lime" : "cream"}>
+          {app.user && tabPage && <TabHeader className="px-5" />}
+          <div className="route-loading-content" aria-busy={!app.loadingError}>
+            {app.loadingError ? <div className="route-loading-error">
+              <p role="status">{app.loadingError}</p>
+              <Button onClick={() => void app.refresh()}>Retry</Button>
+            </div> : <><div className="route-loading-skeleton" aria-hidden="true"><span/><span/><span/></div><p className="sub" role="status">Loading…</p></>}
+          </div>
+          {app.user && tabPage && <BottomNav />}
+        </PhoneShell>
+      ) : !app.user && privatePage ? (
         <PhoneShell>
           <div className="m-auto max-w-md space-y-6 p-6">
             <h1 className="title">
@@ -523,7 +520,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           </div>
         </PhoneShell>
       ) : (
-        children
+        <Fragment key={app.user?.id ?? "guest"}>{children}</Fragment>
       )}
     </Context.Provider>
   );

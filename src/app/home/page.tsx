@@ -62,7 +62,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2><Link href="/inbox">Inbox →</Link></div>
             <div className="home-action-list">{waiting.slice(0,2).map(d=>{
               const c=app.challenges.find(c=>c.token===d.share);
-              return <Link href={"/play/"+d.share} className="home-action-card pending" key={d.challenge}>
+              return <Link href={"/inbox/position/"+d.share} className="home-action-card pending" key={d.challenge}>
                 {c?<PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>:<ChatAvatar title={d.creator.handle}/>}
                 <span className="home-action-text"><strong>{d.question||"What would you play?"}</strong><small>@{d.creator.handle}{d.circleId?" · "+d.audience:""}</small></span>
                 <span className="home-action-cta">Play →</span>
@@ -90,7 +90,6 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
           </section>}
-          {following && !followPositions?.length&&<Link href="/discover" className="home-connect"><span><strong>Find something to play</strong><small>Explore public positions and players.</small></span><b aria-hidden>→</b></Link>}
         </div>
         <aside className="home-secondary">
           <WeeklyRecap owner={owner} handle={handle}/>

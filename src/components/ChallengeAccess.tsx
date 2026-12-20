@@ -131,7 +131,7 @@ export function ChallengeAccess({
     );
   if (pending || shareExisting)
     return (
-      <Flow back={"/c/" + id}>
+      <Flow back={(challenge.audience === "Public link" ? "/c/" : "/inbox/position/") + id}>
         <p className="eyebrow">
           @{challenge.creator} · {challenge.audience}
         </p>

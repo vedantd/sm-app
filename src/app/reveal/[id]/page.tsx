@@ -19,7 +19,7 @@ import { relationship } from "@/lib/social-types";
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
-    <ChallengeAccess id={id}>
+    <ChallengeAccess key={id} id={id}>
       {(c, attempt) => attempt && <Reveal key={c.token} c={c} mine={attempt} />}
     </ChallengeAccess>
   );
@@ -53,6 +53,16 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         <MoveComparison fen={c.fen} side={c.sideToMove}
           left={{label:"You", san:mine.san, uci:mine.uci}}
           right={{label:"@" + c.creator, san:c.answerSan, uci:c.answerUci}} />
+        <section className="reveal-analysis text-left">
+          <button type="button" className="reveal-analysis-toggle" aria-expanded={analysis} onClick={() => setAnalysis(v => !v)}>
+            <span>{analysis ? "Hide chess analysis" : "Explore the chess analysis"}</span><span aria-hidden>{analysis ? "−" : "+"}</span>
+          </button>
+          {analysis && <div className="reveal-analysis-body">
+            {evaluation?.grades[mine.uci] ? <RevealSummary c={c} e={evaluation} mine={mine} /> :
+              failed ? <p className="sub">Analysis unavailable. <button className="underline font-bold" onClick={retry}>Try again</button></p> :
+              <p className="sub" role="status">{grading ? "Analyzing moves on your device…" : "Chess analysis is unavailable for this position."}</p>}
+          </div>}
+        </section>
         {others.length > 0 && (
           <section className="reveal-group-moves text-left" aria-label="Other players' moves">
             <div className="flex flex-wrap justify-between gap-1 items-center">
@@ -86,16 +96,6 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           </div>
         )}
         {c.publicListed && <Link className="text-sm font-bold underline" href={"/u/" + c.creator}>View @{c.creator}’s public profile</Link>}
-        <section className="reveal-analysis text-left">
-          <button type="button" className="reveal-analysis-toggle" aria-expanded={analysis} onClick={() => setAnalysis(v => !v)}>
-            <span>{analysis ? "Hide chess analysis" : "Explore the chess analysis"}</span><span aria-hidden>{analysis ? "−" : "+"}</span>
-          </button>
-          {analysis && <div className="reveal-analysis-body">
-            {evaluation?.grades[mine.uci] ? <RevealSummary c={c} e={evaluation} mine={mine} /> :
-              failed ? <p className="sub">Analysis unavailable. <button className="underline font-bold" onClick={retry}>Try again</button></p> :
-              <p className="sub" role="status">{grading ? "Analyzing moves on your device…" : "Chess analysis is unavailable for this position."}</p>}
-          </div>}
-        </section>
       </main>
     </PhoneShell>
   );

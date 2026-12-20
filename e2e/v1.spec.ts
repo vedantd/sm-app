@@ -92,6 +92,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(b.getByRole("img",{name:"Position after d4"})).toBeVisible();
     await expect(b.getByRole("img",{name:"Position after e4"})).toBeVisible();
     await expect(b.getByRole("button",{name:"Explore the chess analysis"})).toHaveAttribute("aria-expanded","false");
+    await expect(b.locator('[aria-label="Move comparison"] + .reveal-analysis')).toBeVisible();
     await b.screenshot({path:test.info().outputPath("mobile-reveal-comparison.png")});
     await b.getByRole("link",{name:"See how the game ended"}).click();
     await expect(b).toHaveURL(/\/ending\//);
@@ -224,6 +225,16 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     const card=b.getByRole("article").filter({hasText:"Group puzzle"});
     await expect(card.getByText("Play to reply")).toBeVisible();
     await card.getByRole("link",{name:"Play position"}).click();
+    await expect(b).toHaveURL(/\/inbox\/position\//);
+    await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
+    await expect(b.getByRole("heading",{name:"Your move."})).toBeVisible();
+    await expect(b.getByText(/sent this to Browser chess group/)).toBeVisible();
+    const privateId=b.url().split("/").at(-1)!;
+    const privateView=await (await b.request.get(origin+"/api/v1/bootstrap?token="+privateId)).json();
+    expect(privateView.current.answerUci).toBe("");
+    expect(privateView.current.gamePgn).toBe("");
+    await b.screenshot({path:test.info().outputPath("desktop-group-invitation.png")});
+    await b.getByRole("link",{name:"Play your move"}).click();
     await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
@@ -328,13 +339,19 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const banner=b.getByRole("link",{name:new RegExp("@"+sender.handle+" is waiting on your move")});
     await expect(banner).toBeVisible();
     await banner.click();
-    // The banner opens the board directly.
-    await expect(b).toHaveURL(/\/play\/[a-f0-9-]+$/);
-    await expect(b.getByRole("button",{name:"Lock in move"})).toBeVisible();
-    // The chat card also goes straight to the board.
+    // The banner opens the same spoiler-safe green invitation as a shared link.
+    await expect(b).toHaveURL(/\/inbox\/position\/[a-f0-9-]+$/);
+    await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
+    await expect(b.getByRole("link",{name:"Play your move"})).toBeVisible();
+    await b.screenshot({path:test.info().outputPath("mobile-direct-invitation.png")});
+    await b.getByRole("link",{name:"Back to chat"}).click();
+    await expect(b).toHaveURL(/\/chat\/person-/);
+    // The chat card opens the same invitation, then the playable board.
     await b.goto(origin+"/chat/person-"+sender.id);
     const card=b.getByRole("article").filter({hasText:"Direct puzzle"});
     await card.getByRole("link",{name:"Play position"}).click();
+    await expect(b).toHaveURL(/\/inbox\/position\/[a-f0-9-]+$/);
+    await b.getByRole("link",{name:"Play your move"}).click();
     await expect(b).toHaveURL(/\/play\/[a-f0-9-]+$/);
     await expect(b.getByRole("button",{name:"Lock in move"})).toBeVisible();
   } finally{
@@ -459,6 +476,7 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await a.goto(origin+"/home");
     const shelf=a.getByRole("region",{name:"Worth sharing"});
     await expect(shelf.getByText("Found mate")).toBeVisible();
+    await expect(a.getByRole("region",{name:"Next step"})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
     await a.goto(origin+"/games");
     await expect(shelf.getByText("You found a mating move.",{exact:true})).toBeVisible();
@@ -473,4 +491,52 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await a.goto(origin+"/home");
     await expect(shelf).toHaveCount(0);
   } finally {await context.close();}
+});
+
+
+test("share again from archived Results, keeping navigation mounted during scoped loads", async ({browser})=>{
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {
+    accounts:{id:string;handle:string;token:string}[]; archive:{challenge:string;link:string}
+  };
+  const archive=data.accounts[11];
+  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  const outsider=await browser.newContext();
+  try {
+    await context.addCookies([{name:"samemove_session",value:archive.token,url:origin,httpOnly:true}]);
+    const a=await context.newPage();
+    await a.goto(origin+"/responses");
+    const share=a.getByRole("link",{name:"Share again: Archive challenge to share again"});
+    await expect(a.getByRole("heading",{name:"Results."})).toBeVisible();
+    await expect(share).toHaveCount(0);
+    await expect(a.getByRole("link",{name:/Share again: Closed archive fixture/})).toHaveCount(0);
+    await a.getByRole("button",{name:"Load older positions"}).click();
+    await expect(share).toBeVisible();
+    await a.screenshot({path:test.info().outputPath("desktop-archived-share-action.png")});
+    const header=a.locator(".web-header");
+    await header.evaluate(el=>el.setAttribute("data-persistence-check","same-node"));
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    await a.route("**/api/v1/bootstrap?**",async route=>{
+      if(new URL(route.request().url()).searchParams.get("token")===data.archive.challenge)await gate;
+      await route.continue().catch(()=>{});
+    });
+    try {
+      await share.click();
+      await expect(a).toHaveURL(new RegExp("/responses/"+data.archive.challenge+"/share$"));
+      await expect(a.locator(".route-loading-content")).toBeVisible();
+      await expect(header).toHaveAttribute("data-persistence-check","same-node");
+      await expect(header.getByRole("link",{name:"Results"})).toBeVisible();
+    } finally {release();}
+    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(origin+"/c/"+data.archive.link);
+    await expect(a.getByText("Archive challenge to share again",{exact:true})).toBeVisible();
+    await expect(header).toHaveAttribute("data-persistence-check","same-node");
+    await a.screenshot({path:test.info().outputPath("desktop-archive-reshare.png")});
+    // A scoped page must remain owner-only even when the URL is copied.
+    const guest=await outsider.newPage();
+    await outsider.addCookies([{name:"samemove_session",value:data.accounts[2].token,url:origin,httpOnly:true}]);
+    await guest.goto(a.url());
+    await expect(guest.getByRole("heading",{name:"Position unavailable"})).toBeVisible();
+    await expect(guest.getByText("Archive challenge to share again",{exact:true})).toHaveCount(0);
+    await expect(guest.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
+  } finally {await context.close();await outsider.close();}
 });

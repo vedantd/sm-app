@@ -1011,9 +1011,9 @@ button.results-search { margin:0; width:min(100%,290px); }
 .replay-symbol { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:#e4d6ff; color:#422580; }
 .reveal-social-actions { display:flex; gap:.55rem; }
 .reveal-social-actions > * { flex:1; min-width:0; padding-inline:.4rem; font-size:.85rem; }
-.reveal-analysis { border-top:1px solid #d5cab7; }
+.reveal-analysis { border:1.5px solid #c5baa5; border-radius:14px; padding:0 12px; background:#fffdf5; }
 .reveal-analysis-toggle { width:100%; display:flex; justify-content:space-between; align-items:center; padding:.8rem 0; font-size:.87rem; font-weight:800; }
-.reveal-analysis-body { padding-top:.5rem; }
+.reveal-analysis-body { padding:.1rem 0 12px; }
 
 /* Personal home: prioritize a few actionable events, not another inbox. */
 .personal-home { width:min(100%,1000px); margin:0 auto; padding:12px 18px 32px; flex:1; min-width:0; }
@@ -1043,7 +1043,7 @@ button.results-search { margin:0; width:min(100%,290px); }
 .home-quiet p { font-size:.88rem; color:#5b544c; margin:.3rem 0 .7rem; }
 .home-quiet-action { display:inline-block; font-size:.85rem; font-weight:800; color:#513483; }
 .home-primary .moment-discovery { margin:0; }
-.home-primary:has(.moment-discovery) .home-quiet { display:none; }
+
 .home-connect { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:12px; border:1px solid #d7ccbb; background:#fffdf5; }
 .home-connect strong,.home-connect small { display:block; }
 .home-connect strong { font-size:.87rem; }
@@ -1113,6 +1113,22 @@ button.results-search { margin:0; width:min(100%,290px); }
 .reveal-sendback strong { font-size:1rem; font-weight:800; }
 .reveal-sendback small { margin-top:4px; font-size:.78rem; line-height:1.3; color:#534a62; }
 .reveal-sendback > span:last-child { font-size:1.2rem; font-weight:800; }
-.home-primary:has(.moment-discovery) .home-quiet.home-resume { display:block; }
+
 /* Keep the question close to sharing choices on narrow screens. */
 .social-dashboard .social-span > .card-info { margin-top:12px; }
+
+/* Stable results card actions: no nested anchors or accidental navigation. */
+.position-card-details { display:flex; flex-direction:column; gap:12px; min-width:0; border-radius:9px; }
+.position-card-actions { display:flex; justify-content:flex-end; border-top:1px solid #e0d7c4; padding-top:10px; }
+.position-card-share { display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:800; padding:8px 12px; border:1.5px solid var(--ink); border-radius:999px; background:var(--cream); }
+.position-card-share:hover { background:var(--lime); }
+
+/* Keep the navigation visually anchored while route-scoped data catches up. */
+.route-loading-content { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:280px; gap:18px; padding:24px; }
+.route-loading-skeleton { display:grid; gap:12px; width:min(100%,340px); }
+.route-loading-skeleton span { display:block; height:18px; border-radius:8px; background:rgba(23,23,23,.09); }
+.route-loading-skeleton span:first-child { height:38px; width:72%; }
+.route-loading-skeleton span:last-child { width:82%; }
+.route-loading-error { width:min(100%,340px); display:grid; gap:16px; text-align:center; font-weight:700; }
+.feed-loading { display:flex; flex-direction:column; gap:14px; align-items:center; justify-content:center; min-height:220px; border:1px solid #ded4c2; border-radius:14px; padding:20px; }
+.player-search-results { min-height:100px; }

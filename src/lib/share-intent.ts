@@ -32,6 +32,10 @@ export function storeIntent(intent?: SendIntent) {
     else sessionStorage.removeItem(SHARE_INTENT_KEY);
   } catch {}
 }
+export function readIntent(owner: string) {
+  try { return parseIntent(sessionStorage.getItem(SHARE_INTENT_KEY), owner); }
+  catch { return undefined; }
+}
 export function consumeIntent(owner: string) {
   try {
     const intent = parseIntent(sessionStorage.getItem(SHARE_INTENT_KEY), owner);

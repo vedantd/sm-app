@@ -120,11 +120,8 @@ export default function Responses() {
                           ? "Link ready"
                           : "Not sent";
               return (
-                <Link
-                  className="position-card"
-                  key={c.token}
-                  href={"/responses/" + c.token}
-                >
+                <article className="position-card" key={c.token}>
+                  <Link className="position-card-details" href={"/responses/" + c.token}>
                   <div className="position-card-top">
                     <span
                       className={
@@ -200,7 +197,14 @@ export default function Responses() {
                       </strong>
                     </div>
                   </div>
-                </Link>
+                  </Link>
+                  {!r.closed && <div className="position-card-actions">
+                    <Link className="position-card-share" href={"/responses/" + c.token + "/share"} aria-label={(r.notShared ? "Share" : "Share again") + ": " + c.question}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7"/></svg>
+                      {r.notShared ? "Share" : "Share again"}
+                    </Link>
+                  </div>}
+                </article>
               );
             })}
           </div>

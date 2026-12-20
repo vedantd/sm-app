@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Flow, Feedback, Notice } from "@/components/Flow";
@@ -26,6 +26,8 @@ function Username() {
     [cancelSignup, setCancelSignup] = useState(false);
   const handle = normalizeName(name);
   const invalid = existing ? "" : nameError(handle, players);
+  useEffect(() => { if (app.user && !demo && !needsName) router.replace(next); }, [app.user, demo, needsName, router, next]);
+  if (app.user && !demo && !needsName) return <PageLoading />;
   if (!demo && !needsName)
     return (
       <Notice

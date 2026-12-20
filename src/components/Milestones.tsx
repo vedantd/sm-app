@@ -60,7 +60,7 @@ export function PersonalMilestones({ owner }: { owner: string }) {
           setResult({owner,milestones:data.milestones});setError(false);
         }
       } catch {
-        if(active){setResult(undefined);setError(true);}
+        if(active){setError(true);}
       } finally {controller=undefined;}
     };
     void load();

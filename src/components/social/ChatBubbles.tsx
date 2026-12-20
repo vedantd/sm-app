@@ -17,7 +17,7 @@ function positionHref(d: ChatPosition) {
         ? "?player=" + encodeURIComponent(d.conversationId.slice(7))
         : "")
     );
-  return (d.shared ? "/reveal/" : "/play/") + d.share;
+  return (d.shared ? "/reveal/" : "/inbox/position/") + d.share;
 }
 export const cardId = (d: ChatPosition) => "chat-position-" + d.id;
 

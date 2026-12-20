@@ -438,7 +438,7 @@ export function ChatInbox({ selectedId, initialPosition, openReply }: { selected
             </div>
             {waiting.length > 0 && (
               <div className="turn-queue">
-              <Link className="turn-banner" href={"/play/" + waiting[0].share}>
+              <Link className="turn-banner" href={"/inbox/position/" + waiting[0].share}>
                 <span className="turn-banner-icon" aria-hidden>
                   ♟
                 </span>

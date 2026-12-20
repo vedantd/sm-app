@@ -25,7 +25,7 @@ export default function PlayPage({
 }) {
   const { id } = use(params);
   return (
-    <ChallengeAccess id={id} play>
+    <ChallengeAccess key={id} id={id} play>
       {(challenge) => <Play key={id} challenge={challenge} />}
     </ChallengeAccess>
   );
@@ -89,7 +89,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
     <PhoneShell className="wide">
       <TopBar
         left={
-          <IconButton label="Back" href={`/c/${challenge.token}`}>
+          <IconButton label="Back" href={(challenge.audience === "Public link" ? "/c/" : "/inbox/position/") + challenge.token}>
             ←
           </IconButton>
         }
