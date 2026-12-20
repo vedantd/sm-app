@@ -352,7 +352,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(b.getByRole("link",{name:"Add friend to chat"})).toBeVisible();
     await expect(b.getByRole("textbox",{name:"Message",exact:true})).toHaveCount(0);
     await a.goto(origin+"/chat/person-"+follower.id);
-    await expect(a.getByText("Public position reply",{exact:true})).toBeVisible();
+    await expect(a.getByRole("region",{name:"Conversation with @"+follower.handle}).getByText("Public position reply",{exact:true})).toBeVisible();
     await a.goto(origin+"/u/"+author.handle);
     await expect(a.locator(".public-primary-stat")).toContainText("1");
     await a.screenshot({path:test.info().outputPath("desktop-public-profile.png")});

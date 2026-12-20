@@ -115,7 +115,7 @@ export function PositionCard({
             d.available &&
             !d.shared && <span>Play to reply</span>
           )}
-          {!d.owner && !d.played && d.available && (
+          {!d.owner && !d.played && (
             <div className="chat-card-more">
               <button type="button" aria-label="Position options" aria-expanded={options} className="chat-more-trigger" onClick={() => setOptions(v => !v)}>···</button>
               {options && <button className="chat-dismiss-action" disabled={busy} onClick={async () => { await run("dismiss", { delivery: d.id }); setOptions(false); }}>Dismiss position</button>}

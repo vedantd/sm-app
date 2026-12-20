@@ -50,6 +50,7 @@ function ConversationPane({ c, initialPosition, openReply }: { c: Conversation; 
   const beginReply = (d: ChatPosition) => {
     if (!d.discussion || sending) return;
     setReplyTo(d);
+    setSendError("");
     requestAnimationFrame(() => composer.current?.focus());
   };
   useEffect(() => {
@@ -368,15 +369,16 @@ export function ChatInbox({ selectedId, initialPosition, openReply }: { selected
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
   }, [newOpen]);
+  const activeFilter = filter === "turn" && waiting.length === 0 ? "all" : filter;
   const filtered = chats.filter(
     (c) =>
       (c.kind === "group" || c.items.length || c.id === selectedId) &&
       c.title.toLowerCase().includes(query.trim().toLowerCase()) &&
-      (filter === "all" ||
-        (filter === "unread" && !!c.unread) ||
-        (filter === "people" && c.kind === "person") ||
-        (filter === "groups" && c.kind === "group") ||
-        (filter === "turn" && (!waiting.length || !!c.pending))),
+      (activeFilter === "all" ||
+        (activeFilter === "unread" && !!c.unread) ||
+        (activeFilter === "people" && c.kind === "person") ||
+        (activeFilter === "groups" && c.kind === "group") ||
+        (activeFilter === "turn" && (!waiting.length || !!c.pending))),
   );
   const filters: [Filter, string][] = [
     ["all", "All"],
@@ -450,7 +452,7 @@ export function ChatInbox({ selectedId, initialPosition, openReply }: { selected
                 </span>
                 <span className="turn-play-label">Play →</span>
               </Link>
-              {(waiting.length > 1 || filter === "turn") && <button className="turn-view-all" aria-pressed={filter === "turn"} onClick={() => setFilter(v => v === "turn" ? "all" : "turn")}>{filter === "turn" ? "Show all chats" : "View chats with positions to play"}</button>}
+              {(waiting.length > 1 || activeFilter === "turn") && <button className="turn-view-all" aria-pressed={activeFilter === "turn"} onClick={() => setFilter(v => v === "turn" ? "all" : "turn")}>{activeFilter === "turn" ? "Show all chats" : "View chats with positions to play"}</button>}
               </div>
             )}
             {groupRequests > 0 && (
@@ -477,7 +479,7 @@ export function ChatInbox({ selectedId, initialPosition, openReply }: { selected
               {filters.map(([id, label]) => (
                 <button
                   key={id}
-                  aria-pressed={id === filter}
+                  aria-pressed={id === activeFilter}
                   onClick={() => setFilter(id)}
                 >
                   {label}
@@ -529,16 +531,16 @@ export function ChatInbox({ selectedId, initialPosition, openReply }: { selected
               <div className="chat-empty chat-list-empty">
                 <Rook size={64} color="violet" />
                 <h2>
-                  {query || filter !== "all"
+                  {query || activeFilter !== "all"
                     ? "No matching chats"
                     : "No conversations yet"}
                 </h2>
                 <p>
-                  {query || filter !== "all"
+                  {query || activeFilter !== "all"
                     ? "Try another search or filter."
                     : "Find a friend or start a group."}
                 </p>
-                {!query && filter === "all" && (
+                {!query && activeFilter === "all" && (
                   <Link className="chip" href="/people">
                     Find friends
                   </Link>
