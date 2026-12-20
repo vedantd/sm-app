@@ -107,7 +107,7 @@ function Username() {
           <Button type="submit" disabled={!handle || !!invalid || saving || (hostedDemo && password.length < 8)}>
             {saving
               ? "Signing in…"
-              : next.startsWith("/play/")
+              : /^(?:\/play\/|\/c\/|\/inbox\/position\/)/.test(next)
                 ? "Play the position"
                 : "Continue"}
           </Button>

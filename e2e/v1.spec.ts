@@ -57,25 +57,23 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
 
     // A signed-out visitor picks a move first; only locking it in asks for Google.
     await visitor.goto(link+"?s=wa");
-    await expect(visitor.getByRole("link",{name:"Play your move"})).toBeVisible();
+    await expect(visitor.locator(".position-invitation.bg-lime")).toBeVisible();
+    await expect(visitor.getByRole("button",{name:"Lock in move"})).toBeDisabled();
     await expect(visitor).toHaveURL(link);
     const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
     expect((await preview.json()).current.answerUci).toBe("");
-    await visitor.getByRole("link",{name:"Play your move"}).click();
-    await expect(visitor).toHaveURL(/\/play\//);
     await visitor.getByRole("button",{name:"e2",exact:true}).click();
     await visitor.getByRole("button",{name:"e4",exact:true}).click();
     await visitor.getByRole("button",{name:"Change",exact:true}).click();
     await visitor.getByRole("button",{name:"e2",exact:true}).click();
     await visitor.getByRole("button",{name:"e4",exact:true}).click();
+    await expect(visitor).toHaveURL(link);
     await visitor.getByRole("button",{name:"Sign in to lock in e4"}).click();
     await expect(visitor).toHaveURL(/\/sign-in\?next=.*move%3De2e4/);
     await expect(visitor.getByRole("button",{name:"Continue with Google"})).toBeVisible();
 
     // This seeded session represents a Google callback before username creation; the guest's move survives it.
     await b.goto(link);
-    await b.getByRole("link",{name:"Play your move"}).click();
-    await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Sign in to lock in d4"}).click();
@@ -83,6 +81,8 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await b.getByPlaceholder("@username").fill(data.recipientHandle);
     await b.getByRole("button",{name:"Play the position"}).click();
     // Back on the board the move is already picked; one tap locks it in (the share is accepted on open).
+    await expect(b).toHaveURL(link+"?move=d2d4");
+    await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
     await expect(b.getByText("You picked this before signing in.",{exact:false})).toBeVisible();
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
@@ -234,10 +234,9 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     expect(privateView.current.answerUci).toBe("");
     expect(privateView.current.gamePgn).toBe("");
     await b.screenshot({path:test.info().outputPath("desktop-group-invitation.png")});
-    await b.getByRole("link",{name:"Play your move"}).click();
-    await expect(b).toHaveURL(/\/play\//);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
+    await expect(b).toHaveURL(origin+"/inbox/position/"+privateId);
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b.getByText(/You played d4/)).toBeVisible();
     await b.getByRole("link",{name:"Reply in chat"}).click();
@@ -313,6 +312,11 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await api(0,"/compat/actions/friend",{input:{target:friend.id}});
     await api(1,"/compat/actions/friendAccept",{input:{target:sender.id}});
     const {games}=await api(0,"/games/import",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
+    const gamePage=await contexts[0].newPage();
+    await gamePage.goto(origin+"/games");
+    await expect(gamePage.getByText("Imported games",{exact:true})).toBeVisible();
+    await expect(gamePage.locator(".games-stats, .games-filter-count")).toHaveCount(0);
+    await gamePage.close();
     const position={gameId:games[0].id,plyIndex:0,question:"Direct puzzle",note:""};
     const draft=await api(0,"/draft",{...position,expectedRevision:0},"PUT");
     const {id:challenge}=await api(0,"/challenges",{...position,draftRevision:draft.revision},"POST","browser-direct-"+friend.id);
@@ -342,18 +346,40 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     // The banner opens the same spoiler-safe green invitation as a shared link.
     await expect(b).toHaveURL(/\/inbox\/position\/[a-f0-9-]+$/);
     await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
-    await expect(b.getByRole("link",{name:"Play your move"})).toBeVisible();
+    await expect(b.getByRole("button",{name:"Lock in move"})).toBeDisabled();
     await b.screenshot({path:test.info().outputPath("mobile-direct-invitation.png")});
     await b.getByRole("link",{name:"Back to chat"}).click();
     await expect(b).toHaveURL(/\/chat\/person-/);
-    // The chat card opens the same invitation, then the playable board.
+    // The chat card opens the actual playable board, not a practice preview.
     await b.goto(origin+"/chat/person-"+sender.id);
     const card=b.getByRole("article").filter({hasText:"Direct puzzle"});
     await card.getByRole("link",{name:"Play position"}).click();
     await expect(b).toHaveURL(/\/inbox\/position\/[a-f0-9-]+$/);
-    await b.getByRole("link",{name:"Play your move"}).click();
-    await expect(b).toHaveURL(/\/play\/[a-f0-9-]+$/);
-    await expect(b.getByRole("button",{name:"Lock in move"})).toBeVisible();
+    const invitationUrl=b.url();
+    const directToken=invitationUrl.split("/").at(-1)!;
+    await expect(b.getByRole("button",{name:"Lock in move"})).toBeDisabled();
+    await b.getByRole("button",{name:"e2",exact:true}).click();
+    await b.getByRole("button",{name:"e4",exact:true}).click();
+    await expect(b).toHaveURL(invitationUrl);
+    await expect(b.getByRole("button",{name:"e7",exact:true})).toBeDisabled();
+    await expect(b.getByRole("button",{name:"Lock in e4"})).toBeEnabled();
+    await b.getByRole("button",{name:"Change",exact:true}).click();
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await expect(b).toHaveURL(invitationUrl);
+    await b.screenshot({path:test.info().outputPath("mobile-direct-picked.png")});
+    await b.getByRole("button",{name:"Lock in d4"}).click();
+    await expect(b).toHaveURL(origin+"/reveal/"+directToken);
+    await expect(b.getByText(/You played d4/)).toBeVisible();
+    const senderPage=await contexts[0].newPage();
+    await senderPage.goto(origin+"/responses/"+challenge);
+    await expect(senderPage.getByText("d4",{exact:true}).first()).toBeVisible();
+    // An old notification URL is also green, but the locked board cannot be replayed.
+    await b.goto(origin+"/play/"+directToken);
+    await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
+    await expect(b.getByRole("link",{name:"See your move"})).toBeVisible();
+    await expect(b.getByRole("button",{name:"e2",exact:true})).toBeDisabled();
+    await expect(b.getByRole("button",{name:/Lock in/})).toHaveCount(0);
   } finally{
     for(const context of contexts)await context.close().catch(()=>{});
   }
@@ -415,8 +441,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("searchbox",{name:"Search public profiles"}).fill("");
     await b.getByRole("button",{name:"Following",exact:true}).click();
     await b.getByRole("link",{name:/Public browser puzzle/}).click();
-    await b.getByRole("link",{name:"Play your move"}).click();
-    await expect(b).toHaveURL(/\/play\//);
+    await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Lock in d4"}).click();

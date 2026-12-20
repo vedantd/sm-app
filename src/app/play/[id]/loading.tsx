@@ -1,5 +1,5 @@
 import { PageLoading } from "@/components/PhoneShell";
 
 export default function Loading() {
-  return <PageLoading />;
+  return <PageLoading bg="lime" />;
 }

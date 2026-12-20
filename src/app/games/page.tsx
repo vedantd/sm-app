@@ -360,29 +360,8 @@ function FilteredGames({ games }: { games: Game[] }) {
       .map((f): [Filter, string] => [f, f === "won" ? "Won" : "Lost"]),
   ];
   const shown = games.filter((g) => matches(g, filter));
-  const wins = games.filter((g) => g.result === "WON").length;
-  const [top, runnerUp] = categories
-    .map((c) => [c, count(c)] as const)
-    .sort((a, b) => b[1] - a[1]);
-  const mostly =
-    top[1] > runnerUp[1] && top[1] / Math.max(1, games.length) >= 0.4
-      ? categoryName[top[0]]
-      : "";
   return (
     <>
-      <p className="games-stats">
-        <strong>{games.length}</strong> {games.length === 1 ? "game" : "games"}
-        <span aria-hidden>·</span>
-        <strong>
-          {Math.round((wins / Math.max(1, games.length)) * 100)}%
-        </strong>{" "}
-        wins
-        {mostly && (
-          <>
-            <span aria-hidden>·</span>mostly {mostly}
-          </>
-        )}
-      </p>
       {chips.length > 2 && (
         <div className="chat-filters games-filters" aria-label="Filter games">
           {chips.map(([id, label]) => (
@@ -391,7 +370,7 @@ function FilteredGames({ games }: { games: Game[] }) {
               aria-pressed={filter === id}
               onClick={() => setFilter(id)}
             >
-              {label} <span className="games-filter-count">{count(id)}</span>
+              {label}
             </button>
           ))}
         </div>

@@ -15,6 +15,8 @@ export type Arrow = { from: string; to: string; tone: ArrowTone };
 type Props = {
   fen: string;
   interactive?: boolean;
+  /** Freeze a submitted or selected move instead of allowing scratch-board play. */
+  readOnly?: boolean;
   orientation?: "w" | "b";
 
   onMoveSelect?: (move: {
@@ -89,6 +91,7 @@ function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: "w" | "
 export function ChessBoard({
   fen,
   interactive = false,
+  readOnly = false,
   orientation = "w",
 
   onMoveSelect,
@@ -106,7 +109,7 @@ export function ChessBoard({
     fen: string;
     last: { from: string; to: string };
   } | null>(null);
-  const local = !interactive && scratch?.base === fen ? scratch : null;
+  const local = !readOnly && !interactive && scratch?.base === fen ? scratch : null;
   const shown = local?.fen ?? fen;
   const board = useMemo(
     () => boardFromFen(shown, orientation),
@@ -244,7 +247,7 @@ export function ChessBoard({
                   key={cell.square}
                   type="button"
                   data-square={cell.square}
-                  disabled={!!promotion}
+                  disabled={readOnly || !!promotion}
                   onClick={() => onSquareClick(cell.square, own)}
                   onPointerDown={(e) => onPointerDown(e, cell.square, own)}
                   onPointerMove={onPointerMove}
@@ -266,7 +269,7 @@ export function ChessBoard({
                         : "bg-[var(--board-dark)]"
                   } ${isSelected || hinted ? "ring-2 ring-inset ring-ink" : ""} ${
                     isLast ? "ring-1 ring-inset ring-ink/30" : ""
-                  } ${hinted && !isSelected ? "animate-pulse" : ""} ${interactive ? "cursor-pointer active:brightness-95" : own || selected ? "cursor-pointer" : "cursor-default"} ${own ? "touch-none" : ""}`}
+                  } ${hinted && !isSelected ? "animate-pulse" : ""} ${readOnly ? "cursor-default" : interactive ? "cursor-pointer active:brightness-95" : own || selected ? "cursor-pointer" : "cursor-default"} ${own ? "touch-none" : ""}`}
                   aria-label={cell.square}
                   aria-describedby={boardId + cell.square}
                   aria-pressed={isSelected}

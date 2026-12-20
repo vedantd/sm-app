@@ -63,7 +63,7 @@ function SignInInner() {
           Your <span className="font-display italic font-bold">move.</span>
         </h1>
         <p className="mx-auto mt-4 max-w-[280px] text-center text-[15px] font-medium leading-snug text-ink/70">
-          {next.startsWith("/play/")
+          {/^(?:\/play\/|\/c\/|\/inbox\/position\/)/.test(next)
             ? "Sign in to make your move. We’ll bring you right back to the board."
             : "Send positions and see what your friends play."}
         </p>

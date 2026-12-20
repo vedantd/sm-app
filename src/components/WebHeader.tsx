@@ -8,9 +8,7 @@ import { Logo } from "./Logo";
 import { ProfileAvatar } from "./TabHeader";
 
 export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean }) {
-  const next = path.startsWith("/c/")
-    ? path.replace("/c/", "/play/")
-    : path === "/"
+  const next = path === "/"
       ? (v1Mode ? "/home" : "/inbox")
       : path;
   return (
