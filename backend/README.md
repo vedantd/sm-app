@@ -89,3 +89,22 @@ Before public release, confirm:
 - Vercel API rate-limit rule, Railway usage/CPU/memory/DB connection and error alerts, monitor API 429/503 and request correlation IDs, daily maintenance command. Avoid logging request bodies, cookies, OAuth codes, raw URLs/link IDs.
 - Live Chess.com import using your username and Lichess import, mobile Safari and Chrome, WhatsApp handoff; creator and recipient test independently on real accounts.
 - Have a simple report-review workflow for the private beta; review and act on reports using restricted database/operator access. No general-purpose admin web UI included.
+
+### Live milestones and public reputation
+
+`GET /api/v1/me/milestones` is owner-private and returns the five server-defined
+milestones with capped current progress, target and earned state. The player
+milestones are one and ten distinct game moments played; creator milestones are
+one and five distinct game moments that received a visible reply, plus five
+distinct responding players. Game ID and ply are the moment identity for this
+purpose. Reply eligibility follows Results (including group membership snapshots,
+revoked deliveries and blocks). Re-publishing the same moment does not advance
+moment thresholds.
+
+`GET /api/v1/public/profiles/{handle}` additionally exposes earned creator
+achievement IDs, labels and descriptions only, based on current public listings
+and active public-attributed attempts, not on private progress. These live
+milestones may disappear after unlisting, closing, account deletion or opting
+out. They are not permanent trophies or a spendable points ledger. No migration
+or worker is required; the scope and threshold policy lives in
+`app/achievements.py`.

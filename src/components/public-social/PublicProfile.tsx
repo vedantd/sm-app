@@ -9,6 +9,7 @@ import { PhoneShell, TopBar, IconButton } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { CopyField, FriendButton, ReportButton } from "@/components/social/Controls";
 import { PublicPositionCard } from "./PositionCard";
+import { PublicAchievements } from "@/components/Milestones";
 import { ApiError, v1Mode } from "@/lib/api/compat";
 import { errorMessage } from "@/lib/errors";
 import { changeFollow, networkPeople, publicProfile, publicProfileHref, type PublicProfile as Profile, type Page, type PublicPerson, type NetworkOrder } from "@/lib/public-social";
@@ -88,6 +89,7 @@ function PublicProfileBody({ handle }: { handle: string }) {
               </div>
               <p className="sub text-center px-3">{profile.stats.playersReached.toLocaleString()} distinct {profile.stats.playersReached === 1 ? "player" : "players"} on currently public positions</p>
             </div>
+            {profile.enabled && <PublicAchievements achievements={profile.achievements}/>}
             {profile.own ? <div className="public-profile-actions">{profile.enabled && <ShareProfile handle={profile.handle} />}<Link className="chip" href="/profile">Profile settings</Link></div> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
               <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
               <><Button variant="secondary" href="/profile">Enable your profile to follow</Button><p className="sub">Following is public. Friendships remain separate and private.</p></>}

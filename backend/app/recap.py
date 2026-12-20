@@ -43,7 +43,7 @@ def visible_received(uid):
                    and_(Share.kind == "group", eligible_group_member(uid),
                         eligible_group_member(Attempt.respondent_id))))
         .correlate(Attempt))
-    return (select(Attempt.id, Attempt.respondent_id, Attempt.created_at).select_from(Attempt)
+    return (select(Attempt.id, Attempt.respondent_id, Attempt.created_at, Challenge.game_id, Challenge.ply_index).select_from(Attempt)
             .join(Challenge, Challenge.id == Attempt.challenge_id)
             .join(respondent, respondent.id == Attempt.respondent_id)
             .where(Challenge.owner_id == uid, Attempt.respondent_id != uid,

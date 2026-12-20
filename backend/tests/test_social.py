@@ -94,6 +94,9 @@ async def test_group_consent_and_one_attempt_across_channels(app):
         recap=r.json()
         assert recap["endAt"]-recap["startAt"]==7*24*60*60*1000
         assert [recap[k] for k in ("positionsShared","positionsPlayed","movesReceived","playersReached")]==[1,0,2,2]
+        milestones = {m["id"]:m for m in (await a.get("/api/v1/me/milestones")).json()["milestones"]}
+        assert milestones["position_maker"]["current"] == 1
+        assert milestones["circle_builder"]["current"] == 2
         br=await b.get("/api/v1/me/weekly-recap",params={"userId":aid})
         assert br.status_code==200,br.text
         assert [br.json()[k] for k in ("positionsShared","positionsPlayed","movesReceived","playersReached")]==[0,1,0,0]

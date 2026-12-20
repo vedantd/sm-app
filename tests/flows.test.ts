@@ -163,3 +163,14 @@ test("demo replies are legal and independent of newly published challenges", asy
   assert.equal(sampleReplies.answerSan, "Nxe5");
   assert.equal(challengeFromDraft(owner, draft, "other").replies.length, 0);
 });
+
+
+test("milestones choose the nearest unfinished goal without mutating the catalog", async () => {
+  const { nextMilestone } = await import("../src/lib/milestones");
+  const m = (id: string, current: number, target: number, earned = false) => ({id, title:id, description:"", current, target, earned});
+  const goals = [m("first",1,1,true),m("ten_moves",5,10),m("circle_builder",4,5)];
+  assert.equal(nextMilestone(goals)?.id,"circle_builder");
+  assert.deepEqual(goals.map(g=>g.id),["first","ten_moves","circle_builder"]);
+  assert.equal(nextMilestone([goals[0]]),undefined);
+  assert.equal(nextMilestone([m("a",0,1),m("b",0,5)])?.id,"a");
+});

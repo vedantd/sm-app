@@ -9,11 +9,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from .auth import actor, now
+from .achievements import public_achievements
 from .challenges import closed, own_challenge
 from .db import database
 from .errors import fail
@@ -109,18 +110,26 @@ async def follow_count(db, owner, *, incoming):
 @router.get("/public/profiles/{handle}")
 async def profile(handle: str, request: Request, db: AsyncSession = Depends(database),
                   order: Literal["recent", "popular"] = "recent", offset: int = Query(0, ge=0, le=1000)):
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     _, viewer = await actor(request, db, required=False, named=False)
     uid = viewer.id if viewer else None
     owner = await profile_for(db, handle, uid)
-    visible = public_rows(Challenge.id).where(Challenge.owner_id == owner.id).subquery()
+    visible = public_rows(Challenge.id, Challenge.game_id, Challenge.ply_index).where(Challenge.owner_id == owner.id).subquery()
     positions = int(await db.scalar(select(func.count()).select_from(visible)) or 0)
-    totals = (await db.execute(select(func.count(Attempt.id), func.count(func.distinct(Attempt.respondent_id)))
+    totals = (await db.execute(select(
+                              func.count(Attempt.id),
+                              func.count(func.distinct(Attempt.respondent_id)),
+                              func.count(func.distinct(tuple_(visible.c.game_id, visible.c.ply_index))))
+                              .select_from(Attempt)
+                              .join(visible, visible.c.id == Attempt.challenge_id)
                               .join(User, User.id == Attempt.respondent_id)
-                              .where(Attempt.challenge_id.in_(select(visible.c.id)),
-                                     Attempt.public_attempt.is_(True), User.status == "active"))).one()
+                              .where(Attempt.public_attempt.is_(True), User.status == "active"))).one()
+    # Public badges use exactly the public response population (not the owner's
+    # private progress). Counts are evaluated in the same read snapshot.
     return {"id": owner.id, "handle": owner.handle, "enabled": owner.public_profile, "own": uid == owner.id,
             "isFollowing": bool(uid and await db.get(Follow, (uid, owner.id))),
             "canFollow": bool(viewer and viewer.handle and viewer.public_profile and uid != owner.id),
+            "achievements": public_achievements(totals[2], totals[1]) if owner.public_profile else [],
             "stats": {"positions": positions, "movesReceived": totals[0], "playersReached": totals[1],
                       "followers": await follow_count(db, owner.id, incoming=True),
                       "following": await follow_count(db, owner.id, incoming=False)},

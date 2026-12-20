@@ -99,6 +99,13 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const download=a.waitForEvent("download");
     await recap.getByRole("button",{name:"Save image"}).click();
     expect((await download).suggestedFilename()).toBe("samemove-weekly-recap.png");
+    await recap.getByRole("button",{name:"Close"}).click();
+    await recap.getByRole("link",{name:"Milestones"}).click();
+    const milestones=a.getByRole("region",{name:"Your milestones"});
+    await expect(milestones.locator(".milestone-chip").filter({hasText:"First spark"})).toBeVisible();
+    await milestones.getByText("See all milestones").click();
+    await expect(milestones.getByRole("progressbar",{name:"Position maker progress"})).toHaveAttribute("value","1");
+    await a.screenshot({path:test.info().outputPath("desktop-private-milestones.png")});
     await a.goto(origin+"/responses");
     await a.getByText("Browser smoke: What would you play?",{exact:true}).click();
     await expect(a).toHaveURL(/\/responses\//);
@@ -376,6 +383,14 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(a.getByRole("region",{name:"Conversation with @"+follower.handle}).getByText("Public position reply",{exact:true})).toBeVisible();
     await a.goto(origin+"/u/"+author.handle);
     await expect(a.locator(".public-primary-stat")).toContainText("1");
+    await expect(a.getByRole("region",{name:"Public milestones"}).getByText("First spark")).toBeVisible();
+    await guest.goto(origin+"/u/"+author.handle);
+    await expect(guest.getByRole("region",{name:"Public milestones"}).getByText("First spark")).toBeVisible();
+    await expect(guest.getByText("Ten moves in",{exact:true})).toHaveCount(0);
+    await guest.screenshot({path:test.info().outputPath("guest-public-milestones.png")});
+    await b.goto(origin+"/profile");
+    await expect(b.getByRole("region",{name:"Your milestones"}).locator(".milestone-chip").filter({hasText:"First move"})).toBeVisible();
+    await b.screenshot({path:test.info().outputPath("mobile-private-milestones.png")});
     await a.screenshot({path:test.info().outputPath("desktop-public-profile.png")});
     await expect(a.getByRole("button",{name:/^1\s*Followers$/})).toBeVisible();
     await a.getByRole("button",{name:/^1\s*Followers$/}).click();
@@ -394,6 +409,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(a.getByRole("button",{name:"Publish to profile"})).toBeVisible();
     await guest.goto(origin+"/u/"+author.handle);
     await expect(guest.getByText("No public positions yet.",{exact:true})).toBeVisible();
+    await expect(guest.getByRole("region",{name:"Public milestones"})).toHaveCount(0);
   } finally {
     for(const context of contexts) await context.close().catch(()=>{});
   }

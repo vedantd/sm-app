@@ -1,4 +1,5 @@
 import { v1Request } from "./api/compat";
+import type { Achievement } from "./milestones";
 
 /** Public cards intentionally contain no answers, game IDs, notes or private audience data. */
 export type PublicPosition = {
@@ -21,6 +22,7 @@ export type PublicProfile = PublicPerson & Page<PublicPosition> & {
   own: boolean;
   isFollowing: boolean;
   canFollow: boolean;
+  achievements?: Achievement[];
   stats: { positions: number; movesReceived: number; playersReached: number; followers: number; following: number };
 };
 export type DiscoverOrder = "following" | "popular" | "recent";

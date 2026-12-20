@@ -8,6 +8,7 @@ import { useApp } from "@/lib/store";
 import { providerName } from "@/lib/imports";
 import { ProfileVisibility } from "@/components/public-social/ProfileVisibility";
 import { CopyField } from "@/components/social/Controls";
+import { PersonalMilestones } from "@/components/Milestones";
 
 export default function Profile() {
   const { user } = useApp();
@@ -19,6 +20,7 @@ export default function Profile() {
           <Rook size={64} color="violet" className="shrink-0 rounded-full border-2 border-ink bg-violet-soft p-2" />
           <div className="min-w-0"><h1 className="title !text-2xl [overflow-wrap:anywhere]">@{user?.handle}</h1><p className="sub">Your account</p></div>
         </div>
+        {user && <PersonalMilestones key={user.id} owner={user.id} />}
         {user && <ProfileVisibility key={user.id} handle={user.handle} />}
         <section className="account-section">
           <div className="flex items-center justify-between gap-2">

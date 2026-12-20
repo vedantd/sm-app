@@ -1073,3 +1073,33 @@ button.results-search { margin:0; width:min(100%,290px); }
 }
 
 @media (min-width:820px) { .personal-home-grid:has(.home-secondary:empty) { grid-template-columns:minmax(0,650px); } }
+
+/* Milestones: small, accessible badges inside the existing profile. */
+.personal-milestones { border:1px solid #d7ccbb; background:#fffdf5; border-radius:14px; padding:14px; scroll-margin-top:100px; }
+.milestone-chips { display:flex; flex-wrap:wrap; gap:7px; }
+.milestone-chip { display:flex; align-items:center; gap:7px; min-width:0; background:#fffaf0; border:1px solid #d7ccbb; border-radius:10px; padding:6px 9px; }
+.milestone-chip strong { display:block; font-size:.79rem; line-height:1.22; font-weight:800; }
+.milestone-chip small { display:block; color:#615b54; font-size:.73rem; margin-top:3px; line-height:1.25; }
+.milestone-mark { display:grid; place-items:center; flex:0 0 35px; width:35px; height:35px; font-size:1.4rem; line-height:1; color:#171717; border:1.5px solid #171717; border-radius:50%; background:#e9e5dd; font-family:system-ui,sans-serif; }
+.milestone-mark.earned { background:#c8ff3d; box-shadow:1.5px 1.5px 0 #171717; }
+.milestone-mark.earned.mark-position_maker,.milestone-mark.earned.mark-ten_moves { background:#d9cdff; }
+.milestone-mark.earned.mark-circle_builder { background:#ffe5af; }
+.milestone-mark.locked { color:#6b6358; background:#f2eee6; border-color:#d7ccbb; }
+.milestone-next { display:grid; gap:6px; border:1px solid #e0d6c4; border-radius:10px; padding:10px; background:#fffaf0; }
+.milestone-progress-item { display:flex; gap:10px; align-items:center; min-width:0; }
+.milestone-progress-body { display:grid; flex:1; gap:5px; min-width:0; }
+.milestone-progress-title { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px 9px; font-size:.80rem; }
+.milestone-progress-title span { color:#5d409a; font-size:.72rem; white-space:nowrap; font-weight:700; }
+.milestone-progress-body small { font-size:.75rem; color:#615b54; }
+.milestone-progress-body progress { width:100%; height:7px; border:0; appearance:none; overflow:hidden; border-radius:10px; background:#e8e1d6; }
+.milestone-progress-body progress::-webkit-progress-bar { background:#e8e1d6; }
+.milestone-progress-body progress::-webkit-progress-value { background:#8ab735; border-radius:10px; }
+.milestone-progress-body progress::-moz-progress-bar { background:#8ab735; border-radius:10px; }
+.milestone-details { font-size:.8rem; }
+.milestone-details summary { font-weight:800; color:#513483; cursor:pointer; padding:4px 0; }
+.milestone-all { display:grid; gap:14px; margin:12px 0; }
+.public-achievements { display:grid; gap:8px; border-top:1px solid #d7ccbb; padding-top:10px; }
+.public-achievements h2 { font-size:.89rem; font-weight:800; }
+.public-achievements .milestone-chip { flex:1 1 200px; }
+.home-recap-actions { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 12px; }
+.home-recap-actions a { font-size:.79rem; font-weight:800; color:#513483; padding:.3rem 0; }

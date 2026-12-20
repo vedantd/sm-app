@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { v1Request } from "@/lib/api/compat";
 import { hasRecap, recapMetrics, type WeeklyRecap as Recap } from "@/lib/home";
 
@@ -99,7 +100,7 @@ export function WeeklyRecap({ owner, handle }: { owner: string; handle: string }
     <div className="home-recap-stats">
       {recapMetrics(displayed).map((m,i)=><div className={"home-recap-stat stat-"+i} key={m.label}><strong>{m.value.toLocaleString()}</strong><span>{m.label}</span></div>)}
     </div>
-    {!preview?<button className="home-recap-share" onClick={()=>{setSnapshot(recap);setFile(undefined);setNotice("");setPreview(true);}}>Share my recap →</button>:
+    {!preview?<div className="home-recap-actions"><button className="home-recap-share" onClick={()=>{setSnapshot(recap);setFile(undefined);setNotice("");setPreview(true);}}>Share my recap →</button><Link href="/profile#milestones">Milestones →</Link></div>:
       <div className="home-recap-preview">
         <p className="sub">Your image shows these totals, dates and @{handle}. No friend names, games or messages.</p>
         <div className="flex flex-wrap gap-2">
