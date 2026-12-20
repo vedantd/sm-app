@@ -10,7 +10,8 @@ import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
-import { confirmMoment, heuristicTags, neutralPrompt, tagStyle } from "@/lib/moments";
+import { confirmMoment, neutralPrompt, tagStyle, whyShare } from "@/lib/moments";
+import { useRecommendedMoments } from "@/lib/use-recommended-moments";
 import { useMoments } from "@/lib/use-moments";
 import { analyzePosition } from "@/lib/engine";
 import { formatScore } from "@/lib/grading";
@@ -30,11 +31,14 @@ function deepCheck(fen: string) {
 }
 
 export default function Page({
-  params,
+  params, searchParams,
 }: {
   params: Promise<{ gameId: string }>;
+  searchParams: Promise<{ ply?: string | string[] }>;
 }) {
   const { gameId } = use(params);
+  const { ply } = use(searchParams);
+  const requested = typeof ply === "string" && /^\d+$/.test(ply) ? Number(ply) : undefined;
   const { games, draft } = useApp();
   const game = [...games, ...(v1Mode ? [] : mockGames), draft?.game].find(
     (g) => g?.id === gameId,
@@ -45,10 +49,10 @@ export default function Page({
         {v1Mode ? "Try opening a game from your library." : "Imports are saved in the tab where you opened the game."}
       </Notice>
     );
-  return <Picker key={game.id} game={game} />;
+  return <Picker key={game.id + ":" + (requested ?? "")} game={game} requested={requested} />;
 }
-function Picker({ game }: { game: Game }) {
-  const { draft, save } = useApp(),
+function Picker({ game, requested }: { game: Game; requested?: number }) {
+  const { draft, save, user } = useApp(),
     router = useRouter();
   const previous = draft?.game.id === game.id ? draft : null;
   const side = game.side === "white" ? "w" : "b";
@@ -57,13 +61,18 @@ function Picker({ game }: { game: Game }) {
     () => moves.filter((m) => m.color === side),
     [moves, side],
   );
-  const [index, setIndex] = useState(previous?.plyIndex ?? own[0]?.index ?? 0);
+  const [index, setIndex] = useState(own.some(m => m.index === requested) ? requested! : previous?.plyIndex ?? own[0]?.index ?? 0);
   const [after, setAfter] = useState(false),
     [mine, setMine] = useState(true),
     [flip, setFlip] = useState(false);
   const [error, setError] = useState("");
-  const { progress, result, failed } = useMoments(game.id + game.pgn, moves, side);
-  const suggestions = useMemo(() => result?.suggestions ?? [], [result]);
+  const cached = useRecommendedMoments(user?.id, game.id);
+  const fromServer = cached.result?.ready === true;
+  const { progress, result, failed } = useMoments(game.id + game.pgn, moves, side, !cached.loading && !fromServer);
+  const suggestions = useMemo(() => fromServer
+    ? (cached.result?.moments ?? []).filter(s => moves[s.index]?.color === side)
+    : result?.suggestions ?? [], [fromServer, cached.result, result, moves, side]);
+  const ready = fromServer || !!result;
   const marks = useMemo(
     () =>
       Object.fromEntries(
@@ -73,11 +82,12 @@ function Picker({ game }: { game: Game }) {
   );
   const [checks, setChecks] = useState<Record<number, Check>>({});
   const [openAny, setOpenAny] = useState<boolean | null>(null);
-  const anyMove = openAny ?? (failed || (!!result && !suggestions.length));
+  const anyMove = openAny ?? (failed || (ready && !suggestions.length));
   const m = moves[index];
   async function verify(i: number): Promise<Check | undefined> {
     const s = suggestions.find((x) => x.index === i);
     if (!s) return;
+    if (fromServer) return "yes";
     if (checks[i] && checks[i] !== "checking") return checks[i];
     setChecks((c) => ({ ...c, [i]: "checking" }));
     const move = moves[i];
@@ -174,7 +184,7 @@ function Picker({ game }: { game: Game }) {
         <p className="eyebrow">
           {failed
             ? "Choose any move. Automatic suggestions unavailable."
-            : result
+            : ready
             ? suggestions.length
               ? "Worth sharing"
               : "Nothing stood out. Pick any move."
@@ -184,7 +194,7 @@ function Picker({ game }: { game: Game }) {
                 : "…")}
         </p>
         {suggestions.map((s) => {
-          const check = checks[s.index];
+          const check = fromServer ? "yes" : checks[s.index];
           const downgraded = check === "no";
           const style = tagStyle[s.tag];
           const prompt = downgraded ? neutralPrompt : s;
@@ -208,15 +218,16 @@ function Picker({ game }: { game: Game }) {
               </span>
               <span className="moment-evidence">
                 <span className="moment-kicker">
-                  {heuristicTags.has(s.tag) && !downgraded ? "Rule of thumb" : "Engine says"}
+                  Why share this?
                 </span>
+                {!downgraded && <span className="block mb-1">{whyShare(s)}</span>}
                 {s.bestSan && s.bestSan !== moves[s.index].san
                   ? `${s.bestSan} ${formatScore(s.best)} was available · ${moves[s.index].san} ${formatScore(s.played)}`
                   : `${moves[s.index].san} keeps ${formatScore(s.played)}`}
                 <span className="text-ink/50">
                   {" · "}
                   {check === "yes"
-                    ? "confirmed at full depth"
+                    ? fromServer ? "cached engine search" : "confirmed by deeper search"
                     : check === "no"
                       ? "not confirmed at full depth"
                       : check === "checking"

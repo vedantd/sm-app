@@ -192,6 +192,7 @@ export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource })
                   setNames({ ...names, [source]: e.target.value });
                 }}
               />
+              {v1Mode && <span className="sub block mt-1">Saved for future game imports and private position suggestions.</span>}
             </label>
           )}
           {link?.source === "chesscom" && (

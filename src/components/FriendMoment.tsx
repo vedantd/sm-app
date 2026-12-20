@@ -5,6 +5,7 @@
  * respond (reaction, reply, send another).
  */
 import Link from "next/link";
+import { MoveComparison } from "@/components/MoveComparison";
 import { GradeBadge } from "@/components/Grades";
 import { WhyCard, WhySkeleton } from "@/components/WhyCard";
 import { useSocialAction } from "@/components/social/Controls";
@@ -60,21 +61,10 @@ export function FriendMoment({
   return (
     <section className="friend-moment" aria-label={"@" + handle + "'s move"}>
       <header className={"reveal-verdict-panel " + (v ? tones[v.tone] : "bg-white")}>
-        <div className="friend-moment-moves">
-          <div className="min-w-0">
-            <p className="eyebrow truncate" title={"@" + handle}>
-              @{handle} played
-            </p>
-            <strong className="result-move">{reply.san}</strong>
-            <GradeBadge grade={theirs} />
-          </div>
-          <span className="result-versus">vs</span>
-          <div className="min-w-0">
-            <p className="eyebrow">Your game move</p>
-            <strong className="result-move">{c.answerSan}</strong>
-            <GradeBadge grade={mine} />
-          </div>
-        </div>
+        <MoveComparison fen={c.fen} side={c.sideToMove}
+          left={{label: "@" + handle, san: reply.san, uci: reply.uci}}
+          right={{label: "Your game move", san: c.answerSan, uci: c.answerUci}} />
+        {(mine || theirs) && <div className="flex justify-around gap-2 mt-2"><GradeBadge grade={theirs} /><GradeBadge grade={mine} /></div>}
         {v ? (
           <>
             <h2 className="reveal-verdict mt-3">{v.title}</h2>

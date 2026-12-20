@@ -77,6 +77,11 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(b).toHaveURL(/\/reveal\//);
     await expect(b.getByRole("heading",{name:"Different ideas.",exact:true})).toBeVisible();
     await expect(b.getByText(/You played d4/)).toBeVisible();
+    await expect(b.getByLabel("Move comparison")).toBeVisible();
+    await expect(b.getByRole("img",{name:"Position after d4"})).toBeVisible();
+    await expect(b.getByRole("img",{name:"Position after e4"})).toBeVisible();
+    await expect(b.getByRole("button",{name:"Explore the chess analysis"})).toHaveAttribute("aria-expanded","false");
+    await b.screenshot({path:test.info().outputPath("mobile-reveal-comparison.png")});
     await b.getByRole("link",{name:"See how the game ended"}).click();
     await expect(b).toHaveURL(/\/ending\//);
     await expect(b.getByRole("button",{name:"e4",exact:true}).first()).toBeVisible();
@@ -376,4 +381,30 @@ test("public publishing, profile counts, directional follow and following feed",
   } finally {
     for(const context of contexts) await context.close().catch(()=>{});
   }
+});
+
+test("private cached moments are actionable from Inbox and Send", async ({ browser }) => {
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {accounts:{id:string;handle:string;token:string}[]};
+  const account=data.accounts[10];
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    await context.addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    const a=await context.newPage();
+    await a.goto(origin+"/inbox");
+    const shelf=a.getByRole("region",{name:"Worth sharing"});
+    await expect(shelf.getByText("Found mate")).toBeVisible();
+    await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
+    await a.goto(origin+"/games");
+    await expect(shelf.getByText("You found a mating move.",{exact:true})).toBeVisible();
+    await shelf.getByRole("link").click();
+    await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=6$/);
+    await expect(a.getByRole("button",{name:/Found mate/})).toHaveAttribute("aria-pressed","true");
+    await a.screenshot({path:test.info().outputPath("mobile-recommended-picker.png")});
+    await a.getByRole("button",{name:"Use this position"}).click();
+    await expect(a.getByPlaceholder("What would you play?")).toHaveValue("How would you finish this?");
+    await a.getByRole("button",{name:"Continue"}).click();
+    await expect(a).toHaveURL(/\/create\/share\?token=/);
+    await a.goto(origin+"/inbox");
+    await expect(shelf).toHaveCount(0);
+  } finally {await context.close();}
 });

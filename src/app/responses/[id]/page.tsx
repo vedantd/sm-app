@@ -105,11 +105,11 @@ function Results({
     results.responses[0];
   const reply = player?.reply;
   const game = useMemo(() => readGame(c.gamePgn), [c.gamePgn]);
-  const autoEngine = v1Mode && !sample && results.responses.length > 0;
+  // Compare actual moves instantly; grade only when the owner requests it.
   const local = useLocalEvaluation(
     c,
     results.responses.map((p) => p.reply.uci),
-    localEngine || autoEngine,
+    localEngine,
     reply ? [reply.uci] : [],
   );
   const ev = local.evaluation;
@@ -163,7 +163,7 @@ function Results({
       setAnalyzing(false);
     }
   }
-  const analyzingNow = analyzing || ((localEngine || autoEngine) && local.grading);
+  const analyzingNow = analyzing || (localEngine && local.grading);
   const engineFound = ev
     ? results.responses.filter((p) => found(ev.grades[p.reply.uci])).length
     : 0;
@@ -306,17 +306,17 @@ function Results({
             )}
           </div>
         )}
-        {!sample && !ev && autoEngine && !local.failed && (
+        {!sample && !ev && localEngine && local.grading && !local.failed && (
           <p className="sub animate-pulse" role="status">
             Finding the best move with Stockfish…
           </p>
         )}
-        {!sample && !ev && (!autoEngine || local.failed) && (
+        {!sample && !ev && (!localEngine || local.failed) && (
           <div className="panel flex flex-wrap items-center gap-3">
             <p className="sub flex-1" role={local.failed ? "alert" : undefined}>
               {local.failed
                 ? ENGINE_FAILED
-                : "Grade every move with Stockfish. It runs in your browser."}
+                : "Optional: explore the engine’s preferred moves."}
             </p>
             <button
               className="chip"
@@ -359,6 +359,7 @@ function Results({
                 request={request}
                 startArrows={startArrows}
                 grades={grades}
+                engineInitially={false}
               />
               <p className="sub">
                 Game result: {game.result}

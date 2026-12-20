@@ -86,8 +86,8 @@ export default function EditProfile() {
           <section className="panel space-y-4">
             <h2 className="text-lg font-extrabold">Chess usernames</h2>
             <p className="sub">
-              Optional shortcuts to your public game history. These do not
-              verify ownership or give SameMove access to your chess accounts.
+              Save a username to import recent public games and find positions worth sharing automatically.
+              Remove it to stop future checks. This does not verify ownership or give SameMove access to your chess accounts.
             </p>
             {(["chesscom", "lichess"] as const).map((p) => (
               <div key={p} className="space-y-2">

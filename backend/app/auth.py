@@ -280,7 +280,9 @@ async def edit_profile(body: ProfileBody, request: Request, db: AsyncSession = D
             if not re.fullmatch(r"[a-z0-9_-]{1,50}", value):
                 fail(422, "INVALID_CHESS_USERNAME")
             if record:
-                record.username = value
+                if record.username != value:
+                    record.username = value
+                    record.moment_sync_after = None
             else:
                 db.add(ChessHandle(user_id=user.id, provider=provider, username=value))
     try:

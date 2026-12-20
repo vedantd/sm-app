@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import Link from "next/link";
+import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { PushPrompt } from "@/components/PushPrompt";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
 import { categoryName, type TimeCategory } from "@/lib/time-control";
@@ -255,7 +256,7 @@ export default function GamesPage() {
                 {busy ? "Importing games…" : "Import my games"}
               </Button>
               {!busy && (
-                <p className="sub">Public games only. No password needed.</p>
+                <p className="sub">Public games only. Your saved username also helps us find new share-worthy positions.</p>
               )}
             </form>
           )}
@@ -278,6 +279,7 @@ export default function GamesPage() {
               More ways to import
             </Link>
           )}
+          {v1Mode && <MomentRecommendations />}
           {v1Mode && <PushPrompt context="games" />}
         </section>
         <section className="game-list">

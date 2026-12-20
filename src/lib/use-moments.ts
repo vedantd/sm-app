@@ -38,11 +38,12 @@ async function analyze(
 }
 
 /** Engine-picked shareable moments for one game, analyzed once per session. */
-export function useMoments(key: string, moves: Moment[], side: "w" | "b") {
+export function useMoments(key: string, moves: Moment[], side: "w" | "b", enabled = true) {
   const [progress, setProgress] = useState<[number, number] | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     const watch = (d: number, t: number) => setProgress([d, t]);
     watchers.set(key, watch);
@@ -59,6 +60,6 @@ export function useMoments(key: string, moves: Moment[], side: "w" | "b") {
       live = false;
       if (watchers.get(key) === watch) watchers.delete(key);
     };
-  }, [key, moves, side]);
+  }, [key, moves, side, enabled]);
   return { progress, result, failed };
 }

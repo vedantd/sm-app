@@ -1,13 +1,12 @@
 "use client";
-import { use, useMemo } from "react";
+import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { buildConversations, threadChatHref } from "@/lib/conversations";
 import { Button } from "@/components/Button";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { Logo } from "@/components/Logo";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
-import { Rook } from "@/components/Rook";
-import { Sparkle } from "@/components/Sparkles";
+import { MoveComparison } from "@/components/MoveComparison";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
 import { FriendButton } from "@/components/social/Controls";
@@ -21,124 +20,83 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
     <ChallengeAccess id={id}>
-      {(c, attempt) => attempt && <Reveal c={c} mine={attempt} />}
+      {(c, attempt) => attempt && <Reveal key={c.token} c={c} mine={attempt} />}
     </ChallengeAccess>
   );
 }
+
 function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const app = useApp();
   const chats = useMemo(() => buildConversations(app), [app]);
-  const { evaluation, grading } = useLocalEvaluation(c, [mine.uci], true, [mine.uci]);
-  const graded = !!evaluation?.grades[mine.uci];
+  const [analysis, setAnalysis] = useState(false);
+  const { evaluation, grading, failed, retry } = useLocalEvaluation(c, [mine.uci], analysis, [mine.uci]);
   const sendBack = useSendBack(c);
   const replyHref = c.threadId ? threadChatHref(chats, c.threadId, true) : undefined;
   const friendsWithOwner =
     relationship(app.friends, app.user?.id ?? "", c.owner)?.status === "accepted";
+  const same = c.answerUci === mine.uci;
+  const others = c.replies.filter(r => r.playerId !== mine.playerId && r.playerId !== c.owner);
+  const matched = others.filter(r => r.uci === mine.uci);
+  const title = same ? "Same move." : "Different ideas.";
   return (
-    <PhoneShell bg="sunburst">
-      <TopBar
-        center={<Logo />}
-        right={
-          <IconButton label="Close" href="/inbox">
-            ✕
-          </IconButton>
-        }
-      />
-      <main className="flow text-center">
-        <p className="eyebrow">{c.question}</p>
-        {graded && evaluation ? (
-          <RevealSummary c={c} e={evaluation} mine={mine} />
-        ) : (
-          <>
-            <ClassicReveal c={c} mine={mine} />
-            {grading && (
-              <p className="sub animate-pulse" role="status">
-                Grading moves…
-              </p>
-            )}
-          </>
+    <PhoneShell bg="cream" className="reveal-social-shell">
+      <TopBar center={<Logo />} right={<IconButton label="Close" href="/inbox">✕</IconButton>} />
+      <main className="flow reveal-social text-center">
+        <p className="eyebrow">Move locked in</p>
+        <header className={"reveal-social-heading " + (same ? "match" : "")}>
+          <h1 className="title"><em>{title}</em></h1>
+          <p className="font-semibold">
+            {same ? "You and @" + c.creator + " played " + mine.san + "." :
+              "You played " + mine.san + ". @" + c.creator + " played " + c.answerSan + "."}
+          </p>
+        </header>
+        <MoveComparison fen={c.fen} side={c.sideToMove}
+          left={{label:"You", san:mine.san, uci:mine.uci}}
+          right={{label:"@" + c.creator, san:c.answerSan, uci:c.answerUci}} />
+        {others.length > 0 && (
+          <section className="reveal-group-moves text-left" aria-label="Other players' moves">
+            <div className="flex flex-wrap justify-between gap-1 items-center">
+              <strong>Also played</strong>
+              {matched.length > 0 && <span className="text-xs font-bold">{matched.length} matched your move</span>}
+            </div>
+            <ul>
+              {others.map(r => <li key={r.playerId}><span>@{r.handle}</span><strong className="font-mono">{r.san}</strong>{r.uci === mine.uci && <span className="reveal-match">Same as you</span>}</li>)}
+            </ul>
+          </section>
         )}
+        {c.note && (
+          <blockquote className="reveal-note text-left">
+            <p className="eyebrow">@{c.creator}’s note</p>
+            <p className="mt-1 font-semibold">{c.note}</p>
+          </blockquote>
+        )}
+        <Link className="reveal-replay" href={"/ending/" + c.token}>
+          <span className="replay-symbol" aria-hidden>▶</span>
+          <span className="text-left flex-1"><strong>See how the game ended</strong><small>Replay the actual game</small></span>
+          <span aria-hidden>→</span>
+        </Link>
+        <div className="reveal-social-actions">
+          {replyHref && <Button href={replyHref}>Reply in chat</Button>}
+          <Button variant={replyHref ? "secondary" : "primary"} href={sendBack}>Send one back</Button>
+        </div>
         {!c.owner.startsWith("sample-") && !friendsWithOwner && (
-          <div className="flex items-center justify-center gap-2 text-sm font-bold">
+          <div className="flex items-center justify-center gap-2 text-sm font-bold flex-wrap">
             <span>Play @{c.creator} again?</span>
             <FriendButton person={{ id: c.owner, handle: c.creator }} />
           </div>
         )}
-        {c.publicListed && <Link className="text-sm font-bold underline" href={"/u/" + c.creator}>Follow @{c.creator} · View public profile</Link>}
-        <Link className="text-sm font-bold underline" href={"/ending/" + c.token}>
-          See how the game ended
-        </Link>
-        <div className="reveal-actions">
-          <Button href={sendBack}>Send one back</Button>
-          {replyHref && (
-            <Button variant="secondary" href={replyHref}>
-              Reply in chat
-            </Button>
-          )}
-        </div>
+        {c.publicListed && <Link className="text-sm font-bold underline" href={"/u/" + c.creator}>View @{c.creator}’s public profile</Link>}
+        <section className="reveal-analysis text-left">
+          <button type="button" className="reveal-analysis-toggle" aria-expanded={analysis} onClick={() => setAnalysis(v => !v)}>
+            <span>{analysis ? "Hide chess analysis" : "Explore the chess analysis"}</span><span aria-hidden>{analysis ? "−" : "+"}</span>
+          </button>
+          {analysis && <div className="reveal-analysis-body">
+            {evaluation?.grades[mine.uci] ? <RevealSummary c={c} e={evaluation} mine={mine} /> :
+              failed ? <p className="sub">Analysis unavailable. <button className="underline font-bold" onClick={retry}>Try again</button></p> :
+              <p className="sub" role="status">{grading ? "Analyzing moves on your device…" : "Chess analysis is unavailable for this position."}</p>}
+          </div>}
+        </section>
       </main>
     </PhoneShell>
-  );
-}
-
-/** Same-or-different reveal for challenges shared without engine analysis. */
-function ClassicReveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
-  const same = c.answerUci === mine.uci;
-  const friends = c.replies.filter((r) => r.playerId !== mine.playerId);
-  const match = friends.find((r) => r.uci === mine.uci);
-  const group = new Set([c.answerUci, ...c.replies.map((r) => r.uci)]);
-  const title =
-    same || match
-      ? "Same move."
-      : friends.length && group.size === c.replies.length + 1
-        ? "All different."
-        : "Different ideas.";
-  const copy = same
-    ? "You and @" + c.creator + " chose the same move."
-    : match
-      ? "You and " + match.handle + " both played " + mine.san + "."
-      : "@" + c.creator + " played " + c.answerSan + ". You played " + mine.san + ".";
-  return (
-    <>
-      <div className="relative mx-auto flex items-center gap-1">
-        <Rook size={100} className="rotate-6 animate-float" />
-        <Sparkle size={21} />
-        <Rook
-          size={100}
-          color={match && !same ? "coral" : "violet"}
-          className="-rotate-6"
-        />
-      </div>
-      <h1 className="title">
-        <em>{title}</em>
-      </h1>
-      <p className="font-semibold">{copy}</p>
-      <div className="card divide-y divide-ink/15 !py-1 text-left">
-        {[
-          ["You", mine.san],
-          [c.creator, c.answerSan],
-          ...friends.map((r) => [r.handle, r.san]),
-        ].map(([name, move], i) => (
-          <div key={i + ":" + name} className="flex items-center gap-3 py-2">
-            <Rook
-              size={32}
-              color={i === 0 ? "lime" : i === 1 ? "violet" : "coral"}
-            />
-            <strong className="flex-1">
-              {name}
-              {i === 1 && <span className="eyebrow ml-2">Original</span>}
-            </strong>
-            <span className="font-mono font-bold">{move}</span>
-          </div>
-        ))}
-      </div>
-      {!friends.length && <p className="sub">This is your shared result.</p>}
-      {c.note && (
-        <blockquote className="card card-info text-left">
-          <p className="eyebrow">@{c.creator}’s note</p>
-          <p className="mt-2 font-semibold">{c.note}</p>
-        </blockquote>
-      )}
-    </>
   );
 }

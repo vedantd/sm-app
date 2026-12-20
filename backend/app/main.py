@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError, TimeoutError as PoolTimeout
 
-from . import push
+from . import push, moments
 from .auth import router as auth
 from .config import Settings, settings
 from .db import make_database
@@ -37,9 +37,14 @@ def create_app(config: Settings):
         app.state.inflight = 0
         app.state.imports = 0
         push.configure(config, app.state.sessions)
+        worker = (asyncio.create_task(moments.run_refresher(app.state.sessions, config))
+                  if config.moments_enabled and config.environment != "test" else None)
         try:
             yield
         finally:
+            if worker:
+                worker.cancel()
+                await asyncio.gather(worker, return_exceptions=True)
             try:
                 async with asyncio.timeout(5):
                     await push.drain()
@@ -152,6 +157,7 @@ def create_app(config: Settings):
     from .games import router as games
     from .challenges import router as challenges
     app.include_router(games, prefix="/api/v1")
+    app.include_router(moments.router, prefix="/api/v1")
     app.include_router(challenges, prefix="/api/v1")
     from .social import router as social
     from .bootstrap import router as bootstrap

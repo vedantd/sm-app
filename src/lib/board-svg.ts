@@ -30,12 +30,12 @@ function piece(type: keyof typeof shapes, color: "w" | "b", x: number, y: number
   );
 }
 
-export function boardSvg(fen: string, orientation: "w" | "b" = "w") {
+export function boardSvg(fen: string, orientation: "w" | "b" = "w", highlight?: { from: string; to: string }) {
   const rows = boardFromFen(fen, orientation);
   let body = "";
   rows.forEach((row, y) =>
     row.forEach((cell, x) => {
-      body += `<rect x="${x * 100}" y="${y * 100}" width="100" height="100" fill="${(x + y) % 2 ? DARK : LIGHT}"/>`;
+      body += `<rect x="${x * 100}" y="${y * 100}" width="100" height="100" fill="${highlight && (cell.square === highlight.from || cell.square === highlight.to) ? "#d4ff45" : (x + y) % 2 ? DARK : LIGHT}"/>`;
       if (cell.piece) body += piece(cell.piece.type, cell.piece.color, x, y);
     }),
   );

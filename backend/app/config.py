@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     provider_user_agent: str
     max_inflight: int = Field(default=24, ge=4, le=100)
     max_imports: int = Field(default=3, ge=1, le=8)
+    moments_enabled: bool = True
+    moments_engine_path: str = "/usr/games/stockfish"
     # Web push is disabled unless all three are configured.
     vapid_public_key: str = ""
     vapid_private_key: SecretStr = SecretStr("")

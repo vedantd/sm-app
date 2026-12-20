@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index,
     Integer, String, Text, UniqueConstraint, Uuid, func, text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -69,6 +70,7 @@ class ChessHandle(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     provider: Mapped[str] = mapped_column(String(12), primary_key=True)
     username: Mapped[str] = mapped_column(String(50))
+    moment_sync_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (CheckConstraint("provider IN ('chesscom','lichess')", name="handle_provider"),)
 
 
@@ -100,6 +102,15 @@ class Game(Base, Timestamped):
         CheckConstraint("selected_side IN ('w','b')", name="game_side"),
         CheckConstraint("result IN ('1-0','0-1','1/2-1/2')", name="finished_result"),
     )
+
+
+class GameMomentScan(Base):
+    """Owner-private, versioned results; empty results are cached too."""
+    __tablename__ = "game_moment_scans"
+    game_id: Mapped[UUID] = mapped_column(ForeignKey("imported_games.id", ondelete="CASCADE"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    suggestions: Mapped[list] = mapped_column(JSONB)
 
 
 class Draft(Base):

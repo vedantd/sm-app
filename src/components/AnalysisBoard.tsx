@@ -45,6 +45,7 @@ export function AnalysisBoard({
   menu,
   keys = true,
   label = "Analysis board",
+  engineInitially = true,
 }: {
   fen: string;
   orientation: "w" | "b";
@@ -61,6 +62,7 @@ export function AnalysisBoard({
   /** Respond to Left/Right arrow keys. */
   keys?: boolean;
   label?: string;
+  engineInitially?: boolean;
 }) {
   const [active, setActive] = useState<string | undefined>(initial ?? presets[0]?.id);
   const [custom, setCustom] = useState<string[] | null>(null);
@@ -68,7 +70,7 @@ export function AnalysisBoard({
   const [playTo, setPlayTo] = useState<number | null>(null);
   const [pulse, setPulse] = useState(0);
   const [flip, setFlip] = useState(false);
-  const [engine, setEngine] = useState(true);
+  const [engine, setEngine] = useState(engineInitially);
   const [seen, setSeen] = useState(request?.n);
 
   function load(id?: string) {

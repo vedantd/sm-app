@@ -1,0 +1,188 @@
+"""Private recommendations and a small, restart-safe background refresher."""
+import asyncio
+import logging
+from datetime import timedelta
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import exists, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .auth import actor, now
+from .db import database
+from .errors import fail
+from .games import PLAYED
+from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User
+from .moment_engine import VERSION, scan_game
+from .providers import chesscom_import, lichess_import
+
+router = APIRouter()
+log = logging.getLogger("uvicorn.error")
+RECENT_GAMES = 3
+SYNC_INTERVAL = timedelta(hours=6)
+LEASE = timedelta(minutes=10)
+
+
+async def claim_handle(sessions):
+    """Reserve one account/provider. Never keep a DB transaction open over I/O."""
+    async with sessions() as db:
+        handle = await db.scalar(
+            select(ChessHandle).join(User, User.id == ChessHandle.user_id)
+            .where(User.status == "active", User.handle.is_not(None),
+                   or_(ChessHandle.moment_sync_after.is_(None), ChessHandle.moment_sync_after <= now()),
+                   exists(select(Session.id).where(Session.user_id == User.id, Session.revoked_at.is_(None),
+                          Session.expires_at > now(), Session.last_seen_at > now() - timedelta(days=7))))
+            .order_by(ChessHandle.moment_sync_after.asc().nulls_first(), ChessHandle.user_id, ChessHandle.provider)
+            .limit(1).with_for_update(of=ChessHandle, skip_locked=True)
+        )
+        if not handle:
+            return None
+        lease = now() + LEASE
+        handle.moment_sync_after = lease
+        claim = (handle.user_id, handle.provider, handle.username, lease)
+        await db.commit()
+        return claim
+
+
+async def current_handle(db, claim):
+    uid, provider, username, lease = claim
+    user = await db.scalar(select(User).where(User.id == uid, User.status == "active").with_for_update())
+    if not user:
+        return None
+    # Same lock ordering as profile edits and imports. Check identity *and*
+    # reservation so unlink/relink, account deletion or a stale worker cannot publish.
+    handle = await db.scalar(select(ChessHandle).where(ChessHandle.user_id == uid,
+                            ChessHandle.provider == provider).with_for_update())
+    if not handle or handle.username != username or handle.moment_sync_after != lease or lease <= now():
+        return None
+    return handle
+
+
+async def refresh_handle(sessions, config, claim):
+    uid, provider, username, _ = claim
+    delay = SYNC_INTERVAL
+    try:
+        fetch = chesscom_import if provider == "chesscom" else lichess_import
+        rows, _, _ = await fetch(username, config.provider_user_agent, RECENT_GAMES)
+        jobs = []
+        async with sessions() as db:
+            if not await current_handle(db, claim):
+                return
+            for row in rows[:RECENT_GAMES]:
+                # Providers validate a completed game and player's participation.
+                if not row.get("source_verified") or not row.get("external_key"):
+                    continue
+                game = await db.scalar(select(Game).where(Game.owner_id == uid, Game.provider == provider,
+                                       Game.external_key == row["external_key"], Game.selected_side == row["selected_side"]))
+                if game is None:
+                    game = Game(owner_id=uid, provider=provider, imported_for=username, **row)
+                    db.add(game)
+                    await db.flush()
+                # Background import must not resurrect a game manually hidden by its owner.
+                if game.hidden_at or game.imported_for != username:
+                    continue
+                scan = await db.get(GameMomentScan, game.id)
+                if not scan or scan.version != VERSION:
+                    jobs.append((game.id, game.replay_pgn, game.selected_side))
+            await db.commit()
+        for gid, pgn, side in jobs:
+            # Avoid starting expensive scans after unlink/delete.
+            async with sessions() as db:
+                if not await current_handle(db, claim):
+                    return
+            suggestions = await scan_game(config.moments_engine_path, pgn, side)
+            async with sessions() as db:
+                if not await current_handle(db, claim):
+                    return
+                game = await db.get(Game, gid)
+                if not game or game.hidden_at or game.owner_id != uid:
+                    continue
+                existing = await db.get(GameMomentScan, gid)
+                if not existing:
+                    db.add(GameMomentScan(game_id=gid, version=VERSION, scanned_at=now(), suggestions=suggestions))
+                elif existing.version != VERSION:
+                    existing.version, existing.scanned_at, existing.suggestions = VERSION, now(), suggestions
+                await db.commit()
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        # Back off even for malformed or nonexistent provider usernames. No
+        # username, PGN, credentials or exception details in application logs.
+        delay = timedelta(hours=1)
+        log.warning("moment_refresh_failed error_type=%s", type(exc).__name__)
+    async with sessions() as db:
+        handle = await current_handle(db, claim)
+        if handle:
+            handle.moment_sync_after = now() + delay
+            await db.commit()
+
+
+async def run_refresher(sessions, config):
+    """One fixed-budget engine job at a time per Railway API process."""
+    while True:
+        try:
+            claim = await claim_handle(sessions)
+            if claim:
+                await refresh_handle(sessions, config, claim)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("moment_worker_failed error_type=%s", type(exc).__name__)
+        # Avoid an unbounded provider-call loop even when many accounts are due.
+        await asyncio.sleep(20)
+
+
+def owner_games(uid):
+    return (
+        select(Game, GameMomentScan)
+        .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
+              (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
+        .join(GameMomentScan, GameMomentScan.game_id == Game.id)
+        .where(Game.owner_id == uid, Game.hidden_at.is_(None), GameMomentScan.version == VERSION)
+    )
+
+
+@router.get("/moments")
+async def list_moments(request: Request, gameId: UUID | None = None, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    query = owner_games(user.id)
+    if gameId:
+        query = query.where(Game.id == gameId)
+    else:
+        query = query.order_by(PLAYED.desc(), Game.id.desc()).limit(6)
+    rows = (await db.execute(query)).all()
+    # Owner-only; suppress moments already converted to a challenge, including
+    # shared through any audience or closed later. Never consult public feeds.
+    published = set()
+    if rows:
+        published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
+                           .where(Challenge.owner_id == user.id, Challenge.game_id.in_([g.id for g, _ in rows])))).all())
+    items = []
+    for game, scan in rows:
+        for item in scan.suggestions:
+            if (game.id, item["index"]) in published:
+                continue
+            opponent = game.black_name if game.selected_side == "w" else game.white_name
+            items.append({**item, "gameId": game.id, "opponent": opponent, "provider": game.provider,
+                          "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None})
+    items.sort(key=lambda item: -item["impact"])
+    return {"ready": bool(rows), "moments": items[:3]}
+
+
+class DismissBody(BaseModel):
+    gameId: UUID
+    index: int = Field(ge=0, le=160)
+
+
+@router.post("/moments/dismiss", status_code=204)
+async def dismiss_moment(body: DismissBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    row = (await db.execute(owner_games(user.id).where(Game.id == body.gameId)
+                            .with_for_update(of=GameMomentScan))).first()
+    if not row:
+        fail(404, "NOT_FOUND")
+    _, scan = row
+    scan.suggestions = [item for item in scan.suggestions if item["index"] != body.index]
+    await db.commit()
+    return Response(status_code=204)

@@ -86,7 +86,7 @@ test("finding the only move and punishing a blunder are worth sharing", () => {
     [2, [{ uci: "d1h5", san: "Qh5", cp: 250 }, { uci: "g1f3", san: "Nf3", cp: 240 }]],
   ]);
   assert.equal(punish.tag, "punish");
-  assert.match(punish.note, /found Qh5/);
+  assert.match(punish.note, /played Qh5/);
 });
 
 test("quiet games suggest nothing; ranking keeps the strongest first", () => {

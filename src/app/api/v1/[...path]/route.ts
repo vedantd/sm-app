@@ -25,6 +25,8 @@ const routes: [RegExp, string[]][] = [
   [/^compat\/actions\/[A-Za-z]+$/, ["POST"]],
   [/^me\/username$/, ["PUT"]],
   [/^games$/, ["GET"]],
+  [/^moments$/, ["GET"]],
+  [/^moments\/dismiss$/, ["POST"]],
   [/^games\/import$/, ["POST"]],
   [new RegExp(`^games/${UUID}$`), ["GET", "DELETE"]],
   [/^draft$/, ["GET", "PUT", "DELETE"]],

@@ -33,6 +33,7 @@ export type Suggestion = {
   best: number;
   played: number;
   bestSan?: string;
+  reason?: string;
 };
 type Score = { cp?: number; mate?: number };
 
@@ -46,7 +47,7 @@ export const tagStyle: Record<
   blunder: { label: "Blunder", glyph: "??", color: "#ca3431" },
   mistake: { label: "Mistake", glyph: "?", color: "#e58f2a" },
   sacrifice: { label: "Possible sacrifice", glyph: "!?", color: "#26c2a3" },
-  onlyMove: { label: "Only move", glyph: "!", color: "#5c8bd6" },
+  onlyMove: { label: "Standout move", glyph: "!", color: "#5c8bd6" },
   punish: { label: "Punish it", glyph: "★", color: "#5fb846" },
 };
 
@@ -86,35 +87,35 @@ const copy: Record<
 > = {
   missedMate: (san) => ({
     question: "There’s a mate here. Find it.",
-    note: `I had mate and played ${san}. Don’t tell anyone.`,
+    note: `I played ${san}.`,
   }),
   foundMate: (san) => ({
     question: "Mate is on the board. Find it.",
-    note: `${san}. Saw it, played it.`,
+    note: `I played ${san}.`,
   }),
   missedWin: (san) => ({
     question: "I was winning here. What’s the move?",
-    note: `I played ${san} and let it slip.`,
+    note: `I played ${san}.`,
   }),
   blunder: (san) => ({
     question: "I blundered here. What should I have played?",
-    note: `Yeah… ${san}. I saw it one move too late.`,
+    note: `I played ${san}.`,
   }),
   mistake: (san) => ({
     question: "What did I miss?",
-    note: `${san} felt fine at the time.`,
+    note: `I played ${san}.`,
   }),
   sacrifice: (san) => ({
     question: "I sacked here. Would you?",
     note: `${san}! The engine approves.`,
   }),
   onlyMove: (san) => ({
-    question: "Only one move holds. Find it.",
-    note: `I found ${san}. Your turn.`,
+    question: "What move holds up here?",
+    note: `I played ${san}.`,
   }),
   punish: (san, found) => ({
     question: "They just blundered. Punish it.",
-    note: found ? `I found ${san}. Did you?` : `I played ${san}. Missed it.`,
+    note: found ? `I played ${san}. Did you?` : `I played ${san}.`,
   }),
 };
 
@@ -226,5 +227,20 @@ export function confirmMoment(
       return isBest && gap >= 15;
     case "punish":
       return best >= 200;
+  }
+}
+
+/** Explain the value of comparing moves without implying a shallow search is exact. */
+export function whyShare(s: Suggestion) {
+  if (s.reason) return s.reason;
+  switch (s.tag) {
+    case "foundMate": return "A mating opportunity you spotted. See if friends find it too.";
+    case "missedMate": return "The quick search found a mating opportunity you may have missed.";
+    case "missedWin": return "A possible turning point: another move may keep a winning position.";
+    case "blunder": return "The evaluation shifts substantially here. Compare what your friends choose.";
+    case "mistake": return "A decision where another move may keep more of your advantage.";
+    case "sacrifice": return "A piece may be left en prise, but the search still likes the move.";
+    case "onlyMove": return "The top choice stands out from the alternatives in this search.";
+    case "punish": return "Your opponent may have left an opportunity for a strong reply.";
   }
 }

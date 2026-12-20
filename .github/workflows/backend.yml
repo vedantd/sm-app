@@ -35,6 +35,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.13.15"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends stockfish && test -x /usr/games/stockfish
       - run: uv sync --locked
       - run: uv run --locked alembic upgrade head
       - run: uv run --locked alembic check
