@@ -22,6 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: title },
     description,
     alternates: { canonical: url },
+    ...(p.positions === 0 ? { robots: { index: false, follow: false } } : {}),
     openGraph: { title, description, url, type: "profile", siteName: "SameMove" },
     twitter: { card: "summary_large_image", title, description },
   };

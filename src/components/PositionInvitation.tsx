@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
+import { publicProfileHref } from "@/lib/public-social";
 import { useApp } from "@/lib/store";
 import { buildConversations, chatUrl } from "@/lib/conversations";
 import { InAppNotice } from "@/components/InAppNotice";
@@ -188,7 +190,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
 
         <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
           <p className="truncate font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-            @{challenge.creator}
+            {v1Mode && !challenge.owner.startsWith("sample-") ? <Link href={publicProfileHref(challenge.creator)} className="underline underline-offset-2">@{challenge.creator}</Link> : "@"+challenge.creator}
             {challenge.audience && challenge.audience !== "Personal chat" ? " · " + challenge.audience : ""}
           </p>
           <p className="text-[18px] font-extrabold text-ink">{challenge.question}</p>

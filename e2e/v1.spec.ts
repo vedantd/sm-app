@@ -323,6 +323,13 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const sent=await api(0,"/challenges/"+challenge+"/shares",{targetUserIds:[friend.id]});
     expect(sent.alreadyPlayed).toEqual([]);
     const b=await contexts[1].newPage();
+    await b.goto(origin+"/people");
+    await b.getByRole("link",{name:"@"+sender.handle,exact:true}).click();
+    await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();
+    await expect(b.getByRole("link",{name:"Open chat"})).toBeVisible();
+    await b.getByRole("button",{name:"Follow",exact:true}).click();
+    await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
+    await b.screenshot({path:test.info().outputPath("mobile-friend-profile.png")});
     await b.goto(origin+"/home");
     await expect(b.getByRole("region",{name:"Your turn"}).getByRole("link").filter({hasText:"Play"})).toBeVisible();
     await b.screenshot({path:test.info().outputPath("mobile-personal-home.png")});
@@ -374,6 +381,9 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const senderPage=await contexts[0].newPage();
     await senderPage.goto(origin+"/responses/"+challenge);
     await expect(senderPage.getByText("d4",{exact:true}).first()).toBeVisible();
+    await expect(senderPage.locator(".result-status-new").first()).toBeVisible();
+    await senderPage.goto(origin+"/responses");
+    await expect(senderPage.getByRole("article").filter({hasText:"Direct puzzle"}).locator(".result-status-played")).toBeVisible();
     // An old notification URL is also green, but the locked board cannot be replayed.
     await b.goto(origin+"/play/"+directToken);
     await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
@@ -403,6 +413,18 @@ test("public publishing, profile counts, directional follow and following feed",
     const {games}=await api(0,"/games/import","POST",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
     const {id:challenge}=await api(0,"/challenges","POST",{gameId:games[0].id,plyIndex:0,question:"Public browser puzzle",note:"private until played"},"browser-public-"+author.id);
     const [a,b,guest]=await Promise.all(contexts.map(c=>c.newPage()));
+    // Fresh users have a profile, without publishing a game or opting in.
+    await guest.goto(origin+"/u/"+follower.handle);
+    await expect(guest.getByText("No public positions yet.",{exact:true})).toBeVisible();
+    await expect(guest.getByRole("link",{name:"Sign in to follow"})).toBeVisible();
+    await b.goto(origin+"/people");
+    await b.getByPlaceholder("@username").fill(author.handle);
+    await b.getByRole("button",{name:"Find player"}).click();
+    await expect(b).toHaveURL(origin+"/people/"+author.handle);
+    await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();
+    await expect(b.getByRole("link",{name:"View public profile"})).toHaveCount(0);
+    await b.getByRole("button",{name:"Follow",exact:true}).click();
+    await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
     await a.getByRole("button",{name:"Publish to profile"}).click();
     await a.getByRole("button",{name:"Confirm public publish"}).click();
@@ -417,16 +439,16 @@ test("public publishing, profile counts, directional follow and following feed",
     expect(profileCard).toContain(`<meta property="og:title" content="@${author.handle} on SameMove"`);
     expect(profileCard).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/u\/[a-z0-9_]+\/opengraph-image/);
     expect(profileCard).not.toContain("noindex");
+
     const profileImage=await guest.request.get(origin+"/u/"+author.handle+"/opengraph-image");
     expect(profileImage.headers()["content-type"]).toBe("image/png");
     expect(await (await guest.request.get(origin+"/u/nobody_here_404",bot)).text()).toContain('<meta name="robots" content="noindex, nofollow"');
     await a.goto(origin+"/u/"+author.handle);
     await expect(a.getByRole("button",{name:"Share profile"})).toBeVisible();
     await b.goto(origin+"/profile");
-    await b.getByRole("button",{name:"Enable public profile"}).click();
-    await expect(b.getByRole("link",{name:"View public profile"})).toBeVisible();
+    await expect(b.getByRole("link",{name:"Open profile"})).toBeVisible();
+    await expect(b.getByRole("button",{name:"Enable public profile"})).toHaveCount(0);
     await b.goto(origin+"/u/"+author.handle);
-    await b.getByRole("button",{name:"Follow",exact:true}).click();
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await b.goto(origin+"/discover");
     await expect(b.getByRole("button",{name:"Following",exact:true})).toHaveAttribute("aria-pressed","true");

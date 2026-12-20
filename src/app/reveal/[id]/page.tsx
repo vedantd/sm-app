@@ -15,6 +15,8 @@ import { useApp } from "@/lib/store";
 import { useLocalEvaluation } from "@/lib/use-local-evaluation";
 import { useSendBack } from "@/lib/use-send-back";
 import { relationship } from "@/lib/social-types";
+import { v1Mode } from "@/lib/api/compat";
+import { publicProfileHref } from "@/lib/public-social";
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -34,6 +36,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const replyHref = c.threadId ? threadChatHref(chats, c.threadId, true) : undefined;
   const friendsWithOwner =
     relationship(app.friends, app.user?.id ?? "", c.owner)?.status === "accepted";
+  const creator = v1Mode && !c.owner.startsWith("sample-") ? <Link className="underline underline-offset-2" href={publicProfileHref(c.creator)}>@{c.creator}</Link> : "@"+c.creator;
   const same = c.answerUci === mine.uci;
   const others = c.replies.filter(r => r.playerId !== mine.playerId && r.playerId !== c.owner);
   const matched = others.filter(r => r.uci === mine.uci);
@@ -46,8 +49,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         <header className={"reveal-social-heading " + (same ? "match" : "")}>
           <h1 className="title"><em>{title}</em></h1>
           <p className="font-semibold">
-            {same ? "You and @" + c.creator + " played " + mine.san + "." :
-              "You played " + mine.san + ". @" + c.creator + " played " + c.answerSan + "."}
+            {same ? <>You and {creator} played {mine.san}.</> : <>You played {mine.san}. {creator} played {c.answerSan}.</>}
           </p>
         </header>
         <MoveComparison fen={c.fen} side={c.sideToMove}
@@ -95,7 +97,6 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
             <FriendButton person={{ id: c.owner, handle: c.creator }} />
           </div>
         )}
-        {c.publicListed && <Link className="text-sm font-bold underline" href={"/u/" + c.creator}>View @{c.creator}’s public profile</Link>}
       </main>
     </PhoneShell>
   );

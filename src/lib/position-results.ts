@@ -100,3 +100,14 @@ export function positionResults(c: ChallengeView) {
 export function audienceLabel(d: PositionDestination) {
   return d.kind === "direct" ? "Direct" : d.kind === "circle" ? d.name : "Link";
 }
+/** Use a consistent lifecycle status independently of unread response count. */
+export type ResultStatus = "new" | "waiting" | "seen" | "played" | "link" | "unshared" | "inactive" | "closed";
+export function resultStatus(r: ReturnType<typeof positionResults>): ResultStatus {
+  if (r.closed) return "closed";
+  if (r.notShared) return "unshared";
+  if (r.unread) return "new";
+  if (r.waiting.length) return "waiting";
+  if (r.responses.length) return "played";
+  if (r.openLink) return "link";
+  return "inactive";
+}

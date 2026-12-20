@@ -58,7 +58,7 @@ async def challenge_view(db,c,uid,s=None,d=None):
     if s:
         result.update(audience=await audience(db,s),canonicalId=c.id,shareId=s.id,accepted=bool(d or own),
             alreadyPlayed=bool(d and d.attempt_id))
-        if s.kind=="link" and c.listed_at and owner.public_profile and await active_share(db,s,c,uid):result["publicListed"]=True
+        if s.kind=="link" and c.listed_at and await active_share(db,s,c,uid):result["publicListed"]=True
         if visible and d and d.thread_id:result["threadId"]=d.thread_id
         if s.kind=="group":
             ds=(await db.scalars(select(Delivery).where(Delivery.share_id==s.id,Delivery.revoked_at.is_(None)))).all()
@@ -70,7 +70,7 @@ async def challenge_view(db,c,uid,s=None,d=None):
         shares=(await db.scalars(select(Share).where(Share.challenge_id==c.id))).all()
         link=next((s for s in shares if s.kind=="link" and not s.revoked_at),None)
         if link:result["linkId"]=link.id
-        result["publicListed"]=bool(link and c.listed_at and owner.public_profile and await active_share(db,link,c,uid))
+        result["publicListed"]=bool(link and c.listed_at and await active_share(db,link,c,uid))
         stats=await link_stats(db,[sh.id for sh in shares if sh.kind=="link"])
         if stats:result["linkStats"]=stats
         if not s:

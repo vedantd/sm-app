@@ -67,7 +67,8 @@ const map: Record<string, [string, ErrorAction?]> = {
 
   INVALID_HANDLE: ["Usernames use 3–20 letters, numbers or underscores."],
   HANDLE_TAKEN: ["That username is taken."],
-  PUBLIC_PROFILE_REQUIRED: ["Enable your public profile before following someone."],
+  PUBLIC_PROFILE_REQUIRED: ["A profile must be available to follow."],
+  PUBLIC_PROFILE_ALWAYS_ON: ["SameMove profiles are public. You can remove individual positions from your profile."],
   FOLLOW_LIMIT: ["You can follow up to 1,000 people during the beta."],
   FRIENDS_ONLY: ["You can only do that with friends."],
   FRIEND_LIMIT: ["You’ve reached the friend limit."],

@@ -26,9 +26,12 @@ async def test_public_profiles_following_and_attribution(app):
     async with client(app) as a, client(app) as b, client(app) as c, client(app) as d, client(app) as guest:
         owner, prior, responder, private = [await login(x, name, name) for x, name in zip((a,b,c,d), names)]
         path = "/api/v1/public/profiles/" + names[0]
-        assert (await guest.get(path)).status_code == 404
-        assert (await a.get(path)).json()["enabled"] is False
-        assert (await guest.get("/api/v1/public/people?q="+names[0])).json()["items"] == []
+        new_profile = (await guest.get(path)).json()
+        assert new_profile["enabled"] is True
+        assert new_profile["items"] == [] and all(v == 0 for v in new_profile["stats"].values())
+        assert (await a.get(path)).json()["enabled"] is True
+        assert (await guest.get("/api/v1/public/people?q="+names[0])).json()["items"] == [{"id":owner,"handle":names[0]}]
+        assert (await c.get(path)).json()["canFollow"] is True
         game = (await a.post("/api/v1/games/import", json={"mode":"pgn","provider":"chesscom","username":"alice","pgn":PGN})).json()["games"][0]
         body = {"gameId":game["id"], "plyIndex":2, "question":"Public test "+suffix, "note":"SECRET_PRIVATE_NOTE"}
         pub = await a.post("/api/v1/challenges", json=body, headers={"Idempotency-Key":"public-"+suffix})
@@ -41,7 +44,7 @@ async def test_public_profiles_following_and_attribution(app):
         # Existing links remain unlisted, even with an attempt.
         assert (await b.post(play + "/accept")).status_code == 200
         assert (await b.post(play + "/attempts", json={"uci":"g1f3"})).status_code == 200
-        assert (await guest.get(path)).status_code == 404
+        assert (await guest.get(path)).json()["items"] == []
         assert (await guest.put(listing)).status_code == 401
         assert (await b.put(listing)).status_code == 404
         assert (await a.put(listing)).json() == {"listed": True, "shareId": sid}
@@ -56,8 +59,6 @@ async def test_public_profiles_following_and_attribution(app):
         assert (await guest.get(play)).json()["state"] == "preview"
         assert (await b.post(play+"/accept")).json()["share"]["state"] == "reveal"
         assert (await guest.get(path)).json()["stats"]["movesReceived"] == 0
-        assert (await c.put(path+"/follow")).status_code == 409
-        assert (await c.put("/api/v1/me/public-profile", json={"enabled":True})).status_code == 200
         assert (await c.put(path+"/follow")).status_code == 200
         assert (await c.put(path+"/follow")).status_code == 200
         assert (await guest.get(path)).json()["stats"]["followers"] == 1
@@ -109,17 +110,15 @@ async def test_public_profiles_following_and_attribution(app):
         assert (await guest.get(path)).json()["stats"]["followers"]==0
         async with app.state.sessions() as db:
             assert await db.get(Follow, (UUID(responder),UUID(owner))) is None
-        # Opting out makes the profile inaccessible; it does not revoke shared links.
-        assert (await d.put("/api/v1/me/public-profile",json={"enabled":True})).status_code==200
+        # No profile opt-in: even a new follower can follow directly. Legacy
+        # opt-out requests must not delete follows or remove published positions.
         assert (await d.put(path+"/follow")).status_code==200
         assert (await guest.get(path)).json()["stats"]["followers"]==1
-        assert (await a.put("/api/v1/me/public-profile",json={"enabled":False})).status_code==200
-        assert (await guest.get(path)).status_code==404
+        assert (await a.put("/api/v1/me/public-profile",json={"enabled":False})).status_code==409
+        assert (await guest.get(path)).json()["stats"]["positions"]==1
+        assert (await guest.get(path)).json()["stats"]["followers"]==1
         assert (await guest.get(play)).status_code==200
-        assert (await a.put("/api/v1/me/public-profile",json={"enabled":True})).status_code==200
-        assert (await guest.get(path)).json()["stats"]["positions"]==0
-        assert (await guest.get(path)).json()["stats"]["followers"]==0
-        assert (await a.put(listing)).status_code==200
+        assert (await a.put("/api/v1/me/public-profile",json={"enabled":True})).json()=={"enabled":True}
         assert (await a.delete(link_path)).status_code==204
         assert (await guest.get(path)).json()["stats"]["positions"]==0
         new_sid=(await a.post(link_path)).json()["shareId"]
@@ -155,8 +154,6 @@ async def test_public_concurrency_distinct_players_and_account_deletion(app):
         assert (await c.delete(first_listing)).status_code == 404
         assert (await guest.put(profile_path + "/follow")).status_code == 401
         assert (await a.put(profile_path + "/follow")).status_code == 422
-        for x in (b, c):
-            assert (await x.put("/api/v1/me/public-profile", json={"enabled":True})).status_code == 200
         csrf = b.headers.pop("x-csrf-token")
         assert (await b.put(profile_path + "/follow")).status_code == 403
         b.headers["x-csrf-token"] = csrf

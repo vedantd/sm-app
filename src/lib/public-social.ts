@@ -42,6 +42,3 @@ export const changeFollow = (handle: string, following: boolean) =>
   v1Request(`${profilePath(handle)}/follow`, following ? "PUT" : "DELETE");
 export const changeListing = (id: string, listed: boolean) =>
   v1Request(`/challenges/${encodeURIComponent(id)}/listing`, listed ? "PUT" : "DELETE");
-export const profileVisibility = () => v1Request<{ enabled: boolean }>("/me/public-profile");
-export const changePublicVisibility = (enabled: boolean) =>
-  v1Request<{ enabled: boolean }>("/me/public-profile", "PUT", { enabled });

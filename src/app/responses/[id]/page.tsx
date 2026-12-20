@@ -23,6 +23,8 @@ import { analyzePosition } from "@/lib/engine";
 import { explainLine } from "@/lib/explain";
 import { found, gradeStyle, type GradeLabel } from "@/lib/grading";
 import { EvalChart, GradeBadge } from "@/components/Grades";
+import { ResultStatusPill } from "@/components/ResultStatus";
+import { publicProfileHref } from "@/lib/public-social";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import { SharedWith, WaitingList } from "@/components/PositionAudience";
 import {
@@ -251,7 +253,7 @@ function Results({
                 {c.moveNumber} · {c.sideToMove === "w" ? "White" : "Black"}
               </span>
               {results.closed && (
-                <span className="pill">Closed</span>
+                <ResultStatusPill status="closed" />
               )}
             </div>
             <h1 className="title">{c.question}</h1>
@@ -430,9 +432,7 @@ function Results({
                         @{p.person.handle}
                       </span>
                       {(newPlayers.has(p.person.id) || !p.reply.read) && (
-                        <span className="pill pill-new">
-                          New
-                        </span>
+                        <ResultStatusPill status="new" label="New" />
                       )}
                     </div>
                     <p className="position-meta">
@@ -477,6 +477,7 @@ function Results({
               {!sample && player && (
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <FriendButton person={player.person} />
+                  {v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}> @{player.person.handle}</Link>}
                   {results.responses.length > 1 && (
                     <Link
                       className="results-text-link"

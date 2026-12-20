@@ -1,4 +1,4 @@
-"""Opt-in public social layer. Never serialize private game or attempt data.
+"""Public profiles and explicitly listed positions. Never serialize private game or attempt data.
 
 The existing link token remains the play destination. Listing/unlisting does not
 change the one-attempt or friend/group permission model. Public engagement is
@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import delete, exists, func, or_, select, text, tuple_, update
+from sqlalchemy import delete, exists, func, or_, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -45,7 +45,7 @@ def public_conditions():
         Challenge.listed_at.is_not(None), Challenge.closed_at.is_(None),
         or_(Challenge.expires_at.is_(None), Challenge.expires_at > now()),
         Share.kind == "link", Share.revoked_at.is_(None),
-        User.public_profile.is_(True), User.status == "active", User.handle.is_not(None),
+        User.status == "active", User.handle.is_not(None),
     )
 
 
@@ -94,7 +94,7 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
 
 async def profile_for(db, handle, uid):
     owner = await db.scalar(select(User).where(User.handle == handle.lower(), User.status == "active"))
-    if (not owner or (not owner.public_profile and uid != owner.id)
+    if (not owner
             or (uid is not None and await blocked(db, uid, owner.id))):
         fail(404, "NOT_FOUND")
     return owner
@@ -104,7 +104,7 @@ async def follow_count(db, owner, *, incoming):
     peer = Follow.follower_id if incoming else Follow.followed_id
     anchor = Follow.followed_id if incoming else Follow.follower_id
     return int(await db.scalar(select(func.count()).select_from(Follow).join(User, User.id == peer)
-                               .where(anchor == owner, User.status == "active", User.public_profile.is_(True))) or 0)
+                               .where(anchor == owner, User.status == "active", User.handle.is_not(None))) or 0)
 
 
 @router.get("/public/profiles/{handle}")
@@ -126,10 +126,10 @@ async def profile(handle: str, request: Request, db: AsyncSession = Depends(data
                               .where(Attempt.public_attempt.is_(True), User.status == "active"))).one()
     # Public badges use exactly the public response population (not the owner's
     # private progress). Counts are evaluated in the same read snapshot.
-    return {"id": owner.id, "handle": owner.handle, "enabled": owner.public_profile, "own": uid == owner.id,
+    return {"id": owner.id, "handle": owner.handle, "enabled": True, "own": uid == owner.id,
             "isFollowing": bool(uid and await db.get(Follow, (uid, owner.id))),
-            "canFollow": bool(viewer and viewer.handle and viewer.public_profile and uid != owner.id),
-            "achievements": public_achievements(totals[2], totals[1]) if owner.public_profile else [],
+            "canFollow": bool(viewer and viewer.handle and uid != owner.id),
+            "achievements": public_achievements(totals[2], totals[1]),
             "stats": {"positions": positions, "movesReceived": totals[0], "playersReached": totals[1],
                       "followers": await follow_count(db, owner.id, incoming=True),
                       "following": await follow_count(db, owner.id, incoming=False)},
@@ -146,7 +146,7 @@ async def network(handle: str, direction: Literal["followers", "following"], req
     anchor = Follow.followed_id if incoming else Follow.follower_id
     peer = Follow.follower_id if incoming else Follow.followed_id
     rows = (await db.execute(select(User.id, User.handle).select_from(Follow).join(User, User.id == peer)
-              .where(anchor == owner.id, User.public_profile.is_(True), User.status == "active",
+              .where(anchor == owner.id, User.status == "active",
                      User.handle.is_not(None), visible_to(uid, User.id))
               .order_by(Follow.created_at.desc(), User.id).offset(offset).limit(PAGE_SIZE + 1))).all()
     return {"items": [{"id": r[0], "handle": r[1]} for r in rows[:PAGE_SIZE]],
@@ -159,8 +159,6 @@ async def follow(handle: str, request: Request, db: AsyncSession = Depends(datab
     owner = await profile_for(db, handle, user.id)
     if owner.id == user.id:
         fail(422, "INVALID_TARGET")
-    if not user.public_profile:
-        fail(409, "PUBLIC_PROFILE_REQUIRED", "Enable your public profile before following someone.")
     if not await db.get(Follow, (user.id, owner.id)):
         count = await db.scalar(select(func.count()).select_from(Follow).where(Follow.follower_id == user.id))
         if count >= 1000:
@@ -184,19 +182,17 @@ async def unfollow(handle: str, request: Request, db: AsyncSession = Depends(dat
 @router.get("/me/public-profile")
 async def visibility(request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
-    return {"enabled": user.public_profile}
+    return {"enabled": True}
 
 
 @router.put("/me/public-profile")
 async def set_visibility(body: VisibilityBody, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
-    user.public_profile = body.enabled
+    # Compatibility for older deployed clients. Never silently unlist positions
+    # or delete follows as a side effect of this obsolete setting.
     if not body.enabled:
-        # Opt-out is deliberately separate from link revocation. Existing link recipients retain access.
-        await db.execute(update(Challenge).where(Challenge.owner_id == user.id, Challenge.listed_at.is_not(None)).values(listed_at=None))
-        await db.execute(delete(Follow).where(or_(Follow.follower_id == user.id, Follow.followed_id == user.id)))
-    await db.commit()
-    return {"enabled": user.public_profile}
+        fail(409, "PUBLIC_PROFILE_ALWAYS_ON", "SameMove profiles are public. You can remove individual positions from your profile.")
+    return {"enabled": True}
 
 
 @router.put("/challenges/{cid}/listing")
@@ -213,7 +209,6 @@ async def list_position(cid: UUID, request: Request, db: AsyncSession = Depends(
         share = Share(challenge_id=cid)
         db.add(share)
         await db.flush()
-    user.public_profile = True
     c.listed_at = c.listed_at or now()
     await db.commit()
     return {"listed": True, "shareId": share.id}
@@ -244,8 +239,7 @@ async def search_people(request: Request, db: AsyncSession = Depends(database), 
     if not q.isascii() or not all(c.isalnum() or c == "_" for c in q):
         return {"items": []}
     # startswith autoescape treats underscores as literal, not SQL wildcards.
-    rows = (await db.execute(select(User.id, User.handle).where(User.public_profile.is_(True),
-             User.status == "active", User.handle.startswith(q, autoescape=True),
+    rows = (await db.execute(select(User.id, User.handle).where(User.status == "active", User.handle.startswith(q, autoescape=True),
              visible_to(viewer.id if viewer else None, User.id))
              .order_by(User.handle).limit(PAGE_SIZE))).all()
     return {"items": [{"id": r[0], "handle": r[1]} for r in rows]}

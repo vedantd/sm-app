@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ResultStatusPill } from "@/components/ResultStatus";
+import { publicProfileHref } from "@/lib/public-social";
+import { v1Mode } from "@/lib/api/compat";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { CopyField, useSocialAction } from "@/components/social/Controls";
 import type { ChallengeView, LinkStats } from "@/lib/social-types";
@@ -26,7 +29,7 @@ export function WaitingList({ results, c }: { results: Results; c?: ChallengeVie
   return (
     <section className="result-section">
       <h2>
-        Waiting <span>{results.waiting.length}</span>
+        Waiting <span className="result-waiting-count">{results.waiting.length}</span>
         {canNudge && (
           <button
             className="chip ml-auto !min-h-8 !px-3 !text-xs"
@@ -50,14 +53,12 @@ export function WaitingList({ results, c }: { results: Results; c?: ChallengeVie
         <div className="result-waiting-row" key={p.person.id}>
           <ChatAvatar title={p.person.handle} small />
           <div className="min-w-0 flex-1">
-            <strong className="block truncate" title={"@" + p.person.handle}>@{p.person.handle}</strong>
+            <strong className="block truncate" title={"@" + p.person.handle}>{v1Mode ? <Link className="underline underline-offset-2" href={publicProfileHref(p.person.handle)}>@{p.person.handle}</Link> : "@"+p.person.handle}</strong>
             <p className="position-meta truncate">
               {p.destinations.map(audienceLabel).join(" · ")}
             </p>
           </div>
-          <span className="pill">
-            {p.status === "opened" ? "Seen" : "Awaiting move"}
-          </span>
+          <ResultStatusPill status={p.status === "opened" ? "seen" : "waiting"} />
         </div>
       ))}
       {!results.waiting.length && <p className="sub">No one waiting.</p>}

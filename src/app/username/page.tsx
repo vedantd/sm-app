@@ -53,7 +53,7 @@ function Username() {
       <p className="sub">
         {existing
           ? "Enter an existing demo username."
-          : "Friends will see this name next to your move."}
+          : v1Mode ? "This is your public SameMove username. Your private games and messages stay private." : "Friends will see this name next to your move."}
       </p>
       <form
         className="flex flex-1 flex-col gap-4"

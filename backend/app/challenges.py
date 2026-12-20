@@ -299,7 +299,7 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
     # Only a new submission through an explicitly listed public link is public engagement.
     # A previously submitted private move is never reclassified by opening a public link.
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san,
-                      public_attempt=bool(share.kind == "link" and challenge.listed_at is not None and owner.public_profile))
+                      public_attempt=bool(share.kind == "link" and challenge.listed_at is not None))
     db.add(attempt)
     await db.flush()
     if share.kind == "link":

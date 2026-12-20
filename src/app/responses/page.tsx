@@ -10,8 +10,9 @@ import { Feedback } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { v1Mode,v1Request } from "@/lib/api/compat";
 import type { ChallengeView } from "@/lib/social-types";
-import { positionResults } from "@/lib/position-results";
+import { positionResults, resultStatus } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
+import { ResultStatusPill } from "@/components/ResultStatus";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 
 type Filter = "all" | "new" | "waiting" | "unshared" | "closed";
@@ -106,31 +107,15 @@ export default function Responses() {
               const destinationNames = r.destinations
                 .filter((d) => d.kind !== "link")
                 .map((d) => d.name);
-              const status = r.closed
-                ? "Closed"
-                : r.notShared
-                  ? "Not shared"
-                  : r.unread
-                    ? "New moves"
-                    : r.responses.length
-                      ? "Played"
-                      : r.awaiting
-                        ? "Waiting"
-                        : r.openLink
-                          ? "Link ready"
-                          : "Not sent";
+              const status = resultStatus(r);
               return (
                 <article className="position-card" key={c.token}>
                   <Link className="position-card-details" href={"/responses/" + c.token}>
                   <div className="position-card-top">
-                    <span
-                      className={
-                        "pill " +
-                        (r.unread ? "pill-new" : r.closed ? "" : "pill-info")
-                      }
-                    >
-                      {r.unread ? r.unread + " new" : status}
-                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <ResultStatusPill status={status} label={status === "new" ? r.unread + " new" : status === "waiting" ? "Waiting" : undefined} />
+                      {status === "closed" && r.unread > 0 && <ResultStatusPill status="new" label={r.unread + " new"} />}
+                    </div>
                     <time>{resultDate(r.lastShared || c.createdAt || 0)}</time>
                   </div>
                   <div className="position-card-main">
@@ -159,12 +144,12 @@ export default function Responses() {
                       <strong>{r.responses.length}</strong>{" "}
                       {r.responses.length === 1 ? "move" : "moves"} received{" "}
                       {r.waiting.length > 0 && (
-                        <span>· {r.waiting.length} waiting</span>
+                        <span className="result-waiting-text">· {r.waiting.length} waiting</span>
                       )}
                     </div>
                     {known > 0 && (
                       <div
-                        className="position-progress-track"
+                        className={"position-progress-track " + (r.closed ? "is-closed" : r.waiting.length ? "is-waiting" : "")}
                         aria-label={
                           r.responses.length +
                           " of " +

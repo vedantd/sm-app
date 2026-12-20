@@ -8,7 +8,7 @@ export type ProfilePreview = {
   top?: { question: string; fen: string; sideToMove: "w" | "b" };
 };
 
-/** The anonymous view of a public profile, fetched server-side without cookies. Private, unknown and blocked profiles return undefined. */
+/** The anonymous view of a public profile, fetched server-side without cookies. Unknown or inactive profiles return undefined. */
 export const profilePreview = cache(async (handle: string): Promise<ProfilePreview | undefined> => {
   const origin = process.env.SAMEMOVE_API_ORIGIN,
     secret = process.env.SAMEMOVE_BFF_SECRET;

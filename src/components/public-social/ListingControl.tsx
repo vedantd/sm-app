@@ -39,11 +39,11 @@ export function ListingControl({ challenge }: { challenge: ChallengeView }) {
           : "List this position in Discover and on your public profile. Your SameMove username, board and question become public; your move, replay and note unlock after they play."}</p>
       </div>
       {listed ? <>
-        <Link className="chip" href={publicProfileHref(user.handle)}>View public profile →</Link>
+        <Link className="chip" href={publicProfileHref(user.handle)}>Open profile →</Link>
         <Button variant="secondary" disabled={busy} onClick={() => void toggle(false)}>{busy ? "Removing…" : "Remove from profile"}</Button>
         <p className="sub">Removing the listing keeps any existing link and private shares working.</p>
       </> : confirm ? <>
-        <p className="font-bold text-sm">This also enables your public SameMove profile if it is currently private. Continue?</p>
+        <p className="font-bold text-sm">Anyone can play this position and see the original game and note after their attempt. Publish it?</p>
         <Button disabled={busy} onClick={() => void toggle(true)}>{busy ? "Publishing…" : "Confirm public publish"}</Button>
         <Button disabled={busy} variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
       </> : <Button variant="lime" disabled={busy} onClick={() => setConfirm(true)}>Publish to profile</Button>}

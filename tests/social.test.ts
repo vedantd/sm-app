@@ -1,5 +1,5 @@
 import { homeActions, hasRecap, recapMetrics, firstShareStep } from "../src/lib/home";
-import { positionResults } from "../src/lib/position-results";
+import { positionResults, resultStatus } from "../src/lib/position-results";
 import {
   buildConversations,
   personChat,
@@ -863,6 +863,8 @@ test("sent position tracking counts one move per friend across direct, group and
   const sent = () =>
     view(db, a, {}, config).challenges.find((c) => c.token === ch)!;
   assert.equal(positionResults(sent()).notShared, true);
+  assert.equal(resultStatus(positionResults(sent())), "unshared");
+  assert.equal(resultStatus({...positionResults(sent()), notShared:false, openLink:true}), "link");
   assert.equal(firstShareStep([],0,false).kind,"import");
   assert.equal(firstShareStep([],0,true).title,"Your turn to share.");
   assert.equal(firstShareStep([],1,false).kind,"pick");
@@ -872,6 +874,7 @@ test("sent position tracking counts one move per friend across direct, group and
     circle = share(db, ch, "circle", group);
   const link = action(db, a, "makeLink", { challenge: ch });
   assert.equal(positionResults(sent()).waiting.length, 3);
+  assert.equal(resultStatus(positionResults(sent())), "waiting");
   assert.equal(firstShareStep([sent()],1,false).kind,"caught-up");
   assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 1);
   assert.equal(
@@ -904,6 +907,7 @@ test("sent position tracking counts one move per friend across direct, group and
   assert.equal(r.waiting.length, 2);
   assert.equal(r.matched, 1);
   assert.equal(r.unread, 1);
+  assert.equal(resultStatus(r), "new");
   assert.equal(r.responses[0].destinations.length, 3);
   assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 0);
   const digest=homeActions(view(db, a, {}, config), [sent()]);
@@ -922,6 +926,8 @@ test("sent position tracking counts one move per friend across direct, group and
   );
   action(db, a, "readChallenge", { challenge: ch });
   assert.equal(positionResults(sent()).unread, 0);
+  assert.equal(resultStatus(positionResults(sent())), "waiting");
+  assert.equal(resultStatus({...positionResults(sent()), waiting:[]}), "played");
   assert.equal(homeActions(view(db, a, {}, config), [sent()]).replies.length,0);
   assert.equal(
     view(db, a, {}, config).activity.filter((n) => n.kind === "move" && !n.read)
@@ -937,6 +943,7 @@ test("sent position tracking counts one move per friend across direct, group and
   action(db, a, "close", { challenge: ch });
   r = positionResults(sent());
   assert.equal(r.closed, true);
+  assert.equal(resultStatus({...r, unread:1}), "closed");
   assert.equal(r.waiting.length, 0);
   assert.equal(r.unavailablePlayers.length, 2);
   assert.equal(r.responses.length, 1);

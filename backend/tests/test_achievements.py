@@ -102,6 +102,6 @@ async def test_milestones_from_actual_attempts(app):
         assert not (await mine())["circle_builder"]["earned"]
         assert (await author.post("/api/v1/compat/actions/block", json={"input":{"target":players[3]}})).status_code == 200
         assert (await mine())["circle_builder"]["current"] == 3
-        assert (await author.put("/api/v1/me/public-profile", json={"enabled":False})).status_code == 200
-        assert (await guest.get(profile_path)).status_code == 404
-        assert (await author.get(profile_path)).json()["achievements"] == []
+        assert (await author.put("/api/v1/me/public-profile", json={"enabled":False})).status_code == 409
+        assert (await guest.get(profile_path)).status_code == 200
+        assert await public() == {"first_spark"}

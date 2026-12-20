@@ -16,13 +16,13 @@ export default function Privacy() {
           <li>Your Google account ID, used only to sign you in. We don’t ask Google for your email address or contacts, and we don’t keep your Google name or photo.</li>
           <li>Your SameMove username and any Chess.com or Lichess usernames you enter to import games.</li>
           <li>Games you import, positions you publish, the moves you lock in, and messages and reactions you post.</li>
-          <li>Friends, groups, blocks, notification preferences and reports you file.</li>
+          <li>Friends, followers and following, groups, blocks, notification preferences and reports you file.</li>
           <li>A sign-in cookie, and short-lived records used for rate limiting and security.</li>
           <li>Aggregate counts of invitation opens, move selections, sign-in starts and completed moves. The selection counter does not store the selected move, a visitor ID or device information. We use first-party activity totals to improve the beta.</li>
         </ul>
       </LegalSection>
       <LegalSection title="Who sees it">
-        <p>Your username is visible to other players. A position you publish is visible to the friends, groups or link holders you send it to. Moves and comments on a position are shown only to people allowed to see that position, and only after they have played it themselves.</p>
+        <p>Your SameMove username, follower and following lists, and statistics for explicitly published positions are public, including to people without an account. Imported games, chess usernames, friends, private groups, and chats are not published on your profile. A position shared privately is visible only to eligible recipients; an external invitation link is accessible to people who have it. Publishing a position on your profile makes its board and question publicly discoverable, with the original move, replay and optional note revealed under the same one-attempt rules. You can remove individual positions from your public profile without revoking their existing share links.</p>
       </LegalSection>
       <LegalSection title="Engine analysis">
         <p>Move grading runs Stockfish inside your own browser. The grades are not sent to or stored on our servers.</p>

@@ -17,7 +17,8 @@ import {
   Status,
   useSocialAction,
 } from "@/components/social/Controls";
-import { PublicProfileLink } from "@/components/public-social/PublicProfileLink";
+import { PublicProfile } from "@/components/public-social/PublicProfile";
+import { v1Mode } from "@/lib/api/compat";
 import { relationship } from "@/lib/social-types";
 export default function Profile({
   params,
@@ -45,6 +46,8 @@ export default function Profile({
         <Button href="/people">Back to Friends</Button>
       </Flow>
     );
+  if (v1Mode && !person.id.startsWith("sample-"))
+    return <PublicProfile handle={person.handle} backHref="/people" />;
   const f = relationship(friends, user!.id, person.id),
     own = person.id === user!.id,
     block = blocks.some((b) => b.to === person.id);
@@ -61,7 +64,6 @@ export default function Profile({
         label="Profile link"
         value={location.origin + "/people/" + person.id}
       />
-      <PublicProfileLink handle={person.handle} />
       {own && (
         <Button href="/profile/edit" variant="secondary">
           Edit profile

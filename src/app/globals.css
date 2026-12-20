@@ -1129,3 +1129,17 @@ button.results-search { margin:0; width:min(100%,290px); }
 .route-loading-error { width:min(100%,340px); display:grid; gap:16px; text-align:center; font-weight:700; }
 .feed-loading { display:flex; flex-direction:column; gap:14px; align-items:center; justify-content:center; min-height:220px; border:1px solid #ded4c2; border-radius:14px; padding:20px; }
 .player-search-results { min-height:100px; }
+
+/* Tracking status is distinct from chess move grades: green means a response,
+   amber means waiting, lavender means seen/link, and gray means inactive. */
+.result-status { border: 1px solid currentColor; }
+.result-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.result-status-new { background: var(--lime); color: #263800; }
+.result-status-waiting, .result-section h2 > .result-waiting-count { background: #fff0c7; color: #805000; }
+.result-status-seen, .result-status-link { background: #eee7ff; color: #563c92; }
+.result-status-played { background: #def6df; color: #1e6b2e; }
+.result-status-closed, .result-status-unshared, .result-status-inactive { background: #f0eee9; color: #625e56; }
+.result-waiting-text { color: #805000; }
+.position-progress-track.is-waiting { background: #fff0c7; }
+.position-progress-track > div { background: #48965c; }
+.position-progress-track.is-closed > div { background: #a49f95; }
