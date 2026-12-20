@@ -492,7 +492,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         </div>
       )}
       {!app.ready ? (
-        <PhoneShell className="wide route-loading-shell" bg={/^\/(?:c|play|inbox\/position)\//.test(path) ? "lime" : "cream"}>
+        <PhoneShell className="wide route-loading-shell" bg={/^\/(?:c|play|daily|inbox\/position)\//.test(path) ? "lime" : "cream"}>
           {app.user && tabPage && <TabHeader className="px-5" />}
           <div className="route-loading-content" aria-busy={!app.loadingError}>
             {app.loadingError ? <div className="route-loading-error">

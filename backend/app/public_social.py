@@ -74,7 +74,14 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
     if order == "following":
         query = query.where(exists(select(1).select_from(Follow).where(
             Follow.follower_id == uid, Follow.followed_id == Challenge.owner_id)))
-    if order == "popular":
+    if order == "for-you":
+        if uid:
+            played = exists(select(1).select_from(Attempt).where(
+                Attempt.challenge_id == Challenge.id, Attempt.respondent_id == uid))
+            query = query.order_by((Challenge.owner_id == uid).asc(), played.asc())
+        # A deterministic chronological tie-breaker; no fake engagement or personalized scoring.
+        query = query.order_by(count.desc())
+    elif order == "popular":
         query = query.order_by(count.desc())
     query = query.order_by(Challenge.listed_at.desc(), Challenge.id.desc())
     rows = (await db.execute(query.offset(offset).limit(PAGE_SIZE + 1))).all()
@@ -225,7 +232,7 @@ async def unlist_position(cid: UUID, request: Request, db: AsyncSession = Depend
 
 @router.get("/public/positions")
 async def discover(request: Request, db: AsyncSession = Depends(database),
-                   order: Literal["recent", "popular", "following"] = "recent", offset: int = Query(0, ge=0, le=1000)):
+                   order: Literal["recent", "popular", "following", "for-you"] = "recent", offset: int = Query(0, ge=0, le=1000)):
     _, viewer = await actor(request, db, required=False, named=False)
     if order == "following" and (not viewer or not viewer.handle):
         return {"items": [], "nextOffset": None}
@@ -243,3 +250,35 @@ async def search_people(request: Request, db: AsyncSession = Depends(database), 
              visible_to(viewer.id if viewer else None, User.id))
              .order_by(User.handle).limit(PAGE_SIZE))).all()
     return {"items": [{"id": r[0], "handle": r[1]} for r in rows]}
+
+
+@router.get("/public/suggested-people")
+async def suggested_people(request: Request, db: AsyncSession = Depends(database)):
+    _, viewer = await actor(request, db, required=False, named=False)
+    uid = viewer.id if viewer else None
+    query = public_rows(User.id, User.handle, func.count(Challenge.id).label("positions")).where(
+        visible_to(uid, User.id))
+    if uid:
+        query = query.where(User.id != uid, ~exists(select(1).select_from(Follow).where(
+            Follow.follower_id == uid, Follow.followed_id == User.id)))
+    rows = (await db.execute(query.group_by(User.id, User.handle)
+                            .order_by(func.max(Challenge.listed_at).desc(), User.id).limit(5))).all()
+    return {"items": [{"id": uid, "handle": handle, "positions": count} for uid, handle, count in rows]}
+
+
+@router.get("/public/positions/{token}/community")
+async def community(token: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, viewer = await actor(request, db)
+    cid = await db.scalar(public_rows(Challenge.id).where(
+        Share.id == token, visible_to(viewer.id, Challenge.owner_id)))
+    if not cid:
+        fail(404, "NOT_FOUND")
+    if not await db.scalar(select(Attempt.id).where(
+        Attempt.challenge_id == cid, Attempt.respondent_id == viewer.id)):
+        fail(403, "MOVE_REQUIRED")
+    rows = (await db.execute(select(Attempt.uci, Attempt.san, func.count().label("count"))
+            .join(User, User.id == Attempt.respondent_id)
+            .where(Attempt.challenge_id == cid, Attempt.public_attempt.is_(True),
+                   User.status == "active", visible_to(viewer.id, User.id))
+            .group_by(Attempt.uci, Attempt.san).order_by(func.count().desc(), Attempt.uci))).all()
+    return {"total": sum(r[2] for r in rows), "moves": [{"uci": u, "san": s, "count": n} for u, s, n in rows]}

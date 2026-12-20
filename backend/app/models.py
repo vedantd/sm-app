@@ -430,3 +430,12 @@ Index("group_memberships_invited_by", Membership.invited_by)
 Index("group_invites_created_by", GroupInvite.created_by)
 Index("auth_flows_bound_user", AuthFlow.bound_user_id)
 Index("position_threads_recipient", PositionThread.recipient_id)
+
+
+class PuzzleAttempt(Base, Timestamped):
+    """Separate from personal game shares and their social/profile metrics."""
+    __tablename__ = "puzzle_attempts"
+    puzzle_id: Mapped[str] = mapped_column(String(5), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    uci: Mapped[str] = mapped_column(String(5))
+    san: Mapped[str] = mapped_column(String(20))

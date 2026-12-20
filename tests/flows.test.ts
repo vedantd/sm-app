@@ -147,6 +147,7 @@ test("username uniqueness and invitation return paths", () => {
   assert.equal(nameError("alice", [owner], "a"), "");
   assert.equal(destination("/home"), "/home");
   assert.equal(destination("/play/maya32"), "/play/maya32");
+  assert.equal(destination("/daily/0008Q?move=f5e5"), "/daily/0008Q?move=f5e5");
   assert.equal(destination("/chat/person-123?position=456&reply=1"), "/chat/person-123?position=456&reply=1");
   assert.equal(destination("/discover?reply=1"), "/discover");
   assert.equal(destination("//other.example"), "/inbox");

@@ -10,6 +10,7 @@ import { MoveComparison } from "@/components/MoveComparison";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
 import { FriendButton } from "@/components/social/Controls";
+import { PublicCommunityStats } from "@/components/public-social/CommunityStats";
 import { RevealSummary } from "@/components/RevealSummary";
 import { useApp } from "@/lib/store";
 import { useLocalEvaluation } from "@/lib/use-local-evaluation";
@@ -65,6 +66,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
               <p className="sub" role="status">{grading ? "Analyzing moves on your device…" : "Chess analysis is unavailable for this position."}</p>}
           </div>}
         </section>
+        {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
         {others.length > 0 && (
           <section className="reveal-group-moves text-left" aria-label="Other players' moves">
             <div className="flex flex-wrap justify-between gap-1 items-center">

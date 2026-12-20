@@ -9,9 +9,10 @@ import { PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
 import { TabHeader } from "@/components/TabHeader";
 import { Rook } from "@/components/Rook";
+import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { PublicPositionCard } from "@/components/public-social/PositionCard";
 import { v1Mode } from "@/lib/api/compat";
-import { discoverPositions, searchPublicPeople, publicProfileHref, type Page, type DiscoverOrder, type PublicPerson, type PublicPosition } from "@/lib/public-social";
+import { discoverPositions, searchPublicPeople, suggestedPeople, publicProfileHref, type Page, type DiscoverOrder, type PublicPerson, type PublicPosition } from "@/lib/public-social";
 import { errorMessage } from "@/lib/errors";
 import { useApp } from "@/lib/store";
 import { signInHref } from "@/lib/navigation";
@@ -24,7 +25,13 @@ export default function Discover() {
 
 function DiscoverBody() {
   const { user, needsName } = useApp();
-  const [order, setOrder] = useState<DiscoverOrder>(user ? "following" : "recent");
+  const [order, setOrder] = useState<DiscoverOrder>("for-you");
+  const [suggested, setSuggested] = useState<(PublicPerson & {positions:number})[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    suggestedPeople(controller.signal).then(r => { if (!controller.signal.aborted) setSuggested(r.items); }).catch(() => {});
+    return () => controller.abort();
+  }, []);
   const [search, setSearch] = useState("");
   const [pages, setPages] = useState<Partial<Record<DiscoverOrder, Page<PublicPosition>>>>({});
   const page = pages[order];
@@ -56,8 +63,8 @@ function DiscoverBody() {
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
-  const options: DiscoverOrder[] = user ? ["following", "popular", "recent"] : ["popular", "recent"];
-  const labels: Record<DiscoverOrder, string> = { following: "Following", popular: "Popular", recent: "Recent" };
+  const options: DiscoverOrder[] = user ? ["for-you", "following", "popular", "recent"] : ["for-you", "popular", "recent"];
+  const labels: Record<DiscoverOrder, string> = { "for-you": "For you", following: "Following", popular: "Popular", recent: "Recent" };
   return <PhoneShell className="wide">
     {user ? <TabHeader /> : <TopBar center={<Logo />} />}
     <main className="flow public-discover-main">
@@ -66,13 +73,18 @@ function DiscoverBody() {
       {!searching && <div className="flex flex-wrap gap-2" aria-label="Position feed">
         {options.map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { if (order !== o) { setOrder(o); setError(""); } }}>{labels[o]}</button>)}
       </div>}
+      {!searching && order === "for-you" && <PuzzleShelf dailyOnly={!page || page.items.length >= 3} />}
       {error && <><Feedback error={error} /><button className="chip" onClick={() => { setError(""); setRevision(n => n + 1); }}>Retry</button></>}
       {searching ? <section className="panel space-y-3 player-search-results" aria-label="Player search results">
         {query.length < 2 ? <p className="sub">Type at least two characters.</p> : !people && !error ? <p role="status">Searching…</p> : people?.length ? people.map(p => <Link key={p.id} className="account-row" href={publicProfileHref(p.handle)}><Rook color="violet" size={36} /><strong>@{p.handle}</strong><span className="ml-auto">›</span></Link>) : !error && <p className="sub">No public profiles match.</p>}
       </section> : !page && !error ? <div className="feed-loading" role="status"><div className="route-loading-skeleton" aria-hidden="true"><span/><span/><span/></div><span className="sub">Finding positions…</span></div> : page?.items.length ? <>
         <div className="public-position-grid">{page.items.map(p => <PublicPositionCard key={p.id} position={p} />)}</div>
         {page.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
-      </> : !error && <section className="panel space-y-3"><h2 className="section-title text-center">{order === "following" ? "Find people to follow" : "No positions yet"}</h2><p className="sub text-center">{order === "following" ? "Follow players to see their positions here." : "Share a position from one of your games."}</p><Button href={order !== "following" ? (user ? "/games" : signInHref(needsName ? "/username" : "/sign-in", "/discover")) : undefined} onClick={order === "following" ? () => { setOrder("recent"); } : undefined}>{order === "following" ? "Browse recent positions" : user ? "Share a position" : "Join SameMove"}</Button></section>}
+      </> : !error && <section className="panel space-y-3"><h2 className="section-title text-center">{order === "following" ? "Find people to follow" : "No player posts yet"}</h2><p className="sub text-center">{order === "following" ? "Follow players to see their positions here." : "Share a position from one of your games."}</p><Button href={order !== "following" ? (user ? "/games" : signInHref(needsName ? "/username" : "/sign-in", "/discover")) : undefined} onClick={order === "following" ? () => { setOrder("for-you"); } : undefined}>{order === "following" ? "Explore positions" : user ? "Share a position" : "Join SameMove"}</Button></section>}
+      {!searching && (order === "for-you" || order === "following") && suggested.length > 0 && <section className="panel space-y-3" aria-label="Suggested players">
+        <h2 className="section-title">Players to discover</h2>
+        {suggested.map(p => <Link key={p.id} className="account-row" href={publicProfileHref(p.handle)}><Rook color="violet" size={36}/><span className="min-w-0"><strong>@{p.handle}</strong><small className="block sub">{p.positions} public {p.positions === 1 ? "position" : "positions"}</small></span><span className="ml-auto">View →</span></Link>)}
+      </section>}
     </main>
     {user && <BottomNav />}
   </PhoneShell>;

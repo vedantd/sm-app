@@ -6,6 +6,7 @@ import { HomeTabs } from "@/components/HomeTabs";
 import { PhoneShell } from "@/components/PhoneShell";
 import { TabHeader } from "@/components/TabHeader";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
+import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { WeeklyRecap } from "@/components/WeeklyRecap";
 import { PublicPositionCard } from "@/components/public-social/PositionCard";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
@@ -82,6 +83,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
+          <PuzzleShelf dailyOnly/>
           <MomentRecommendations limit={1}/>
           {!app.user?.chesscom&&!app.user?.lichess&&(!quiet||next.kind==="caught-up")&&<Link href="/profile/edit" className="home-connect">
             <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>

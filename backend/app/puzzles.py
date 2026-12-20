@@ -1,0 +1,138 @@
+"""Server-only Lichess CC0 catalog and one-shot community attempts."""
+import csv
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Annotated
+
+import chess
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .auth import actor, now
+from .chess_logic import legal_move
+from .db import database
+from .errors import fail
+from .models import PuzzleAttempt, User
+
+router = APIRouter()
+
+
+@dataclass(frozen=True)
+class Puzzle:
+    id: str
+    fen: str
+    solution: tuple[str, ...]
+    rating: int
+
+
+def load_catalog():
+    result = {}
+    with (Path(__file__).parent / "data" / "lichess_puzzles.csv").open() as source:
+        for row in csv.DictReader(source):
+            board = chess.Board(row["FEN"])
+            assert board.is_valid()
+            setup, *line = row["Moves"].split()
+            board.push(board.parse_uci(setup))
+            fen = board.fen()
+            for move in line:
+                board.push(board.parse_uci(move))
+            puzzle = Puzzle(row["PuzzleId"], fen, tuple(line), int(row["Rating"]))
+            assert puzzle.id not in result and len(line) > 0
+            result[puzzle.id] = puzzle
+    return result
+
+
+CATALOG = load_catalog()
+# Fixed order; every day is shared globally (UTC). Retain IDs and order on expansion.
+EPOCH = date(2026, 12, 20)
+IDS = tuple(CATALOG)
+
+
+def daily_ids(day: date):
+    index = (day - EPOCH).days
+    return [IDS[(index - offset) % len(IDS)] for offset in range(3)]
+
+
+def get_puzzle(pid):
+    puzzle = CATALOG.get(pid)
+    if not puzzle:
+        fail(404, "NOT_FOUND")
+    return puzzle
+
+
+class MoveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    uci: Annotated[str, StringConstraints(pattern=r"^[a-h][1-8][a-h][1-8][qrbn]?$")]
+
+
+async def distribution(db, puzzle, uid):
+    from .public_social import visible_to
+    rows = (await db.execute(select(PuzzleAttempt.uci, PuzzleAttempt.san, func.count().label("count"))
+            .join(User, User.id == PuzzleAttempt.user_id)
+            .where(PuzzleAttempt.puzzle_id == puzzle.id, User.status == "active",
+                   visible_to(uid, User.id))
+            .group_by(PuzzleAttempt.uci, PuzzleAttempt.san)
+            .order_by(func.count().desc(), PuzzleAttempt.uci))).all()
+    return {"total": sum(r[2] for r in rows), "moves": [{"uci": u, "san": s, "count": n} for u, s, n in rows]}
+
+
+def preview(puzzle, played=False):
+    board = chess.Board(puzzle.fen)
+    return {"id": puzzle.id, "fen": puzzle.fen, "sideToMove": "w" if board.turn else "b",
+            "moveNumber": board.fullmove_number, "difficulty": "Easy" if puzzle.rating < 1350 else
+            "Medium" if puzzle.rating < 1750 else "Hard", "played": played}
+
+
+async def detail(db, puzzle, user):
+    attempt = await db.get(PuzzleAttempt, (puzzle.id, user.id)) if user else None
+    result = preview(puzzle, bool(attempt))
+    if attempt:
+        board = chess.Board(puzzle.fen)
+        line = []
+        for uci in puzzle.solution:
+            move = board.parse_uci(uci)
+            line.append({"uci": uci, "san": board.san(move)})
+            board.push(move)
+        initial = chess.Board(puzzle.fen)
+        initial.push(initial.parse_uci(attempt.uci))
+        result.update({"attempt": {"uci": attempt.uci, "san": attempt.san},
+                       "matches": attempt.uci == puzzle.solution[0] or initial.is_checkmate(),
+                       "solution": line, "community": await distribution(db, puzzle, user.id)})
+    return result
+
+
+@router.get("/public/puzzles")
+async def shelf(request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db, required=False, named=False)
+    today = now().date()
+    ids = daily_ids(today)
+    played = set()
+    if user:
+        played = set((await db.scalars(select(PuzzleAttempt.puzzle_id).where(
+            PuzzleAttempt.user_id == user.id, PuzzleAttempt.puzzle_id.in_(ids)))).all())
+    return {"day": today.isoformat(), "items": [preview(CATALOG[pid], pid in played) for pid in ids]}
+
+
+@router.get("/public/puzzles/{pid}")
+async def puzzle_detail(pid: str, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db, required=False, named=False)
+    return await detail(db, get_puzzle(pid), user)
+
+
+@router.post("/public/puzzles/{pid}/attempt")
+async def submit(pid: str, body: MoveBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    puzzle = get_puzzle(pid)
+    uci, san = legal_move(puzzle.fen, body.uci)
+    # The unique key serializes racing tabs/requests, with no second attempt.
+    await db.execute(insert(PuzzleAttempt).values(puzzle_id=pid, user_id=user.id, uci=uci, san=san)
+                     .on_conflict_do_nothing(index_elements=["puzzle_id", "user_id"]))
+    attempt = await db.get(PuzzleAttempt, (pid, user.id))
+    if attempt.uci != uci:
+        fail(409, "ALREADY_PLAYED", "You already locked a move for this puzzle.")
+    await db.commit()
+    return await detail(db, puzzle, user)

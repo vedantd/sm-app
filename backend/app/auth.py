@@ -27,7 +27,7 @@ SAFE_ROUTES = re.compile(
     r"profile(?:/(?:settings|edit|delete|lichess))?|responses(?:/[a-zA-Z0-9_-]+(?:/share)?)?|"
     r"discover|u/[a-zA-Z0-9_]+|people(?:/[a-zA-Z0-9_-]+)?|circles(?:/[a-zA-Z0-9_-]+)?|"
     r"create/(?:import|find|link|pgn|moment/[a-zA-Z0-9_-]+|question|share)|"
-    r"(?:c|play|reveal|ending|join|chat|talk)/[a-zA-Z0-9_-]+)$"
+    r"(?:c|play|reveal|ending|join|chat|talk|daily)/[a-zA-Z0-9_-]+)$"
 )
 RESERVED = {"admin", "samemove", "system", "support", "demo"}
 

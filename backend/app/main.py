@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError, TimeoutError as PoolTimeout
 
-from . import push, moments, recap, achievements
+from . import push, moments, recap, achievements, puzzles
 from .auth import router as auth
 from .config import Settings, settings
 from .db import make_database
@@ -170,6 +170,7 @@ def create_app(config: Settings):
     app.include_router(push.router, prefix="/api/v1")
     from .public_social import router as public_social
     app.include_router(public_social, prefix="/api/v1")
+    app.include_router(puzzles.router, prefix="/api/v1")
     return app
 
 

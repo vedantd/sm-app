@@ -80,10 +80,19 @@ async def test_public_profiles_following_and_attribution(app):
         assert (await d.post(direct_path+"/attempts",json={"uci":"f1c4"})).status_code==200
         assert (await d.post(play+"/accept")).json()["share"]["state"]=="reveal"
         assert (await guest.get(path)).json()["stats"]["movesReceived"]==0
+        community = "/api/v1/public/positions/" + sid + "/community"
+        assert (await guest.get(community)).status_code == 401
+        assert (await c.get(community)).status_code == 403
+        assert (await b.get(community)).json() == {"total": 0, "moves": []}
         # A new authentic public submission contributes exactly one play, even on retry.
         assert (await c.post(play+"/accept")).status_code==200
         assert (await c.post(play+"/attempts",json={"uci":"g1f3"})).status_code==200
         assert (await c.post(play+"/attempts",json={"uci":"g1f3"})).status_code==200
+        assert (await c.get(community)).json() == {"total":1,"moves":[{"uci":"g1f3","san":"Nf3","count":1}]}
+        assert (await d.get(community)).json()["total"] == 1
+        assert (await guest.get("/api/v1/public/suggested-people")).json()["items"]
+        assert owner not in [i["id"] for i in (await c.get("/api/v1/public/suggested-people")).json()["items"]]
+        assert cid in [i["id"] for i in (await guest.get("/api/v1/public/positions?order=for-you")).json()["items"]]
         p = (await guest.get(path)).json()
         assert p["stats"]["movesReceived"] == p["stats"]["playersReached"] == p["items"][0]["plays"] == 1
         assert not p["items"][0]["played"] and (await c.get(path)).json()["items"][0]["played"]
@@ -98,6 +107,7 @@ async def test_public_profiles_following_and_attribution(app):
         assert any(m["text"] == "Public position reply" for m in thread["messages"])
         assert "Public position reply" not in (await guest.get(path)).text
         assert (await a.delete(listing)).status_code==204
+        assert (await c.get(community)).status_code == 404
         assert (await guest.get(path)).json()["stats"]["positions"]==0
         assert (await guest.get(play)).status_code==200
         assert (await c.get("/api/v1/public/positions?order=following")).json()["items"]==[]

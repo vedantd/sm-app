@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext } from "@playwright/test";
+import { Chess } from "chess.js";
 import { readFileSync } from "node:fs";
 
 const origin = "http://localhost:3000";
@@ -451,6 +452,9 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.goto(origin+"/u/"+author.handle);
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await b.goto(origin+"/discover");
+    await expect(b.getByRole("button",{name:"For you",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(b.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/})).toBeVisible();
+    await b.getByRole("button",{name:"Following",exact:true}).click();
     await expect(b.getByRole("button",{name:"Following",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
     await b.getByRole("button",{name:"Popular",exact:true}).click();
@@ -468,6 +472,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
+    await expect(b.getByRole("region",{name:"Community moves"})).toBeVisible();
     await b.getByRole("link",{name:"Reply in chat"}).click();
     await expect(b.getByRole("textbox",{name:"Reply to position"})).toBeVisible();
     await expect(b.locator(".chat-reply-context")).toContainText("Public browser puzzle");
@@ -501,6 +506,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Following · Unfollow"}).click();
     await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();
     await b.goto(origin+"/discover");
+    await b.getByRole("button",{name:"Following",exact:true}).click();
     await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
     await a.getByRole("button",{name:"Remove from profile"}).click();
@@ -586,4 +592,45 @@ test("share again from archived Results, keeping navigation mounted during scope
     await expect(guest.getByText("Archive challenge to share again",{exact:true})).toHaveCount(0);
     await expect(guest.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
   } finally {await context.close();await outsider.close();}
+});
+
+test("daily community puzzle: green board, real player distribution, persistent reveal", async ({browser}) => {
+  const data = JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {accounts:{token:string}[]};
+  const contexts = await Promise.all([browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),browser.newContext(),browser.newContext()]);
+  try {
+    for (const [i,account] of [data.accounts[8],data.accounts[9]].entries()) await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    const [a,b,guest] = await Promise.all(contexts.map(c=>c.newPage()));
+    await a.goto(origin + "/home");
+    const card = a.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/});
+    await expect(card).toBeVisible();
+    const path = (await card.getAttribute("href"))!;
+    const preview = await (await guest.request.get(origin+"/api/v1/public/puzzles/"+path.split("/").at(-1))).json();
+    expect(preview.solution).toBeUndefined();
+    expect(preview.community).toBeUndefined();
+    const moves = new Chess(preview.fen).moves({verbose:true}).filter(m=>!m.promotion);
+    expect(moves.length).toBeGreaterThan(1);
+    await card.click();
+    await expect(a.locator(".position-invitation.bg-lime")).toBeVisible();
+    await a.getByRole("button",{name:moves[0].from,exact:true}).click();
+    await a.getByRole("button",{name:moves[0].to,exact:true}).click();
+    await a.getByRole("button",{name:/Lock in /}).click();
+    await expect(a.getByRole("region",{name:"Community moves"})).toContainText("1 player");
+    await expect(a.getByLabel("Move comparison")).toBeVisible();
+    await a.screenshot({path:test.info().outputPath("mobile-daily-reveal.png")});
+    await b.goto(origin+path);
+    await expect(b.getByRole("region",{name:"Community moves"})).toHaveCount(0);
+    await b.getByRole("button",{name:moves[1].from,exact:true}).click();
+    await b.getByRole("button",{name:moves[1].to,exact:true}).click();
+    await b.getByRole("button",{name:/Lock in /}).click();
+    await expect(b.getByRole("region",{name:"Community moves"})).toContainText("2 players");
+    await a.reload();
+    await expect(a.getByRole("region",{name:"Community moves"})).toContainText("2 players");
+    await expect(a.getByRole("button",{name:/Lock in/})).toHaveCount(0);
+    await guest.goto(origin+path);
+    await expect(guest.locator(".position-invitation.bg-lime")).toBeVisible();
+    await guest.getByRole("button",{name:moves[0].from,exact:true}).click();
+    await guest.getByRole("button",{name:moves[0].to,exact:true}).click();
+    await guest.getByRole("button",{name:/Sign in to lock in/}).click();
+    await expect(guest).toHaveURL(/\/sign-in\?next=.*daily.*move/);
+  } finally { for(const c of contexts) await c.close(); }
 });

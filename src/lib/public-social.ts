@@ -25,7 +25,7 @@ export type PublicProfile = PublicPerson & Page<PublicPosition> & {
   achievements?: Achievement[];
   stats: { positions: number; movesReceived: number; playersReached: number; followers: number; following: number };
 };
-export type DiscoverOrder = "following" | "popular" | "recent";
+export type DiscoverOrder = "for-you" | "following" | "popular" | "recent";
 export type NetworkOrder = "followers" | "following";
 export const publicProfileHref = (handle: string) => "/u/" + encodeURIComponent(handle);
 export const positionHref = (p: PublicPosition) => p.own ? "/responses/" + p.id : "/c/" + p.token + "?s=disc";
@@ -42,3 +42,5 @@ export const changeFollow = (handle: string, following: boolean) =>
   v1Request(`${profilePath(handle)}/follow`, following ? "PUT" : "DELETE");
 export const changeListing = (id: string, listed: boolean) =>
   v1Request(`/challenges/${encodeURIComponent(id)}/listing`, listed ? "PUT" : "DELETE");
+
+export const suggestedPeople = (signal?: AbortSignal) => v1Request<{items: (PublicPerson & {positions:number})[]}>("/public/suggested-people", "GET", undefined, undefined, signal);
