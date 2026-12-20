@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
@@ -15,7 +15,8 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { mockGames } from "@/lib/mock-data";
 import { v1Mode, v1Request, gameDto, importOlderV1 } from "@/lib/api/compat";
 import type { Game as ApiGame } from "@/lib/api/v1";
-import { SHARE_TARGET_KEY, useApp } from "@/lib/store";
+import { useApp } from "@/lib/store";
+import { gamesHref, makeIntent, storeIntent } from "@/lib/share-intent";
 import { importGames } from "@/lib/imports";
 import { normalizeName } from "@/lib/challenges";
 import { Feedback } from "@/components/Flow";
@@ -28,8 +29,13 @@ const resultTone = {
   DRAW: "bg-cream-deep",
 } as const;
 
-export default function GamesPage() {
-  const { games, user, save, editProfile, refresh } = useApp();
+export default function GamesPage({searchParams}: {searchParams: Promise<{circle?: string;friend?: string;from?: string}>}) {
+  const query=use(searchParams);
+  const { games, user, save, editProfile, refresh, players, circles, friends } = useApp();
+  const reply=query.from==="reply";
+  const requestedGroup=typeof query.circle==="string"&&circles.find(g=>g.id===query.circle&&g.myStatus==="active"&&!g.archived);
+  const requestedFriend=typeof query.friend==="string"&&friends.some(f=>f.status==="accepted"&&((f.from===user?.id&&f.to===query.friend)||(f.to===user?.id&&f.from===query.friend)))&&players.find(p=>p.id===query.friend);
+  const audience=requestedGroup?requestedGroup.name:requestedFriend?"@"+requestedFriend.handle:"";
   const [username, setUsername] = useState(user?.chesscom || "");
   const [editing, setEditing] = useState(false);
   const saved = editing ? "" : user?.chesscom || "";
@@ -153,26 +159,26 @@ export default function GamesPage() {
       setBusy(false);
     }
   }
+  const uid=user?.id;
+  const groupId=requestedGroup?requestedGroup.id:undefined;
+  const friendId=requestedFriend?requestedFriend.id:undefined;
+  const continuation=gamesHref({circle:groupId,friend:friendId,from:reply?"reply":undefined});
+  const alternateImport="/create/import?source=lichess"+(continuation.includes("?")?"&"+continuation.split("?")[1]:"");
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const circle = params.get("circle"),
-      friend = params.get("friend");
-    if (circle || friend)
-      sessionStorage.setItem(
-        SHARE_TARGET_KEY,
-        circle ? "circle:" + circle : "friend:" + friend,
-      );
-  }, [user?.id]);
+    // Ordinary Send starts fresh. A reply without a valid private target
+    // remains a reply-intent so the share screen leads with the external link.
+    storeIntent(uid ? makeIntent(uid,{circle:groupId,friend:friendId,from:reply?"reply":undefined}) : undefined);
+  }, [uid, groupId, friendId, reply]);
   return (
     <PhoneShell className="wide">
       <main className="dashboard games-layout px-5 pb-4">
         <section>
           <TabHeader />
           <h1 className="title">
-            Send a <em>position.</em>
+            {reply ? <>Send one <em>back.</em></> : <>Send a <em>position.</em></>}
           </h1>
           <p className="sub">
-            Pick a finished game, then the moment you want friends to try.
+            {audience? "Pick a moment to send to "+audience+". You’ll confirm the destination before sharing." : "Pick a finished game, then the moment you want friends to try."}
           </p>
           {returning ? (
             <div className="games-import-row">
@@ -194,7 +200,7 @@ export default function GamesPage() {
                   Change
                 </button>
               )}
-              <Link className="underline" href="/create/import?source=lichess">
+              <Link className="underline" href={alternateImport}>
                 More ways
               </Link>
             </div>
@@ -273,10 +279,10 @@ export default function GamesPage() {
           <Feedback error={error} />
           {!returning && (
             <Link
-              href="/create/import?source=lichess"
+              href={alternateImport}
               className="mt-3 inline-block text-sm font-bold underline"
             >
-              More ways to import
+              Use Lichess, a game link or PGN
             </Link>
           )}
           {v1Mode && <MomentRecommendations />}
@@ -298,10 +304,8 @@ export default function GamesPage() {
             <FilteredGames games={allGames} />
           ) : (
             <div className="panel mt-3 space-y-2">
-              <h2 className="text-lg font-extrabold">No games yet.</h2>
-              <p className="sub">
-                Import your games above, then pick a position to send.
-              </p>
+              <h2 className="text-lg font-extrabold">Your games will appear here.</h2>
+              <p className="sub">Pick any moment from a finished game, then share it with a friend.</p>
             </div>
           )}
           {v1Mode && (cursor || moreInArchive) && (

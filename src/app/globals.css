@@ -1106,3 +1106,13 @@ button.results-search { margin:0; width:min(100%,290px); }
 
 .personal-milestones:has(.milestone-details[open]) > .milestone-chips,
 .personal-milestones:has(.milestone-details[open]) > .milestone-next { display:none; }
+
+/* A reply is an invitation to make the next position, not another screen. */
+.reveal-sendback { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; border:2px solid #171717; border-radius:14px; padding:12px 14px; background:#e7ddff; box-shadow:2px 2px 0 #171717; }
+.reveal-sendback strong,.reveal-sendback small { display:block; }
+.reveal-sendback strong { font-size:1rem; font-weight:800; }
+.reveal-sendback small { margin-top:4px; font-size:.78rem; line-height:1.3; color:#534a62; }
+.reveal-sendback > span:last-child { font-size:1.2rem; font-weight:800; }
+.home-primary:has(.moment-discovery) .home-quiet.home-resume { display:block; }
+/* Keep the question close to sharing choices on narrow screens. */
+.social-dashboard .social-span > .card-info { margin-top:12px; }

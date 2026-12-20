@@ -31,7 +31,7 @@ const hint: Record<ImportSource, string> = {
   pgn: "Paste one finished game, including its result.",
 };
 
-export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource }) {
+export function ImportGame({ initial = "chesscom", returnHref="/games" }: { initial?: ImportSource;returnHref?:string }) {
   const { user, save, editProfile, games, refresh } = useApp();
   const router = useRouter();
   const [tab, setTab] = useState<ImportSource>(initial);
@@ -75,7 +75,7 @@ export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource })
           if (!user?.[source]) await editProfile({ [source]: name });
           save({ games: [...records, ...games.filter((g) => g.source !== source)].slice(0, 30) });
         }
-        router.push("/games");
+        router.push(returnHref);
       } else setFound(records[0]);
     } catch (e) {
       setError(errorMessage(e));
@@ -93,7 +93,7 @@ export function ImportGame({ initial = "chesscom" }: { initial?: ImportSource })
   }
   const headers = found && readGame(found.pgn).headers;
   return (
-    <Flow back="/games">
+    <Flow back={returnHref}>
       <h1 className="title">
         Import a <em>game.</em>
       </h1>

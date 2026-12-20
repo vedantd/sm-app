@@ -13,7 +13,7 @@ import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
-import { homeActions } from "@/lib/home";
+import { homeActions, firstShareStep } from "@/lib/home";
 import { discoverPositions, type PublicPosition } from "@/lib/public-social";
 
 export default function HomePage() {
@@ -45,6 +45,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
     window.addEventListener("focus",load);
     return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener("focus",load);};
   },[owner]);
+  const next=firstShareStep(app.sent,app.games.length,app.deliveries.some(d=>d.played));
+  const quiet=!waiting.length&&!replies.length;
   const pendingIds=new Set(waiting.map(d=>d.challenge));
   const followPositions=following?.filter(p=>!p.own&&!p.played&&!pendingIds.has(p.id)&&!app.deliveries.some(d=>d.challenge===p.id&&d.played)).slice(0,2);
   return <PhoneShell className="wide">
@@ -75,13 +77,13 @@ function Home({owner,handle}:{owner:string;handle:string}) {
               <span className="home-action-cta">Compare →</span>
             </Link>)}</div>
           </section>}
-          {!waiting.length&&!replies.length&&<section className="home-quiet" aria-label="Next step">
-            <h2>{app.sent.length || app.deliveries.some(d=>d.played) ? "You’re caught up." : "Start with a position."}</h2>
-            <p>Send a position from a game of yours, or find one from the community.</p>
-            <Link className="home-quiet-action" href="/games">Send a position →</Link>
+          {quiet&&<section className={"home-quiet"+(next.kind==="resume"?" home-resume":"")} aria-label="Next step">
+            <h2>{next.title}</h2>
+            <p>{next.description}</p>
+            <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
           <MomentRecommendations limit={1}/>
-          {!app.user?.chesscom&&!app.user?.lichess&&<Link href="/profile/edit" className="home-connect">
+          {!app.user?.chesscom&&!app.user?.lichess&&(!quiet||next.kind==="caught-up")&&<Link href="/profile/edit" className="home-connect">
             <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>
           </Link>}
           {followPositions && followPositions.length>0&&<section className="home-section home-follow" aria-label="From players you follow">

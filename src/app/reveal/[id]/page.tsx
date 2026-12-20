@@ -75,10 +75,10 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           <span className="text-left flex-1"><strong>See how the game ended</strong><small>Replay the actual game</small></span>
           <span aria-hidden>→</span>
         </Link>
-        <div className="reveal-social-actions">
-          {replyHref && <Button href={replyHref}>Reply in chat</Button>}
-          <Button variant={replyHref ? "secondary" : "primary"} href={sendBack}>Send one back</Button>
-        </div>
+        {replyHref && <Button href={replyHref}>Reply in chat</Button>}
+        <Link href={sendBack} className="reveal-sendback">
+          <span className="min-w-0"><strong>Send one back</strong><small>{app.games.length ? "Pick a moment from your own games." : "Import your own game and challenge a friend."}</small></span><span aria-hidden>→</span>
+        </Link>
         {!c.owner.startsWith("sample-") && !friendsWithOwner && (
           <div className="flex items-center justify-center gap-2 text-sm font-bold flex-wrap">
             <span>Play @{c.creator} again?</span>

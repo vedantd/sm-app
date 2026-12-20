@@ -138,6 +138,7 @@ export function SharedWith({
           {stats ? (
             <div className="link-funnel" aria-label="Public link funnel">
               <span><strong>{stats.opens}</strong> opened</span>
+              {!!stats.picks && <span><strong>{stats.picks}</strong> picked a move</span>}
               <span><strong>{stats.signins}</strong> started sign-in</span>
               <span><strong>{stats.played}</strong> played</span>
               {top && (

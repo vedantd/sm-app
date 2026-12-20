@@ -128,6 +128,7 @@ export type PositionTracking = {
 };
 export type LinkStats = {
   opens: number;
+  picks?: number;
   signins: number;
   accepted: number;
   played: number;

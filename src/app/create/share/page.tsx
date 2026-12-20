@@ -1,5 +1,5 @@
 "use client";
-import { use, useState, useEffect } from "react";
+import { use, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Logo } from "@/components/Logo";
@@ -10,7 +10,8 @@ import {
   Status,
   useSocialAction,
 } from "@/components/social/Controls";
-import { SHARE_TARGET_KEY, useApp } from "@/lib/store";
+import { useApp } from "@/lib/store";
+import { consumeIntent } from "@/lib/share-intent";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
 import { PushPrompt } from "@/components/PushPrompt";
@@ -25,9 +26,14 @@ export default function SharePage({
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
-  const { sent, user, players, friends, circles } = useApp(),
-    { token } = use(searchParams),
-    c = token ? sent.find((s) => s.token === token) : sent[0];
+  const {token}=use(searchParams);
+  const {user}=useApp();
+  return <ShareBody key={(user?.id??"guest")+":"+(token??"latest")} token={token}/>;
+}
+
+function ShareBody({token}:{token?:string}) {
+  const { sent, user, players, friends, circles } = useApp();
+  const c = token ? sent.find((s) => s.token === token) : sent[0];
   const { run, busy, error, notice } = useSocialAction();
   const linkAction = useSocialAction();
   const [people, setPeople] = useState<string[]>([]),
@@ -36,7 +42,8 @@ export default function SharePage({
     [played, setPlayed] = useState<string[]>([]),
     [sentOnce, setSentOnce] = useState(false),
     [picking, setPicking] = useState(true),
-    [from, setFrom] = useState<"back" | "last" | null>(null);
+    [from, setFrom] = useState<"back" | "last" | "reply-link" | null>(null);
+  const initialized=useRef(false);
   const uid = user?.id;
   const friendIds = friends
     .filter((f) => f.status === "accepted")
@@ -46,22 +53,22 @@ export default function SharePage({
     (g) => g.myStatus === "active" && !g.archived,
   );
   useEffect(() => {
-    const target = sessionStorage.getItem(SHARE_TARGET_KEY);
-    if (target) {
-      const [kind, id] = target.split(":");
-      if (kind === "circle") setGroups([id]);
-      else if (kind === "friend") setPeople([id]);
-      sessionStorage.removeItem(SHARE_TARGET_KEY);
-      setPicking(false);
-      setFrom("back");
-      return;
+    if (!uid || initialized.current) return;
+    initialized.current=true;
+    const intent=consumeIntent(uid);
+    if (intent) {
+      const target=intent.target;
+      if (target?.kind === "circle") setGroups([target.id]);
+      else if (target?.kind === "friend") setPeople([target.id]);
+      if (target) setPicking(false);
+      setFrom(target?"back":intent.reply?"reply-link":null);
+      return; // A fresh reply must never fall through to an unrelated last destination.
     }
-    if (!uid) return;
     try {
       const last = JSON.parse(localStorage.getItem(lastKey(uid)) || "null");
-      if (last && (last.people?.length || last.groups?.length)) {
-        setPeople(last.people ?? []);
-        setGroups(last.groups ?? []);
+      if (last && (Array.isArray(last.people) || Array.isArray(last.groups))) {
+        setPeople(Array.isArray(last.people)?last.people.filter((id:unknown)=>typeof id==="string"):[]);
+        setGroups(Array.isArray(last.groups)?last.groups.filter((id:unknown)=>typeof id==="string"):[]);
         setPicking(false);
         setFrom("last");
       }
@@ -107,41 +114,19 @@ export default function SharePage({
   }
   const toggle = (list: string[], id: string, on: boolean) =>
     on ? [...list, id] : list.filter((x) => x !== id);
-  return (
-    <PhoneShell className="wide">
-      <TopBar
-        center={<Logo />}
-        right={
-          <IconButton label="Close" href="/responses">
-            ✕
-          </IconButton>
-        }
-      />
-      <main className="flow dashboard social-dashboard">
-        <div className="social-span">
-          <p className="eyebrow">Position ready · Move {c.moveNumber}</p>
-          <h1 className="title">
-            Send your <em>position.</em>
-          </h1>
-        </div>
-        <section className="space-y-4">
-          <div className="card card-info space-y-3">
-            <div className="flex items-center gap-3">
-              <Rook size={54} />
-              <div className="min-w-0">
-                <p className="eyebrow">Your question</p>
-                <strong className="text-xl">{c.question}</strong>
-              </div>
-            </div>
-            <p className="sub">Everyone gets one move. Your move stays hidden until they play.</p>
-            <GameAnalysis c={c} />
-          </div>
+  const hasPrivate=availableFriends.length>0||availableCircles.length>0;
+  const externalFirst=!hasPrivate||from==="reply-link"||(from==="back"&&!chosen.length);
+  const privateOptions=(
+        <section className="space-y-4" aria-label="Private sharing">
           <div className="share-option">
             <div>
               <p className="share-option-kicker">🔒 Private</p>
               <h2 className="section-title">Friends and groups</h2>
-              <p className="sub">Only they can play. It shows up in their chats, and you see who played.</p>
+              <p className="sub">Send it directly into selected chats and track who played.</p>
             </div>
+            {!hasPrivate ? (
+              <div className="flex flex-wrap gap-2"><Link className="chip" href="/people">Add a friend</Link><Link className="chip" href="/circles">Create a group</Link></div>
+            ) : <>
             {chosen.length > 0 && !picking ? (
               <div className="share-chosen" aria-label="Sending to">
                 <span className="text-sm font-bold">
@@ -241,16 +226,19 @@ export default function SharePage({
                 </Link>
               </p>
             )}
+            </>}
           </div>
           {sentOnce && <PushPrompt context="sent" />}
         </section>
-        <section className="space-y-4">
+  );
+  const externalOptions=(
+        <section className="space-y-4" aria-label="External sharing">
           <div className="share-option is-public">
             <div>
               <p className="share-option-kicker">🔗 Public link</p>
               <h2 className="section-title">Anyone with the link</h2>
               <p className="sub">
-                Anyone with the link can pick a move, then signs in to lock it in. Post it anywhere; you see opens here and moves from everyone who signs in.
+                Send it over WhatsApp, Messages or any chat. They can choose a move before signing in.
               </p>
             </div>
             {link && c.linkId ? (
@@ -259,7 +247,7 @@ export default function SharePage({
               <>
                 <Status error={linkAction.error} notice="" />
                 <Button
-                  variant="secondary"
+                  variant={externalFirst?"primary":"secondary"}
                   disabled={linkAction.busy}
                   onClick={() => void linkAction.run("makeLink", { challenge: c.token })}
                 >
@@ -273,6 +261,36 @@ export default function SharePage({
             Track results
           </Button>
         </section>
+  );
+  return (
+    <PhoneShell className="wide">
+      <TopBar
+        center={<Logo />}
+        right={
+          <IconButton label="Close" href="/responses">
+            ✕
+          </IconButton>
+        }
+      />
+      <main className="flow dashboard social-dashboard">
+        <div className="social-span">
+          <p className="eyebrow">Position ready · Move {c.moveNumber}</p>
+          <h1 className="title">
+            Send your <em>position.</em>
+          </h1>
+          <div className="card card-info space-y-3">
+            <div className="flex items-center gap-3">
+              <Rook size={54} />
+              <div className="min-w-0">
+                <p className="eyebrow">Your question</p>
+                <strong className="text-xl">{c.question}</strong>
+              </div>
+            </div>
+            <p className="sub">Everyone gets one move. Your move stays hidden until they play.</p>
+            <GameAnalysis c={c} />
+          </div>
+        </div>
+        {externalFirst ? <>{externalOptions}{privateOptions}</> : <>{privateOptions}{externalOptions}</>}
       </main>
     </PhoneShell>
   );

@@ -1,4 +1,4 @@
-import { homeActions, hasRecap, recapMetrics } from "../src/lib/home";
+import { homeActions, hasRecap, recapMetrics, firstShareStep } from "../src/lib/home";
 import { positionResults } from "../src/lib/position-results";
 import {
   buildConversations,
@@ -863,11 +863,16 @@ test("sent position tracking counts one move per friend across direct, group and
   const sent = () =>
     view(db, a, {}, config).challenges.find((c) => c.token === ch)!;
   assert.equal(positionResults(sent()).notShared, true);
+  assert.equal(firstShareStep([],0,false).kind,"import");
+  assert.equal(firstShareStep([],0,true).title,"Your turn to share.");
+  assert.equal(firstShareStep([],1,false).kind,"pick");
+  assert.equal(firstShareStep([sent()],1,false).href,"/create/share?token="+ch);
   action(db, a, "send", { challenge: ch, targets: [b, d], circles: [group] });
   const direct = share(db, ch, "direct", b),
     circle = share(db, ch, "circle", group);
   const link = action(db, a, "makeLink", { challenge: ch });
   assert.equal(positionResults(sent()).waiting.length, 3);
+  assert.equal(firstShareStep([sent()],1,false).kind,"caught-up");
   assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 1);
   assert.equal(
     sent().tracking?.destinations.find((d) => d.id === link)?.recipients.length,

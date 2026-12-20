@@ -388,6 +388,7 @@ class ShareStat(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     source: Mapped[str] = mapped_column(String(8), primary_key=True, default="")
     opens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    picks: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     signins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     accepted: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     played: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

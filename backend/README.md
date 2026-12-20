@@ -108,3 +108,35 @@ milestones may disappear after unlisting, closing, account deletion or opting
 out. They are not permanent trophies or a spendable points ledger. No migration
 or worker is required; the scope and threshold policy lives in
 `app/achievements.py`.
+
+### Beta activation and retention report (migration 0010)
+
+The sender's Results can now show how many public-link visitors picked a move
+before sign-in, alongside existing opens, sign-in starts and completed moves.
+No move or visitor identifier is sent by the new event. The event is best-effort
+and tab-deduplicated; counters are not unique-person counts.
+
+After the Railway pre-deploy migration succeeds, run this in the backend service
+shell (or a restricted operator shell with the backend database configuration):
+
+```sh
+python -m app.beta_metrics --days 7
+```
+
+The command uses a read-only consistent PostgreSQL snapshot and prints aggregate
+JSON. It reports new named accounts, imports, prepared/shared positions, plays,
+replies received, acknowledged response views, first-time respondent-to-creator
+conversion, meaningful-account activity across two windows, and link opens by
+channel. It is not a public API, a per-person analytics trail, or a new
+background job. Today's UTC bucket is partial; deleted data is not reconstructed.
+A created public link is a share intention, not proof of external delivery.
+Historical pick counts begin only with migration 0010. No new secrets or
+services are required.
+
+For review, prioritize the actual loop: new account → import → select → share →
+recipient picks → signs in → locks one move → sees reveal → sends their own
+position back → original sender compares. Test both a non-friend external
+recipient and accepted-friend/group recipients. Verify explicit destination
+confirmation, no automatic public link or friendship, and no extra attempt from
+a second channel. Check the operator report against known synthetic events in
+a disposable database; do not seed test accounts on production.

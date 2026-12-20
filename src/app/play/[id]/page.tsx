@@ -41,6 +41,14 @@ function Play({ challenge }: { challenge: ChallengeView }) {
     restoreMove(challenge.fen, new URLSearchParams(location.search).get("move") ?? readPending(token)),
   );
   const [move, setMove] = useState<PickedMove | null>(restored ?? null);
+  const [pickReported, setPickReported] = useState(false);
+  function onPick(picked: PickedMove) {
+    setMove(picked);
+    if (!pickReported && challenge.audience === "Public link") {
+      setPickReported(true);
+      trackShare(token, "pick");
+    }
+  }
   // V1 grades on the reveal in this browser; load the engine while they think.
   useEffect(() => {
     if (v1Mode) warmEngine();
@@ -54,7 +62,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
     if (busy || !move) return;
     if (!user) {
       savePending(token, move.uci);
-      trackShare(token, "signin");
+      if (challenge.audience === "Public link") trackShare(token, "signin");
       const next = "/play/" + token + "?move=" + move.uci;
       router.push((needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent(next));
       return;
@@ -112,7 +120,7 @@ function Play({ challenge }: { challenge: ChallengeView }) {
             orientation={challenge.sideToMove}
             interactive={!move}
             highlightLast={move ?? undefined}
-            onMoveSelect={setMove}
+            onMoveSelect={onPick}
           />
         }
       >

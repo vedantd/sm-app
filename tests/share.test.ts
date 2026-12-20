@@ -93,3 +93,19 @@ test("recommended position survives sign-in on the scoped picker route",()=>{
   assert.equal(destination("/create/moment/abc?ply=9999"),"/create/moment/abc");
   assert.equal(destination("/inbox?ply=6"),"/inbox");
 });
+
+
+test("send-back intent is short lived, account scoped and preserves alternate imports", async () => {
+  const {makeIntent,parseIntent,gamesHref}=await import("../src/lib/share-intent");
+  const now=123456;
+  const intent=makeIntent("alice",{from:"reply",friend:"bobby"},now);
+  assert.deepEqual(intent?.target,{kind:"friend",id:"bobby"});
+  assert.ok(parseIntent(JSON.stringify(intent),"alice",now+1000));
+  assert.equal(parseIntent(JSON.stringify(intent),"bob",now),undefined);
+  assert.equal(parseIntent(JSON.stringify(intent),"alice",now+7200001),undefined);
+  assert.equal(parseIntent("friend:bobby","alice",now),undefined);
+  assert.equal(makeIntent("alice",{},now),undefined);
+  assert.deepEqual(makeIntent("alice",{from:"reply"},now)?.target,undefined);
+  assert.equal(gamesHref({from:"reply",circle:"group-id"}),"/games?from=reply&circle=group-id");
+  assert.equal(gamesHref({from:"reply",friend:"//evil.test"}),"/games?from=reply");
+});

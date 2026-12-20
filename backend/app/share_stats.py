@@ -6,7 +6,7 @@ from .auth import now
 from .models import ShareStat
 
 SOURCES = {"native", "copy", "wa", "x", "tg", "sms", "mail", "story", "disc"}
-FIELDS = ("opens", "signins", "accepted", "played")
+FIELDS = ("opens", "picks", "signins", "accepted", "played")
 
 
 async def bump(db, share_id, field: str, source: str = ""):

@@ -1,4 +1,5 @@
 "use client";
+import { SHARE_INTENT_KEY } from "./share-intent";
 
 import {
   createContext,
@@ -35,7 +36,7 @@ import { disablePush, registerWorker, setBadge, syncPush } from "./push";
 
 const ACTIVE = "samemove-demo-session";
 /** sessionStorage key for the friend or group a new position should be sent to. */
-export const SHARE_TARGET_KEY = "samemove-share-target";
+
 type Workspace = { draft?: Draft; games: Game[] };
 const workspaceKey = (id: string) => "samemove-work-" + id;
 function work(id: string): Workspace {
@@ -68,7 +69,7 @@ function endpoint(path: string) {
 function clearLocal(id: string) {
   try {
     sessionStorage.removeItem(workspaceKey(id));
-    sessionStorage.removeItem(SHARE_TARGET_KEY);
+    sessionStorage.removeItem(SHARE_INTENT_KEY);
   } catch {}
 }
 function pruneLocal(keep: string) {
@@ -79,7 +80,7 @@ function pruneLocal(keep: string) {
     }
     if (!keep) {
       sessionStorage.removeItem(ACTIVE);
-      sessionStorage.removeItem(SHARE_TARGET_KEY);
+      sessionStorage.removeItem(SHARE_INTENT_KEY);
     }
   } catch {}
 }

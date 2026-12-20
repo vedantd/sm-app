@@ -137,7 +137,7 @@ async def test_external_loop_and_races(app):
         tracking = (await a.get(f"/api/v1/responses/{cid}")).json()
         assert len(tracking["replies"]) == 1 and tracking["replies"][0]["playerId"] == bob
         owned = next(c for c in (await a.get("/api/v1/bootstrap")).json()["challenges"] if c["token"] == cid)
-        assert owned["linkStats"] == {"opens": 2, "signins": 1, "accepted": 1, "played": 1, "bySource": {"wa": 1, "disc": 1}}
+        assert owned["linkStats"] == {"opens": 2, "picks": 0, "signins": 1, "accepted": 1, "played": 1, "bySource": {"wa": 1, "disc": 1}}
         assert "linkStats" not in (await b.get("/api/v1/bootstrap?token=" + sid)).json()["current"]
         assert (await a.delete(f"/api/v1/challenges/{cid}/shares/link")).status_code == 204
         gone = await other.get(base)

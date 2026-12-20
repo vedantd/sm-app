@@ -33,7 +33,7 @@ class MoveBody(BaseModel):
 
 class EventBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["open", "signin"]
+    kind: Literal["open", "pick", "signin"]
     source: str = Field(default="", max_length=8, pattern=r"^[a-z]*$")
 
 
@@ -226,9 +226,17 @@ def link_closed(owner):
 @router.post("/shares/{sid}/events", status_code=204)
 async def share_event(sid: UUID, body: EventBody, db: AsyncSession = Depends(database)):
     # Anonymous by design (counted before sign-in) and always 204, so it never reveals whether a link exists.
-    share = await db.get(Share, sid)
-    if share and share.kind == "link" and not share.revoked_at:
-        await bump(db, share.id, "opens" if body.kind == "open" else "signins", body.source)
+    share = await db.scalar(select(Share).join(Challenge, Challenge.id == Share.challenge_id)
+        .join(User, User.id == Challenge.owner_id)
+        .where(Share.id == sid, Share.kind == "link", Share.revoked_at.is_(None),
+               Challenge.closed_at.is_(None), User.status == "active",
+               User.handle.is_not(None),
+               (Challenge.expires_at.is_(None) | (Challenge.expires_at > now()))))
+    if share:
+        # Only an open has channel attribution. A pick reports no UCI, FEN,
+        # visitor identity, device or any other data apart from the link.
+        await bump(db, share.id, {"open":"opens", "pick":"picks", "signin":"signins"}[body.kind],
+                   body.source if body.kind == "open" else "")
         await db.commit()
     return Response(status_code=204)
 

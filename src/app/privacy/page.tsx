@@ -18,6 +18,7 @@ export default function Privacy() {
           <li>Games you import, positions you publish, the moves you lock in, and messages and reactions you post.</li>
           <li>Friends, groups, blocks, notification preferences and reports you file.</li>
           <li>A sign-in cookie, and short-lived records used for rate limiting and security.</li>
+          <li>Aggregate counts of invitation opens, move selections, sign-in starts and completed moves. The selection counter does not store the selected move, a visitor ID or device information. We use first-party activity totals to improve the beta.</li>
         </ul>
       </LegalSection>
       <LegalSection title="Who sees it">

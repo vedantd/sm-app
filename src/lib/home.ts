@@ -1,5 +1,6 @@
 import { buildConversations, waitingPositions } from "./conversations";
 import { positionResults } from "./position-results";
+import { unavailable } from "./challenges";
 import type { ChallengeView, SocialView } from "./social-types";
 
 /** The home digest is only a projection of existing viewer-scoped data.
@@ -30,3 +31,13 @@ export const recapMetrics = (r: WeeklyRecap) => [
   { label: "Positions played", value: r.positionsPlayed },
 ];
 export const hasRecap = (r: WeeklyRecap) => recapMetrics(r).some(m => m.value > 0);
+
+/** A prepared position is not a completed share. Resume it instead of
+ * sending first-time creators through import again. */
+export function firstShareStep(sent: ChallengeView[], gameCount: number, played: boolean) {
+  const ready=sent[0]&&!unavailable(sent[0])&&!sent[0].publicListed&&positionResults(sent[0]).notShared?sent[0]:undefined;
+  if(ready) return {kind:"resume",title:"Your position is ready.",description:ready.question,href:"/create/share?token="+encodeURIComponent(ready.token),action:"Finish sharing"} as const;
+  if(sent.some(c=>!positionResults(c).notShared||c.publicListed)) return {kind:"caught-up",title:"You’re caught up.",description:"Find another moment from your games, or play one from the community.",href:"/games",action:"Send a position"} as const;
+  if(gameCount>0) return {kind:"pick",title:played?"Your turn to share.":"Pick your first position.",description:"Choose an interesting moment in one of your imported games.",href:"/games",action:"Pick a game"} as const;
+  return {kind:"import",title:played?"Your turn to share.":"Share your first position.",description:"Import a finished game from Chess.com or Lichess. A game link or PGN works too.",href:"/games",action:"Import a game"} as const;
+}
