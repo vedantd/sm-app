@@ -217,6 +217,92 @@ async def test_engine_failures_recovery_and_server_side_gating(app, monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_flag_off_stops_new_challenges_but_existing_ones_stay_playable(app, monkeypatch):
+    fake_engine(monkeypatch)
+    async with engine_share(app, "flag", players=2) as s:
+        (b, _), (c, _) = s.players
+        assert (await b.post(s.base + "/line", json={"step": 0, "uci": "e2e4"})).status_code == 200
+        monkeypatch.setattr(app.state.config, "engine_challenges_enabled", False)
+        assert (await view(s.owner))["features"] == {"engineChallenges": False}
+        body = {"gameId": s.game, "plyIndex": 0, "challengeMode": "engine"}
+        off = await s.owner.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "flag-" + s.suffix})
+        assert off.status_code == 409 and off.json()["detail"]["code"] == "FEATURE_DISABLED"
+        assert (await s.owner.put("/api/v1/draft", json={**body, "expectedRevision": 0})).status_code == 409
+        # Lines already under way, and new players on a published challenge, still need
+        # fresh searches and must not be stranded by the flag.
+        board = chess.Board((await b.get(s.base + "/line")).json()["fen"])
+        more = await b.post(s.base + "/line", json={"step": 1, "uci": first_legal(board).uci()})
+        assert more.status_code == 200, more.text
+        fresh = await c.post(s.base + "/line", json={"step": 0, "uci": "d2d4"})
+        assert fresh.status_code == 200, fresh.text
+        assert (await b.post(s.base + "/line/finish", json={"step": 2})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_cold_start_with_engine_down_recovers_the_cached_profile(app, monkeypatch):
+    fake_engine(monkeypatch)
+    async with engine_share(app, "cold", players=2) as s:
+        (b, _), (c, _) = s.players
+        warm = app.state.engine
+        # The profile the pinned engine registered before the restart.
+        warm.profile_id = await ensure_profile(app.state.sessions, "Stockfish 19 cold " + s.suffix, warm.search())
+        played = await b.post(s.base + "/line", json={"step": 0, "uci": "e2e4"})
+        assert played.status_code == 200
+        # A new process starts while the engine is broken.
+        monkeypatch.setattr(app.state.config, "moments_engine_path", "/nonexistent-engine")
+        cold = EngineHealth(app.state.config)
+        assert not await cold.probe(app.state.sessions)
+        assert cold.state == "unavailable" and cold.profile_id == warm.profile_id
+        monkeypatch.setattr(app.state, "engine", cold)
+        cached = await c.post(s.base + "/line", json={"step": 0, "uci": "e2e4"})
+        assert cached.status_code == 200 and cached.json() == played.json()
+        assert (await c.post(s.base + "/line/finish", json={"step": 1})).status_code == 200
+        board = chess.Board(played.json()["fen"])
+        assert (await b.post(s.base + "/line", json={"step": 1, "uci": first_legal(board).uci()})).status_code == 503
+        assert (await view(s.owner))["features"] == {"engineChallenges": False}
+
+
+@pytest.mark.asyncio
+async def test_zero_background_slots_disables_scans_without_hanging(app, monkeypatch):
+    from app import moments
+    from app.engine_budget import BackgroundDisabled
+    from app.models import ChessHandle
+    budget = EngineBudget(3, 0)
+    with pytest.raises(BackgroundDisabled):
+        async with asyncio.timeout(1), budget.background():
+            pass
+    async with budget.interactive(), budget.interactive(), budget.interactive():
+        assert budget.active == 3  # every slot stays available to players
+
+    health = await force_engine(app)
+    monkeypatch.setattr(health, "budget", budget)
+    with pytest.raises(moments.EngineDown):
+        await asyncio.wait_for(moments.budgeted_scan(app.state.config, health, "1. e4 e5 1-0", "w"), 1)
+    suffix = uuid.uuid4().hex[:6]
+    fetched = []
+
+    async def fetch(*args):
+        fetched.append(args)
+        return [], [], None
+    monkeypatch.setattr(moments, "chesscom_import", fetch)
+    async with client(app) as a:
+        uid = uuid.UUID(await login(a, "zbg_" + suffix, "zbg_" + suffix))
+        assert (await a.patch("/api/v1/me", json={"chesscom": "alice"})).status_code == 200
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid)
+                             .values(moment_sync_after=now() + timedelta(days=1)))
+            await db.commit()
+        worker = asyncio.create_task(moments.run_refresher(app.state.sessions, app.state.config, health))
+        await asyncio.sleep(0.3)
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)
+        async with app.state.sessions() as db:
+            assert (await db.get(ChessHandle, (uid, "chesscom"))).moment_sync_after is None  # never leased
+        assert fetched == []
+        assert (await moments.claim_handle(app.state.sessions))[0] == uid  # it was due all along
+
+
+@pytest.mark.asyncio
 async def test_concurrent_identical_and_conflicting_turns(app, monkeypatch):
     fake_engine(monkeypatch, delay=0.3)
     async with engine_share(app, "race") as s:

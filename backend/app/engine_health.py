@@ -76,6 +76,21 @@ class EngineHealth:
     def due(self):
         return self.state != "ready" and time.monotonic() >= self.retry_at
 
+    async def recover_profile(self, sessions):
+        """After a cold start with the engine down, find the profile the pinned engine
+        registered earlier, so cached turns keep working without a live engine."""
+        query = select(EngineProfile.id).where(EngineProfile.search == self.search(),
+                                               EngineProfile.grading_version == GRADING_VERSION)
+        if self.config.engine_expected_id:
+            query = query.where(EngineProfile.engine_id.startswith(self.config.engine_expected_id, autoescape=True))
+        try:
+            async with sessions() as db:
+                self.profile_id = await db.scalar(query.order_by(EngineProfile.id.desc()).limit(1))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("engine_profile_recovery_failed error_type=%s", type(exc).__name__)
+
     async def probe(self, sessions):
         """Capability check plus profile registration; True when the engine is ready."""
         try:
@@ -85,6 +100,8 @@ class EngineHealth:
             raise
         except Exception as exc:
             self.mark_unavailable(exc)
+            if self.profile_id is None:
+                await self.recover_profile(sessions)
             return False
         if self.state != "ready":
             log.info("engine_ready")

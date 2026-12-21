@@ -67,8 +67,8 @@ class EngineDown(Exception):
 
 
 async def budgeted_scan(config, health, pgn, side):
-    """Run a scan inside the shared engine budget; never while the engine is down."""
-    if not health.ready:
+    """Run a scan inside the shared engine budget; never while the engine is down or scans are off."""
+    if not health.ready or not health.budget.background_enabled:
         raise EngineDown()
     async with health.budget.background():
         return await scan_game(config.moments_engine_path, pgn, side, expected=config.engine_expected_id,
@@ -141,7 +141,8 @@ async def run_refresher(sessions, config, health):
     """One background engine job at a time, inside the process-wide engine budget."""
     while True:
         try:
-            claim = await claim_handle(sessions) if health.ready else None
+            # Never claim an account (a 10-minute lease) for a scan that cannot run.
+            claim = await claim_handle(sessions) if health.ready and health.budget.background_enabled else None
             if claim:
                 await refresh_handle(sessions, config, claim, health)
         except asyncio.CancelledError:

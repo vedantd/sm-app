@@ -405,7 +405,8 @@ async def play_turn(sid: UUID, body: TurnBody, request: Request, db: AsyncSessio
     needs = await line_needs(db, challenge, moves, body.uci, profile)
     fresh = None
     if needs.search:
-        if not health.available:
+        # The feature flag only stops new engine challenges; published ones stay playable.
+        if not health.ready:
             unavailable(health.retry_after())
         # actor() holds the global write lock; never keep it, the challenge row lock or a
         # pooled connection during a multi-second search. Re-validate after re-locking instead.
