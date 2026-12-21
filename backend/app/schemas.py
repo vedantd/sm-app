@@ -49,7 +49,11 @@ class LineMove(DTO):
     grade: Literal["strong", "inaccuracy", "mistake"] | None = None
     bestCp: int | None = None
     playedCp: int | None = None
+    bestMate: int | None = None
+    playedMate: int | None = None
     preferred: bool | None = None
+    profile: int | None = None
+    v: int | None = None
 
 
 class AttemptView(DTO):

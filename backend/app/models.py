@@ -182,6 +182,7 @@ class Attempt(Base, Timestamped):
     reasoning: Mapped[str | None] = mapped_column(String(240), nullable=True)
     author_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     public_attempt: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    engine_profile_id: Mapped[int | None] = mapped_column(ForeignKey("engine_profiles.id"), nullable=True)
     __table_args__ = (UniqueConstraint("challenge_id", "respondent_id"), UniqueConstraint("id", "challenge_id", "respondent_id"))
 
 
@@ -190,13 +191,42 @@ class LineProgress(Base):
     challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True)
     respondent_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     moves: Mapped[list] = mapped_column(JSONB, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (Index("line_progress_respondent", "respondent_id"),)
+
+
+class EngineProfile(Base):
+    """Exactly which engine, search settings and grading rules produced a stored result."""
+    __tablename__ = "engine_profiles"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    engine_id: Mapped[str] = mapped_column(String(80))
+    search: Mapped[dict] = mapped_column(JSONB)
+    grading_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (UniqueConstraint("engine_id", "search", "grading_version"),)
 
 
 class ChallengeEngineNode(Base):
+    """The canonical engine defense from a position. Never rewritten once stored."""
     __tablename__ = "challenge_engine_nodes"
     challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True)
     fen: Mapped[str] = mapped_column(String(128), primary_key=True)
     analysis: Mapped[dict] = mapped_column(JSONB)
+    profile_id: Mapped[int | None] = mapped_column(ForeignKey("engine_profiles.id"), nullable=True)
+
+
+class ChallengeMoveEval(Base):
+    """Mover-relative scores of moves searched from the same root under one profile."""
+    __tablename__ = "challenge_move_evals"
+    challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True)
+    fen: Mapped[str] = mapped_column(String(128), primary_key=True)
+    uci: Mapped[str] = mapped_column(String(5), primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("engine_profiles.id"), primary_key=True)
+    best: Mapped[bool] = mapped_column(Boolean)
+    cp: Mapped[int] = mapped_column(Integer)
+    mate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    __table_args__ = (Index("challenge_move_evals_one_best", "challenge_id", "fen", "profile_id", unique=True,
+                            postgresql_where=text("best")),)
 
 
 class Delivery(Base, Timestamped):

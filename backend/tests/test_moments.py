@@ -13,7 +13,7 @@ from app.auth import now, safe_next
 from app.chess_logic import parse_game
 from app.models import ChessHandle, GameMomentScan, Game
 from app.moment_engine import scan_game, describe
-from test_core import app, client, login
+from test_core import app, client, force_engine, login
 
 MATE_PGN = '''[White "alice"]
 [Black "bob"]
@@ -72,7 +72,7 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
                        "canonical_url": "https://www.chess.com/game/live/24680", "external_key": "live:24680"}], [], None)
 
         calls = []
-        async def scan(path, pgn, side):
+        async def scan(path, pgn, side, **_):
             calls.append(side)
             return [{"index": 0, "tag": "foundMate", "impact": 90, "reason": "A mate in one.",
                      "fen": chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1").fen(),
@@ -80,6 +80,7 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
                      "best": 9999, "played": 9999, "bestSan": "Qf8#", "playedSan": "Qf8#"}]
         monkeypatch.setattr(moments, "chesscom_import", fetch)
         monkeypatch.setattr(moments, "scan_game", scan)
+        await force_engine(app)
         # Isolate this test from other test users with due handles.
         async with app.state.sessions() as db:
             await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid).values(moment_sync_after=now()+timedelta(days=1)))
@@ -87,7 +88,7 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
         claim = await moments.claim_handle(app.state.sessions)
         assert claim and claim[0] == uid
         assert await moments.claim_handle(app.state.sessions) is None
-        await moments.refresh_handle(app.state.sessions, app.state.config, claim)
+        await moments.refresh_handle(app.state.sessions, app.state.config, claim, app.state.engine)
         assert calls == ["w"]
         rec = (await a.get("/api/v1/moments")).json()["moments"][0]
         gid = rec["gameId"]
@@ -103,20 +104,20 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
             return await moments.claim_handle(app.state.sessions)
 
         # Reuse cached scan; no duplicate game or engine work.
-        await moments.refresh_handle(app.state.sessions, app.state.config, await due())
+        await moments.refresh_handle(app.state.sessions, app.state.config, await due(), app.state.engine)
         assert calls == ["w"]
         assert len((await a.get("/api/v1/games")).json()["games"]) == 1
         assert (await a.post("/api/v1/moments/dismiss",json={"gameId": gid, "index": 0})).status_code == 204
         assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": []}
         # Hidden games never reappear as part of automatic sync.
         assert (await a.delete("/api/v1/games/" + gid)).status_code == 204
-        await moments.refresh_handle(app.state.sessions, app.state.config, await due())
+        await moments.refresh_handle(app.state.sessions, app.state.config, await due(), app.state.engine)
         assert (await a.get("/api/v1/games")).json()["games"] == []
         assert calls == ["w"]
         # Discard a result if a user unlinks or changes their handle during I/O.
         old = await due()
         assert (await a.patch("/api/v1/me",json={"chesscom": "another"})).status_code == 200
-        await moments.refresh_handle(app.state.sessions, app.state.config, old)
+        await moments.refresh_handle(app.state.sessions, app.state.config, old, app.state.engine)
         assert (await a.get("/api/v1/moments")).json()["moments"] == []
         async with app.state.sessions() as db:
             assert (await db.get(ChessHandle, (uid, "chesscom"))).moment_sync_after is None

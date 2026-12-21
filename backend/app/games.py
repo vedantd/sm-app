@@ -13,7 +13,7 @@ from .auth import actor, now
 from .chess_logic import parse_game, position
 from .db import database
 from .errors import fail
-from .line_engine import intended_moves
+from .line_engine import intended_moves, require_engine
 from .models import ChessHandle, Draft, Game, User
 from .providers import chesscom_import,lichess_import
 
@@ -196,6 +196,8 @@ async def save_draft(body: DraftInput, request: Request, db: AsyncSession = Depe
     draft = await db.get(Draft, user.id)
     if (draft.revision if draft else 0) != body.expectedRevision:
         fail(409, "DRAFT_CHANGED")
+    if body.challengeMode == "engine":
+        require_engine(request.app.state.engine)
     game = await own_game(db, user.id, body.gameId)
     if game.hidden_at:
         fail(404, "NOT_FOUND")

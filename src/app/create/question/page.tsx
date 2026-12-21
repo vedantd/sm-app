@@ -14,12 +14,14 @@ import { useApp } from "@/lib/store";
 import { analyzePosition } from "@/lib/engine";
 
 export default function QuestionPage() {
-  const { draft, save, publish, act } = useApp(),
+  const { draft, save, publish, act, features } = useApp(),
     router = useRouter();
+  const engineReady = features?.engineChallenges !== false;
   const [question, setQuestion] = useState(draft?.question || "");
   const [note, setNote] = useState(draft?.note || "");
   const [includeLink, setInclude] = useState(draft?.includeLink ?? false);
-  const [mode, setMode] = useState<ChallengeMode>(draft?.challengeMode || "move");
+  const [chosenMode, setMode] = useState<ChallengeMode>(draft?.challengeMode || "move");
+  const mode: ChallengeMode = engineReady ? chosenMode : "move";
   const [intended, setIntended] = useState<string[]>(draft?.intendedLine || []);
   const [editingLine, setEditingLine] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -110,10 +112,11 @@ export default function QuestionPage() {
             <button type="button" className={"card w-full text-left " + (mode === "move" ? "!bg-lime" : "")} aria-pressed={mode === "move"} onClick={() => setMode("move")}>
               <strong>Find the move</strong><p className="sub">One move, then compare.</p>
             </button>
-            <button type="button" className={"card w-full text-left " + (mode === "engine" ? "!bg-lime" : "")} aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>
+            {engineReady && <button type="button" className={"card w-full text-left " + (mode === "engine" ? "!bg-lime" : "")} aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>
               <strong>Prove your idea</strong><p className="sub">Up to three moves against Stockfish’s defense. Stop early if you like.</p>
-            </button>
+            </button>}
             {mode === "engine" && <p className="sub">No hints, engine scores or takebacks during the challenge.</p>}
+            {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
           </section>}
           <label>
             <span className="eyebrow">Question · {question.length}/80</span>

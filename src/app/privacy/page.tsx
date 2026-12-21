@@ -25,7 +25,7 @@ export default function Privacy() {
         <p>Your SameMove username, follower and following lists, and statistics for explicitly published positions are public, including to people without an account. Imported games, chess usernames, friends, private groups, and chats are not published on your profile. A position shared privately is visible only to eligible recipients; an external invitation link is accessible to people who have it. Publishing a position on your profile makes its board and question publicly discoverable, with the original move, replay and optional note revealed under the same one-attempt rules. You can remove individual positions from your public profile without revoking their existing share links.</p>
       </LegalSection>
       <LegalSection title="Engine analysis">
-        <p>Move grading runs Stockfish inside your own browser. The grades are not sent to or stored on our servers.</p>
+        <p>Prove your idea challenges and suggested moments from your imported games are analysed on our own servers with a fixed version of Stockfish. Nothing is sent to an outside engine service. For a Prove your idea response we store the engine’s replies, your move grades and which engine version produced them; the sender and eligible recipients see them only after you submit. Optional analysis you run after a reveal happens in your own browser and is not stored on our servers.</p>
       </LegalSection>
       <LegalSection title="Services we use">
         <p>Google for sign-in, Vercel to host the app, Railway to host the database, and the public Chess.com and Lichess APIs to fetch games you ask us to import. We have no ads and no third-party analytics.</p>

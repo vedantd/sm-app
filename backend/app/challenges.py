@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, update, text
+from sqlalchemy import delete, func, select, tuple_, update, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, now
@@ -18,7 +18,8 @@ from .social_policy import active_share, attach_delivery, eligible, visible_atte
 from .share_stats import bump
 from .schemas import AcceptResult, OwnerView, PublishResult, ShareView, SubmitResult
 from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User, LineProgress
-from .line_engine import add_turn, analyze, complete, intended_moves, missing_nodes, progress_view, line_fields, TARGET
+from .line_engine import (add_turn, analyze, complete, intended_moves, line_needs, line_profile, progress_view,
+                          line_fields, require_engine, unavailable, TARGET)
 
 router = APIRouter()
 
@@ -118,6 +119,8 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
             await db.delete(draft)
             await db.commit()
         return {"id": challenge.id, "challenge": await view_owner(db, challenge)}
+    if body.challengeMode == "engine":
+        require_engine(request.app.state.engine)
     game = await own_game(db, user.id, body.gameId)
     if game.hidden_at:
         fail(404, "NOT_FOUND")
@@ -181,6 +184,8 @@ async def close(cid: UUID, request: Request, db: AsyncSession = Depends(database
     challenge = await own_challenge(db, user.id, cid, True)
     challenge.closed_at = challenge.closed_at or now()
     challenge.listed_at = None
+    # A closed challenge can never be played again, so unfinished lines are dead weight.
+    await db.execute(delete(LineProgress).where(LineProgress.challenge_id == cid))
     await db.commit()
     return await view_owner(db, challenge)
 
@@ -366,6 +371,8 @@ async def line_context(db, sid, user, lock=False):
 
 @router.get("/shares/{sid}/line")
 async def get_line(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    # One snapshot: a finish landing mid-read can't look like an empty (reset) line.
+    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     _, user = await actor(request, db)
     challenge, _, _, _, prior, progress = await line_context(db, sid, user)
     if prior:
@@ -393,31 +400,29 @@ async def play_turn(sid: UUID, body: TurnBody, request: Request, db: AsyncSessio
     if (settled := settled_turn(challenge, prior, progress, body)) is not None:
         return settled
     moves = list(progress.moves) if progress else []
-    missing = await missing_nodes(db, challenge, moves, body.uci)
-    fresh = {}
-    if missing:
-        # actor() holds the global write lock; never keep it (or the challenge row lock)
-        # during a multi-second search. Re-validate after re-locking instead.
+    health = request.app.state.engine
+    profile = health.profile_id
+    needs = await line_needs(db, challenge, moves, body.uci, profile)
+    fresh = None
+    if needs.search:
+        if not health.available:
+            unavailable(health.retry_after())
+        # actor() holds the global write lock; never keep it, the challenge row lock or a
+        # pooled connection during a multi-second search. Re-validate after re-locking instead.
         await db.rollback()
-        state = request.app.state
-        if getattr(state, "line_inflight", 0) >= 3:
-            fail(503, "ENGINE_BUSY", "The defender is busy. Try again shortly.")
-        state.line_inflight = getattr(state, "line_inflight", 0) + 1
-        try:
-            fresh = await analyze(state.config.moments_engine_path, missing)
-        finally:
-            state.line_inflight -= 1
+        async with health.budget.interactive():
+            fresh = await analyze(request.app.state.config, health, needs)
         _, user = await actor(request, db)
         challenge, _, _, _, prior, progress = await line_context(db, sid, user, True)
         if (settled := settled_turn(challenge, prior, progress, body)) is not None:
             return settled
         if (progress.moves if progress else []) != moves:
             fail(409, "LINE_CHANGED", "Your challenge has advanced. Reload to continue.")
-    result = await add_turn(db, challenge, moves, body.uci, fresh)
+    result = await add_turn(db, challenge, moves, body.uci, fresh, profile)
     if progress is None:
         progress = LineProgress(challenge_id=challenge.id, respondent_id=user.id)
         db.add(progress)
-    progress.moves = result
+    progress.moves, progress.updated_at = result, now()
     await db.commit()
     return progress_view(challenge.fen, result)
 
@@ -438,10 +443,30 @@ async def finish_line(sid: UUID, body: FinishBody, request: Request, db: AsyncSe
     first = moves[0]
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=first["uci"], san=first["san"],
                       played_line=moves, line_complete=complete(challenge.fen, moves),
-                      reasoning=body.reasoning.strip(),
+                      reasoning=body.reasoning.strip(), engine_profile_id=line_profile(moves),
                       public_attempt=bool(share.kind == "link" and challenge.listed_at is not None))
     await db.delete(progress)
     return await finalize_attempt(db, challenge, share, owner, user, delivery, attempt)
+
+
+async def cleanup_progress(sessions, batch=500):
+    """Delete unfinished lines only where play is permanently impossible.
+
+    Progress on a challenge that can still be played is never expired: deleting
+    it would let the player start over (a takeback or a second attempt).
+    """
+    total = 0
+    while True:
+        async with sessions() as db:
+            dead = (select(LineProgress.challenge_id, LineProgress.respondent_id)
+                    .join(Challenge, Challenge.id == LineProgress.challenge_id)
+                    .where(Challenge.closed_at.is_not(None) | (Challenge.expires_at <= now())).limit(batch))
+            removed = (await db.execute(delete(LineProgress).where(
+                tuple_(LineProgress.challenge_id, LineProgress.respondent_id).in_(dead)))).rowcount
+            await db.commit()
+        total += removed
+        if removed < batch:
+            return total
 
 
 async def responses_for(db, challenge):

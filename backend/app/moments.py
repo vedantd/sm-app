@@ -62,7 +62,21 @@ async def current_handle(db, claim):
     return handle
 
 
-async def refresh_handle(sessions, config, claim):
+class EngineDown(Exception):
+    pass
+
+
+async def budgeted_scan(config, health, pgn, side):
+    """Run a scan inside the shared engine budget; never while the engine is down."""
+    if not health.ready:
+        raise EngineDown()
+    async with health.budget.background():
+        return await scan_game(config.moments_engine_path, pgn, side, expected=config.engine_expected_id,
+                               threads=config.engine_threads, hash_mb=config.engine_hash_mb,
+                               timeout=config.moment_scan_timeout, health=health)
+
+
+async def refresh_handle(sessions, config, claim, health):
     uid, provider, username, _ = claim
     delay = SYNC_INTERVAL
     try:
@@ -94,7 +108,7 @@ async def refresh_handle(sessions, config, claim):
             async with sessions() as db:
                 if not await current_handle(db, claim):
                     return
-            suggestions = await scan_game(config.moments_engine_path, pgn, side)
+            suggestions = await budgeted_scan(config, health, pgn, side)
             async with sessions() as db:
                 if not await current_handle(db, claim):
                     return
@@ -109,6 +123,8 @@ async def refresh_handle(sessions, config, claim):
                 await db.commit()
     except asyncio.CancelledError:
         raise
+    except EngineDown:
+        delay = timedelta(minutes=10)
     except Exception as exc:
         # Back off even for malformed or nonexistent provider usernames. No
         # username, PGN, credentials or exception details in application logs.
@@ -121,13 +137,13 @@ async def refresh_handle(sessions, config, claim):
             await db.commit()
 
 
-async def run_refresher(sessions, config):
-    """One fixed-budget engine job at a time per Railway API process."""
+async def run_refresher(sessions, config, health):
+    """One background engine job at a time, inside the process-wide engine budget."""
     while True:
         try:
-            claim = await claim_handle(sessions)
+            claim = await claim_handle(sessions) if health.ready else None
             if claim:
-                await refresh_handle(sessions, config, claim)
+                await refresh_handle(sessions, config, claim, health)
         except asyncio.CancelledError:
             raise
         except Exception as exc:

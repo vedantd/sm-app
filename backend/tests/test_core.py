@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from app import auth
 from app.chess_logic import legal_move, parse_game, position
 from app.config import Settings
+from app.engine_health import ensure_profile
 from app.main import create_app
 from app.models import Activity, Attempt, Delivery, Game, Identity, User
 from app.providers import chesscom_game_url
@@ -18,6 +19,7 @@ from app.providers import chesscom_game_url
 PGN = '[White "alice"]\n[Black "bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0'
 SECRET = "test-bff-secret" * 3
 ORIGIN = "http://localhost:3000"
+STOCKFISH = os.getenv("STOCKFISH_TEST_PATH", "/usr/local/bin/stockfish")
 
 
 def test_chess_logic():
@@ -55,7 +57,8 @@ async def app(monkeypatch):
         pytest.skip("SAMEMOVE_DATABASE_URL required for PostgreSQL integration tests")
     config = Settings(environment="test", database_url=url, public_origin=ORIGIN, bff_secret=SECRET,
                       csrf_secret="csrf-secret-long" * 3, google_client_id="test-client",
-                      google_client_secret="test-secret", provider_user_agent="SameMove test")
+                      google_client_secret="test-secret", provider_user_agent="SameMove test",
+                      moments_engine_path=STOCKFISH)
     # Test-only provider boundary stub. No test login endpoint exists in the FastAPI app.
     async def google(cfg, code, verifier, nonce):
         assert len(verifier) >= 43 and nonce
@@ -64,6 +67,15 @@ async def app(monkeypatch):
     application = create_app(config)
     async with application.router.lifespan_context(application):
         yield application
+
+
+async def force_engine(app):
+    """Mark the engine usable for tests that replace the search itself."""
+    health = app.state.engine
+    if not health.ready:
+        health.profile_id = await ensure_profile(app.state.sessions, "Test engine", health.search())
+        health.state = "ready"
+    return health
 
 
 def client(app):

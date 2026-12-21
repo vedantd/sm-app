@@ -122,12 +122,15 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
     # A conditional poll can skip the expensive projection. Bind the opaque validator
     # to session, requested resources, and a 30-second bucket (time-based expiries).
     clock = await db.scalar(select(ProjectionRevision.revision).where(ProjectionRevision.id == 1))
-    stamp = json.dumps([clock, int(now().timestamp()) // 30, str(session.id) if session else None, token, profile, invite, game], separators=(",", ":"))
+    features = {"engineChallenges": request.app.state.engine.available}
+    stamp = json.dumps([clock, int(now().timestamp()) // 30, str(session.id) if session else None, token, profile, invite, game,
+                        features["engineChallenges"]], separators=(",", ":"))
     version = hmac.new(request.app.state.config.csrf_secret.get_secret_value().encode(), stamp.encode(), hashlib.sha256).hexdigest()
     if known and hmac.compare_digest(known.encode(), version.encode()):
         return {"unchanged": True, "version": version}
     v=base_view();v["needsName"]=bool(user and not user.handle)
     v["version"] = version
+    v["features"] = features
     people={}
     async def person(pid,allow_blocked=False):
         if not pid or (uid and not allow_blocked and await blocked(db,uid,pid)):return None

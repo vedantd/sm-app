@@ -1,8 +1,8 @@
 """Defensive challenges: one immutable canonical line, no early solutions."""
 import asyncio
-import os
 import time
 import uuid
+from contextlib import AsyncExitStack, asynccontextmanager
 from types import SimpleNamespace
 
 import chess
@@ -11,92 +11,88 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from app import challenges, line_engine
-from app.models import Attempt, ChallengeEngineNode
-from test_core import app, client, login, PGN
+from app.engine_health import GRADING_VERSION
+from app.models import Attempt, ChallengeEngineNode, ChallengeMoveEval
+from test_core import app, client, force_engine, login, PGN
 from test_social import cmd, view
 
 
-def test_move_quality_and_terminal_positions():
+def first_legal(board):
+    return next(iter(board.legal_moves))
+
+
+def fake_fresh(health, needs, pick=first_legal, played_cp=-40):
+    """What a search would return, with a chosen best move and defense."""
+    fresh = line_engine.Fresh(health.profile_id)
+    if needs.best:
+        fresh.best = {"uci": pick(needs.board).uci(), "cp": 0, "mate": None}
+    if needs.played or (fresh.best and fresh.best["uci"] != needs.uci):
+        fresh.played = {"uci": needs.uci, "cp": played_cp, "mate": None}
+    if needs.defense:
+        fresh.defense = {"best": pick(needs.after).uci(), "cp": 0, "mate": None, "v": GRADING_VERSION}
+    return fresh
+
+
+def fake_engine(monkeypatch, delay=0.0, gate=None, started=None, pick=first_legal, calls=None):
+    async def search(config, health, needs):
+        if calls is not None:
+            calls.append(needs)
+        if started is not None:
+            started.set()
+        if gate is not None:
+            await gate.wait()
+        await asyncio.sleep(delay)
+        return fake_fresh(health, needs, pick)
+    monkeypatch.setattr(challenges, "analyze", search)
+
+
+@asynccontextmanager
+async def engine_share(app, prefix, players=1):
+    """An engine challenge from the start position, shared by link and accepted by each player."""
+    suffix = uuid.uuid4().hex[:6]
+    async with AsyncExitStack() as stack:
+        owner = await stack.enter_async_context(client(app))
+        oid = await login(owner, f"{prefix}o_{suffix}", f"{prefix}o_{suffix}")
+        people = []
+        for i in range(players):
+            c = await stack.enter_async_context(client(app))
+            people.append((c, await login(c, f"{prefix}{i}_{suffix}", f"{prefix}{i}_{suffix}")))
+        await force_engine(app)
+        imported = await owner.post("/api/v1/games/import", json={"mode": "pgn", "provider": "pgn", "username": "alice", "pgn": PGN})
+        body = {"gameId": imported.json()["games"][0]["id"], "plyIndex": 0, "challengeMode": "engine"}
+        p = await owner.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "eng-" + suffix})
+        assert p.status_code == 201, p.text
+        cid = p.json()["id"]
+        link = (await owner.post(f"/api/v1/challenges/{cid}/shares/link")).json()["shareId"]
+        base = f"/api/v1/shares/{link}"
+        for c, _ in people:
+            assert (await c.post(base + "/accept")).status_code == 200
+        yield SimpleNamespace(owner=owner, oid=oid, players=people, base=base, cid=uuid.UUID(cid), link=link,
+                              suffix=suffix, game=body["gameId"])
+
+
+def test_move_quality_and_progress_view():
     assert line_engine.quality(280, 240) == "strong"
     assert line_engine.quality(250, 0) == "mistake"
     assert line_engine.quality(0, 20) == "strong"
     fen = "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1"
     moves = [{"uci": "f7f8", "san": "Qf8#", "by": "player", "grade": "strong"}]
     assert line_engine.complete(fen, moves)
-    assert line_engine.terminal_node(line_engine.replay(fen, moves))["cp"] == 10000
     assert set(line_engine.progress_view(fen, moves)["moves"][0]) == {"uci", "san", "by"}
     with pytest.raises(HTTPException):
         line_engine.intended_moves(fen, ["f7f8", "h8h7"])
 
 
-class MemoryNodes:
-    def __init__(self):
-        self.nodes = {}
-
-    async def get(self, model, key):
-        return self.nodes.get(key)
-
-    def add(self, row):
-        self.nodes[(row.challenge_id, row.fen)] = row
-
-    async def flush(self):
-        pass
-
-
-async def play(db, challenge, moves, uci, path):
-    missing = await line_engine.missing_nodes(db, challenge, moves, uci)
-    fresh = await line_engine.analyze(path, missing) if missing else {}
-    return await line_engine.add_turn(db, challenge, moves, uci, fresh)
-
-
-@pytest.mark.asyncio
-async def test_real_defense_and_cached_reply():
-    path = os.getenv("STOCKFISH_TEST_PATH", "/usr/games/stockfish")
-    if not os.path.isfile(path):
-        pytest.skip("Stockfish installed in CI and production")
-    db = MemoryNodes()
-    challenge = SimpleNamespace(id=uuid.uuid4(), fen=chess.STARTING_FEN, side_to_move="w")
-    a = await play(db, challenge, [], "e2e4", path)
-    assert a[0]["uci"] == "e2e4" and a[1]["by"] == "engine"
-    assert a == await play(db, challenge, [], "e2e4", "/nonexistent-engine")
-    board = line_engine.replay(challenge.fen, a)
-    assert board.turn == chess.WHITE
-    b = await play(db, challenge, a, next(iter(board.legal_moves)).uci(), path)
-    board = line_engine.replay(challenge.fen, b)
-    c = await play(db, challenge, b, next(iter(board.legal_moves)).uci(), path)
-    assert len(c) == 5 and line_engine.complete(challenge.fen, c)
-    assert [m["by"] for m in c] == ["player", "engine", "player", "engine", "player"]
-    # Another legal first move is evaluated in its own position, not forced down e4.
-    d = await play(db, challenge, [], "d2d4", path)
-    assert d[0]["uci"] == "d2d4"
-    with pytest.raises(HTTPException):
-        await play(db, challenge, c, "a2a3", path)
-
-
 @pytest.mark.asyncio
 async def test_engine_search_does_not_block_other_writes(app, monkeypatch):
-    suffix = uuid.uuid4().hex[:7]
     searching = asyncio.Event()
-
-    async def slow(path, boards):
-        searching.set()
-        await asyncio.sleep(2)
-        return {fen: {"best": next(iter(board.legal_moves)).uci(), "cp": 0} for fen, board in boards.items()}
-    monkeypatch.setattr(challenges, "analyze", slow)
-    async with client(app) as a, client(app) as b:
-        await login(a, "slowa_" + suffix, "slowa_" + suffix)
-        await login(b, "slowb_" + suffix, "slowb_" + suffix)
-        imported = await a.post("/api/v1/games/import", json={"mode": "pgn", "provider": "pgn", "username": "alice", "pgn": PGN})
-        body = {"gameId": imported.json()["games"][0]["id"], "plyIndex": 0, "challengeMode": "engine"}
-        p = await a.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "slow-" + suffix})
-        assert p.status_code == 201, p.text
-        link = (await a.post(f"/api/v1/challenges/{p.json()['id']}/shares/link")).json()["shareId"]
-        base = f"/api/v1/shares/{link}"
-        assert (await b.post(base + "/accept")).status_code == 200
-        turn = asyncio.create_task(b.post(base + "/line", json={"step": 0, "uci": "e2e4"}))
+    fake_engine(monkeypatch, delay=2, started=searching)
+    async with engine_share(app, "slow") as s:
+        b = s.players[0][0]
+        turn = asyncio.create_task(b.post(s.base + "/line", json={"step": 0, "uci": "e2e4"}))
         await asyncio.wait_for(searching.wait(), 5)
         started = time.monotonic()
-        await cmd(a, "preferences", discussions=False)
+        await cmd(s.owner, "preferences", discussions=False)
         assert time.monotonic() - started < 1.5  # not queued behind the engine search
         result = await turn
         assert result.status_code == 200, result.text
@@ -104,12 +100,42 @@ async def test_engine_search_does_not_block_other_writes(app, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_real_engine_same_root_grading_and_cached_replay(app, monkeypatch):
+    if not app.state.engine.ready:
+        pytest.skip("Pinned Stockfish required (installed in CI and production)")
+    async with engine_share(app, "real", players=2) as s:
+        (b, _), (c, _) = s.players
+        first = await b.post(s.base + "/line", json={"step": 0, "uci": "a2a3"})
+        assert first.status_code == 200, first.text
+        profile = app.state.engine.profile_id
+        async with app.state.sessions() as db:
+            rows = (await db.scalars(select(ChallengeMoveEval).where(ChallengeMoveEval.challenge_id == s.cid))).all()
+        # Best and played scores come from one root position under one profile.
+        assert {r.fen for r in rows} == {chess.STARTING_FEN} and {r.profile_id for r in rows} == {profile}
+        assert sum(r.best for r in rows) == 1 and any(r.uci == "a2a3" for r in rows)
+        # A second player replays from the cache even with no engine at all.
+        monkeypatch.setattr(app.state.config, "moments_engine_path", "/nonexistent-engine")
+        replay = await c.post(s.base + "/line", json={"step": 0, "uci": "a2a3"})
+        assert replay.status_code == 200 and replay.json() == first.json()
+        board = chess.Board(first.json()["fen"])
+        assert (await c.post(s.base + "/line", json={"step": 1, "uci": first_legal(board).uci()})).status_code == 503
+        monkeypatch.undo()
+        for step in (1, 2):
+            board = chess.Board((await b.get(s.base + "/line")).json()["fen"])
+            r = await b.post(s.base + "/line", json={"step": step, "uci": first_legal(board).uci()})
+            assert r.status_code == 200, r.text
+        assert r.json()["ready"] and len(r.json()["moves"]) == 5
+        done = await b.post(s.base + "/line/finish", json={"step": 3})
+        line = done.json()["share"]["replies"][0]["line"]
+        assert all(m["profile"] == profile and m["v"] == GRADING_VERSION for m in line if m["by"] == "player")
+        assert all(m["grade"] in {"strong", "inaccuracy", "mistake"} for m in line if m["by"] == "player")
+
+
+@pytest.mark.asyncio
 async def test_line_privacy_dedup_resume_and_group_reveal(app, monkeypatch):
     # Real Stockfish search, including cache replay through distinct share records.
-    path = os.getenv("STOCKFISH_TEST_PATH", "/usr/games/stockfish")
-    if not os.path.isfile(path):
-        pytest.skip("Stockfish installed in CI and production")
-    monkeypatch.setattr(app.state.config, "moments_engine_path", path)
+    if not app.state.engine.ready:
+        pytest.skip("Pinned Stockfish required (installed in CI and production)")
     suffix = uuid.uuid4().hex[:7]
     async with client(app) as a, client(app) as b, client(app) as c, client(app) as visitor:
         aid = await login(a, "linea_" + suffix, "linea_" + suffix)
@@ -170,7 +196,7 @@ async def test_line_privacy_dedup_resume_and_group_reveal(app, monkeypatch):
         assert state2.json() == state
         for step in (1, 2):
             board = chess.Board(state2.json()["fen"])
-            state2 = await c.post(f"/api/v1/shares/{group}/line", json={"step": step, "uci": next(iter(board.legal_moves)).uci()})
+            state2 = await c.post(f"/api/v1/shares/{group}/line", json={"step": step, "uci": first_legal(board).uci()})
             assert state2.status_code == 200, state2.text
         assert state2.json()["ready"]
         done = await c.post(f"/api/v1/shares/{group}/line/finish", json={"step": 3})

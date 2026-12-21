@@ -18,6 +18,7 @@ from . import push, moments, recap, achievements, puzzles
 from .auth import router as auth
 from .config import Settings, settings
 from .db import make_database
+from .engine_health import EngineHealth, run_maintenance
 from .limits import take_limit
 
 log = logging.getLogger("uvicorn.error")
@@ -37,14 +38,20 @@ def create_app(config: Settings):
         app.state.inflight = 0
         app.state.imports = 0
         push.configure(config, app.state.sessions)
-        worker = (asyncio.create_task(moments.run_refresher(app.state.sessions, config))
-                  if config.moments_enabled and config.environment != "test" else None)
+        health = app.state.engine = EngineHealth(config)
+        await health.probe(app.state.sessions)
+        workers = []
+        if config.environment != "test":
+            from .challenges import cleanup_progress
+            workers.append(asyncio.create_task(run_maintenance(health, app.state.sessions, cleanup_progress)))
+            if config.moments_enabled:
+                workers.append(asyncio.create_task(moments.run_refresher(app.state.sessions, config, health)))
         try:
             yield
         finally:
-            if worker:
+            for worker in workers:
                 worker.cancel()
-                await asyncio.gather(worker, return_exceptions=True)
+            await asyncio.gather(*workers, return_exceptions=True)
             try:
                 async with asyncio.timeout(5):
                     await push.drain()

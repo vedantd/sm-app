@@ -25,7 +25,19 @@ class Settings(BaseSettings):
     max_inflight: int = Field(default=24, ge=4, le=100)
     max_imports: int = Field(default=3, ge=1, le=8)
     moments_enabled: bool = True
-    moments_engine_path: str = "/usr/games/stockfish"
+    moments_engine_path: str = "/usr/local/bin/stockfish"
+    # Engine work is budgeted per API process (one uvicorn process per instance).
+    engine_challenges_enabled: bool = True
+    # UCI "id name" prefix of the pinned binary (backend/scripts/install-stockfish.sh).
+    engine_expected_id: str = "Stockfish 19"
+    engine_slots: int = Field(default=3, ge=1, le=16)
+    engine_background_slots: int = Field(default=1, ge=0, le=15)
+    engine_threads: int = Field(default=1, ge=1, le=8)
+    engine_hash_mb: int = Field(default=16, ge=1, le=512)
+    line_nodes: int = Field(default=100_000, ge=1_000, le=5_000_000)
+    line_move_seconds: float = Field(default=1.5, gt=0, le=10)
+    line_turn_timeout: float = Field(default=10, gt=0, le=60)
+    moment_scan_timeout: float = Field(default=85, gt=0, le=600)
     # Web push is disabled unless all three are configured.
     vapid_public_key: str = ""
     vapid_private_key: SecretStr = SecretStr("")
@@ -35,6 +47,10 @@ class Settings(BaseSettings):
     def validate_configuration(self):
         if self.max_imports >= self.max_inflight:
             raise ValueError("Import admission budget must be lower than overall budget")
+        if self.engine_background_slots >= self.engine_slots:
+            raise ValueError("Background engine slots must leave room for interactive turns")
+        if self.environment == "production" and not self.engine_expected_id.strip():
+            raise ValueError("Pin the expected engine id in production")
         origin = urlsplit(self.public_origin)
         if (origin.path or origin.query or origin.fragment or origin.username or origin.password
                 or not origin.hostname or origin.scheme not in {"http", "https"}):

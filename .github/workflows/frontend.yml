@@ -39,7 +39,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck && npm run lint && npm test
       - run: NEXT_PUBLIC_SAMEMOVE_V1=1 npm run build
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends stockfish
+      - run: sudo sh backend/scripts/install-stockfish.sh /usr/local/bin/stockfish && sudo mkdir -p /usr/games && sudo ln -sf /usr/local/bin/stockfish /usr/games/stockfish
       - run: cd backend && uv sync --locked
       - run: npx playwright install --with-deps chromium
       - run: bash scripts/v1-browser-smoke.sh

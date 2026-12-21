@@ -11,6 +11,8 @@ import chess
 import chess.engine
 import chess.pgn
 
+from .engine_health import ENGINE_ERRORS, open_engine
+
 VERSION = 1
 MAX_PLIES = 160
 QUICK_NODES = 12_000
@@ -73,7 +75,7 @@ async def assess(engine, board, move, nodes):
     return describe(board, move, lines, actual)
 
 
-async def scan_game(path, pgn, side):
+async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, timeout=85, health=None):
     game = chess.pgn.read_game(io.StringIO(pgn))
     if game is None or game.errors:
         return []
@@ -82,10 +84,9 @@ async def scan_game(path, pgn, side):
         return []  # manual picker remains available for unusually long games
     board = game.board()
     candidates = []
-    transport, engine = await chess.engine.popen_uci(path)
     try:
-        async with asyncio.timeout(85):
-            await engine.configure({"Threads": 1, "Hash": 16})
+        async with (asyncio.timeout(timeout),
+                    open_engine(path, expected=expected, threads=threads, hash_mb=hash_mb, health=health) as engine):
             for i, move in enumerate(moves):
                 if board.turn == (side == "w") and board.legal_moves.count() > 1:
                     result = await assess(engine, board, move, QUICK_NODES)
@@ -106,7 +107,10 @@ async def scan_game(path, pgn, side):
                     distinct.append(item)
                 if len(distinct) == 3:
                     break
-            return distinct
-    finally:
-        # Closing the transport also terminates the subprocess on cancellation.
-        transport.close()
+    except ENGINE_ERRORS as exc:
+        if health:
+            health.failed(exc)
+        raise
+    if health:
+        health.succeeded()
+    return distinct

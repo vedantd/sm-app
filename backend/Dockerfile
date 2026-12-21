@@ -1,5 +1,9 @@
 FROM python:3.12-slim
-RUN apt-get update && apt-get install -y --no-install-recommends stockfish && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-stockfish.sh /tmp/install-stockfish.sh
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && sh /tmp/install-stockfish.sh /usr/local/bin/stockfish \
+    && mkdir -p /usr/games && ln -sf /usr/local/bin/stockfish /usr/games/stockfish \
+    && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* /tmp/install-stockfish.sh
 RUN pip install --no-cache-dir uv==0.13.15
 WORKDIR /app
 COPY pyproject.toml uv.lock ./

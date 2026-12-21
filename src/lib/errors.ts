@@ -65,6 +65,7 @@ const map: Record<string, [string, ErrorAction?]> = {
   NOT_YOUR_TURN: ["It’s not your move in this position."],
   ENGINE_BUSY: ["The defender is busy. Try again shortly.", "retry"],
   ENGINE_UNAVAILABLE: ["The defender is temporarily unavailable. Retry this move.", "retry"],
+  FEATURE_DISABLED: ["Prove your idea is turned off right now. Send it as a one-move challenge instead."],
   LINE_CHANGED: ["Your challenge advanced in another tab. Reloading it to continue."],
   LINE_REQUIRED: ["Play the defense challenge before submitting."],
   MOVE_CHALLENGE: ["This is a one-move challenge."],
