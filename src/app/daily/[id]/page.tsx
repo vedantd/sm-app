@@ -6,7 +6,7 @@ import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { Feedback } from "@/components/Flow";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
-import { MoveComparison } from "@/components/MoveComparison";
+import { AnalysisBoard } from "@/components/AnalysisBoard";
 import { CommunityMoveStats } from "@/components/public-social/CommunityStats";
 import { InAppNotice } from "@/components/InAppNotice";
 import { puzzleDetail, submitPuzzle, type PuzzleDetail } from "@/lib/community-puzzles";
@@ -67,11 +67,16 @@ function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: Pu
   if (puzzle.attempt && puzzle.solution?.length && puzzle.community) return <PhoneShell bg="cream" className="reveal-social-shell">
     <TopBar center={<Logo/>} right={<IconButton href="/discover" label="Discover">✕</IconButton>}/>
     <main className="flow reveal-social text-center">
-      <p className="eyebrow">Move locked in · Community puzzle</p>
-      <h1 className="title">{puzzle.matches ? "Found it." : "Different ideas."}</h1>
-      <p className="font-semibold">You played {puzzle.attempt.san}. The puzzle line starts with {puzzle.solution[0].san}.</p>
-      <MoveComparison fen={puzzle.fen} side={puzzle.sideToMove} left={{label:"You",...puzzle.attempt}} right={{label:"Puzzle move",...puzzle.solution[0]}}/>
-      <section className="panel text-left space-y-2"><h2 className="section-title">Puzzle continuation</h2><p className="font-mono font-bold">{puzzle.solution.map(m=>m.san).join(" · ")}</p><a className="text-sm font-bold underline" href={"https://lichess.org/training/"+puzzle.id} target="_blank" rel="noreferrer">Explore on Lichess ↗</a></section>
+      <header className={"challenge-verdict " + (puzzle.matches ? "good" : "neutral")}>
+        <p className="eyebrow">Move locked in · Community puzzle</p>
+        <h1 className="text-xl font-extrabold">{puzzle.matches ? "Found it." : "Different ideas."}</h1>
+        <p className="text-sm">You played <strong>{puzzle.attempt.san}</strong>. The puzzle line starts with <strong>{puzzle.solution[0].san}</strong>.</p>
+      </header>
+      <section className="result-board-panel !gap-3">
+        <AnalysisBoard fen={puzzle.fen} orientation={puzzle.sideToMove} compact initial="solution" label="Challenge analysis"
+          presets={[{id:"engine",label:"Engine",ucis:[]},{id:"solution",label:"Puzzle line",ucis:puzzle.solution.map(m=>m.uci)},{id:"you",label:"Your move",ucis:[puzzle.attempt.uci]}]}/>
+        <a className="text-sm font-bold underline" href={"https://lichess.org/training/"+puzzle.id} target="_blank" rel="noreferrer">Explore on Lichess ↗</a>
+      </section>
       <CommunityMoveStats stats={puzzle.community} mine={puzzle.attempt.uci}/>
       <Button href="/discover">More positions →</Button>
       <Button href="/games" variant="secondary">Share a moment from your games</Button>

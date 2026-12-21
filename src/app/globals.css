@@ -1172,3 +1172,10 @@ button.results-search { margin:0; width:min(100%,290px); }
   .results-detail-grid > .result-side { grid-row:1; }
 }
 .result-person-row .challenge-quality { max-width:96px; line-height:1.2; text-align:center; flex-shrink:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .chess-piece-arrival { animation: chess-piece-arrive 180ms ease-out both; }
+  @keyframes chess-piece-arrive {
+    from { transform:translate(var(--arrival-x),var(--arrival-y)); }
+    to { transform:translate(0,0); }
+  }
+}

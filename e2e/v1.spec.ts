@@ -620,7 +620,11 @@ test("daily community puzzle: green board, real player distribution, persistent 
     await a.getByRole("button",{name:moves[0].to,exact:true}).click();
     await a.getByRole("button",{name:/Lock in /}).click();
     await expect(a.getByRole("region",{name:"Community moves"})).toContainText("1 player");
-    await expect(a.getByRole("region",{name:"Challenge analysis"}).locator("[data-square]")).toHaveCount(64);
+    const puzzleAnalysis = a.getByRole("region",{name:"Challenge analysis"});
+    await expect(puzzleAnalysis.locator("[data-square]")).toHaveCount(64);
+    await expect(puzzleAnalysis.getByRole("button",{name:"Puzzle line",exact:true})).toHaveAttribute("aria-pressed","true");
+    await puzzleAnalysis.getByRole("button",{name:"Your move",exact:true}).click();
+    await expect(puzzleAnalysis.getByRole("list",{name:"Moves"})).toContainText(moves[0].san);
     await a.screenshot({path:test.info().outputPath("mobile-daily-reveal.png")});
     await b.goto(origin+path);
     await expect(b.getByRole("region",{name:"Community moves"})).toHaveCount(0);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useId, useMemo, useRef, useState, type PointerEvent, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Chess } from "chess.js";
 import { Piece, pieceNames } from "./Piece";
@@ -27,6 +27,8 @@ type Props = {
     fen: string;
   }) => void;
   highlightLast?: { from?: string; to?: string };
+  /** Animate a newly arrived committed response, not a historical/reloaded position. */
+  animateLast?: boolean;
   /** Grade-coloured last move, with the grade icon on its destination. */
   marker?: { square: string; grade: GradeLabel };
   /** A square to ring, e.g. the piece a hint points at. */
@@ -96,6 +98,7 @@ export function ChessBoard({
 
   onMoveSelect,
   highlightLast,
+  animateLast = false,
   marker,
   hint,
   arrows = [],
@@ -238,6 +241,8 @@ export function ChessBoard({
 
               const last = local ? local.last : highlightLast;
               const isLast = last?.from === cell.square || last?.to === cell.square;
+              const arriving = !!(animateLast && highlightLast?.from && highlightLast.to === cell.square && cell.piece);
+              const arrival = arriving ? centre(highlightLast!.from!, orientation) : null;
               const hinted = !local && hint === cell.square;
               const own = !!cell.piece && cell.piece.color === sideToMove;
               const target = targets.has(cell.square);
@@ -269,7 +274,7 @@ export function ChessBoard({
                         : "bg-[var(--board-dark)]"
                   } ${isSelected || hinted ? "ring-2 ring-inset ring-ink" : ""} ${
                     isLast ? "ring-1 ring-inset ring-ink/30" : ""
-                  } ${hinted && !isSelected ? "animate-pulse" : ""} ${readOnly ? "cursor-default" : interactive ? "cursor-pointer active:brightness-95" : own || selected ? "cursor-pointer" : "cursor-default"} ${own ? "touch-none" : ""}`}
+                  } ${arriving ? "z-10" : ""} ${hinted && !isSelected ? "animate-pulse" : ""} ${readOnly ? "cursor-default" : interactive ? "cursor-pointer active:brightness-95" : own || selected ? "cursor-pointer" : "cursor-default"} ${own ? "touch-none" : ""}`}
                   aria-label={cell.square}
                   aria-describedby={boardId + cell.square}
                   aria-pressed={isSelected}
@@ -282,7 +287,9 @@ export function ChessBoard({
                   </span>
                   {cell.piece && (
                     <span
-                      className={`absolute inset-[7%] ${drag?.from === cell.square ? "opacity-30" : ""}`}
+                      key={arriving ? shown : cell.square}
+                      className={`absolute inset-[7%] ${drag?.from === cell.square ? "opacity-30" : ""} ${arriving ? "chess-piece-arrival" : ""}`}
+                      style={arrival ? {"--arrival-x": ((arrival.x - fi - .5) / .86 * 100) + "%", "--arrival-y": ((arrival.y - ri - .5) / .86 * 100) + "%"} as CSSProperties : undefined}
                     >
                       <Piece {...cell.piece} />
                     </span>

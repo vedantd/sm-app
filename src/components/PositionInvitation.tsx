@@ -70,6 +70,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   const [move, setMove] = useState<PickedMove | null>(restored ?? null);
   const [error, setError] = useState("");
   const [line, setLine] = useState<LineState>();
+  const [animatedFen, setAnimatedFen] = useState<string>();
   const [lineLoadError, setLineLoadError] = useState("");
   const [lineRetry, setLineRetry] = useState(0);
   const [lineRefreshing, setLineRefreshing] = useState(false);
@@ -181,6 +182,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
       else if (picked && engineMode) {
         const state = await v1Request<LineState>(`/shares/${token}/line`, "POST", { step, uci: picked.uci });
         setLine(state);
+        if (!state.finished && state.moves.at(-1)?.by === "engine") setAnimatedFen(state.fen);
         clearPending(token);
         setMove(null);
         if (!state.finished) {
@@ -260,14 +262,15 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
         <div className="mt-3 w-full max-w-[380px]">
           {engineMode && playable && <div className="mb-2 flex items-center justify-between gap-3">
             <p className="text-sm font-extrabold" role="status">
-              {loadingLine ? "Opening position…" : ready ? "Line complete" : busy ? "Stockfish is defending…" : error && selected ? "Move pending — retry below" : step ? "Your turn" : "Find your first move"}
+              {loadingLine ? "Opening position…" : ready ? "Line complete" : busy ? step + 1 >= (progress?.target ?? 3) ? "Locking final move…" : "Stockfish is defending…" : error && selected ? "Move pending — retry below" : step ? "Your turn" : "Find your first move"}
             </p>
             <div className="flex shrink-0 items-center gap-2">
               <div className="flex gap-1" aria-hidden="true">{Array.from({length: progress?.target ?? 3}, (_, i) => <span key={i} className={"h-1.5 w-4 rounded-full " + (i < step ? "bg-ink" : "bg-ink/20")}/>)}</div>
               <span className="text-xs font-bold tabular-nums">{step}/{progress?.target ?? 3} moves</span>
             </div>
           </div>}
-          <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove}
+          {engineMode && playable && !step && !selected && !busy && user && <p className="mb-2 text-xs font-semibold">Moves lock on play. No takebacks.</p>}
+          <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove} animateLast={!!animatedFen && !selected && animatedFen === boardFen && last?.by === "engine"}
             interactive={playable && !selected && !busy && !loadingLine && !ready && !needsAccept}
             readOnly={!playable || !!selected || busy || loadingLine || ready || needsAccept}
             highlightLast={selected ?? (last ? {from: last.uci.slice(0, 2), to: last.uci.slice(2, 4)} : undefined)} onMoveSelect={onPick} />
@@ -301,7 +304,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
               </Button> : null}
           {engineMode && playable && step > 0 && !ready && !selected && !busy && !loadingLine && <button type="button" className="block w-full py-2 text-center text-sm font-extrabold underline underline-offset-4" onClick={() => void finish()}>{step === 1 ? "Submit first move only" : "Submit partial line"}</button>}
           <p className="text-center text-[13px] font-bold text-ink">
-            {engineMode ? user ? "Moves lock automatically. No takebacks." : "Sign in to lock in your first move." : <>
+            {engineMode ? user ? "No hints or takebacks." : "Sign in to lock in your first move." : <>
             {owner || played ? "One move. No takebacks."
               : shareExisting ? "You already played. Share that move here instead of playing again."
               : !selected ? "Tap a piece and its destination. One move. No takebacks."
