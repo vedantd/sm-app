@@ -23,6 +23,8 @@ export type Preset = {
   ucis: string[];
   /** 1-based ply where playback pauses: where the idea lands. */
   keyPly?: number;
+  /** Initial cursor for a guided review (0 = before the first move). */
+  startPly?: number;
   tone?: ArrowTone;
   /** The line is still being computed. */
   loading?: boolean;
@@ -48,6 +50,8 @@ export function AnalysisBoard({
   label = "Analysis board",
   engineInitially = true,
   compact = false,
+  guided = false,
+  exploring = false,
 }: {
   fen: string;
   orientation: "w" | "b";
@@ -55,7 +59,7 @@ export function AnalysisBoard({
   /** Preset id to open on. */
   initial?: string;
   /** Load a preset from outside (e.g. "Show me"); bump `n` to repeat. */
-  request?: { id: string; n: number };
+  request?: { id: string; n: number; ply?: number; play?: boolean };
   /** Arrows on the start position. */
   startArrows?: Arrow[];
   /** Grade per first move from the start position, for markers. */
@@ -67,25 +71,29 @@ export function AnalysisBoard({
   engineInitially?: boolean;
   /** Single-board result view with concise controls and immediately visible engine lines. */
   compact?: boolean;
+  /** Review playback is read-only until the viewer explicitly explores. */
+  guided?: boolean;
+  exploring?: boolean;
 }) {
   const [active, setActive] = useState<string | undefined>(initial ?? presets[0]?.id);
   const [custom, setCustom] = useState<string[] | null>(null);
-  const [cursor, setCursor] = useState<number | null>(null);
+  const [cursor, setCursor] = useState<number | null>(request?.ply ?? null);
   const [playTo, setPlayTo] = useState<number | null>(null);
   const [pulse, setPulse] = useState(0);
   const [flip, setFlip] = useState(false);
   const [engine, setEngine] = useState(engineInitially);
   const [seen, setSeen] = useState(request?.n);
 
-  function load(id?: string) {
+  function load(id?: string, ply?: number) {
     setActive(id);
     setCustom(null);
-    setCursor(null);
+    setCursor(ply ?? null);
     setPlayTo(null);
   }
   if (request && request.n !== seen) {
     setSeen(request.n);
-    load(request.id);
+    load(request.id, request.ply);
+    if (request.play) setPlayTo(MAX_PLIES);
     setPulse(request.n);
   }
 
@@ -93,11 +101,12 @@ export function AnalysisBoard({
   const moves = useMemo(() => custom ?? preset?.ucis ?? [], [custom, preset?.ucis]);
   const line = useMemo(() => lineFrom(fen, moves, MAX_PLIES), [fen, moves]);
   const last = line.moves.length;
-  const at = Math.max(0, Math.min(last, cursor ?? Math.min(1, last)));
+  const at = Math.max(0, Math.min(last, cursor ?? preset?.startPly ?? Math.min(1, last)));
   const move = at ? line.moves[at - 1] : undefined;
   const current = move?.after ?? fen;
   const orientation = flip ? (initialOrientation === "w" ? "b" : "w") : initialOrientation;
-  const { evaluation: live, failed, retry } = useLiveEval(current, engine);
+  const engineActive = guided ? exploring : engine;
+  const { evaluation: live, failed, retry } = useLiveEval(current, engineActive);
   const keyPly = !custom ? preset?.keyPly : undefined;
 
   function go(ply: number) {
@@ -133,10 +142,12 @@ export function AnalysisBoard({
   }
 
   const engineArrow: Arrow[] =
-    engine && live?.lines[0]
+    engineActive && live?.lines[0]
       ? [{ from: live.lines[0].uci.slice(0, 2), to: live.lines[0].uci.slice(2, 4), tone: "engine" }]
       : [];
-  const arrows = at === 0 && startArrows.length ? startArrows : engineArrow;
+  const guidedNext = guided && !exploring && !custom && line.moves[at];
+  const arrows: Arrow[] = guidedNext ? [{from: guidedNext.from, to: guidedNext.to, tone: preset?.tone ?? "best"}] :
+    at === 0 && startArrows.length && !custom && !guided ? startArrows : engineArrow;
   const firstGrade = at === 1 ? grades[moves[0]] : undefined;
   const target = keyPly && at < keyPly ? keyPly : last;
   const ended = at === last && line.end;
@@ -162,7 +173,7 @@ export function AnalysisBoard({
         </div>
       )}
       <div className="analysis-stage">
-        {engine && (
+        {engineActive && (
           <EvalBar
             score={live?.score}
             orientation={orientation}
@@ -174,9 +185,11 @@ export function AnalysisBoard({
           <ChessBoard
             fen={current}
             orientation={orientation}
-            interactive={!line.end || at < last}
+            interactive={(!guided || exploring) && (!line.end || at < last)}
+            readOnly={guided && !exploring}
             onMoveSelect={(m) => play([m.uci])}
             highlightLast={move ? { from: move.from, to: move.to } : undefined}
+            animateLast={guided && playing}
             marker={move && firstGrade ? { square: move.to, grade: firstGrade } : undefined}
             arrows={arrows}
           />
@@ -230,7 +243,7 @@ export function AnalysisBoard({
         <button className="chip" aria-label="Next move" aria-keyshortcuts="ArrowRight" disabled={at >= last} onClick={() => go(at + 1)}>→</button>
         {!compact && <button className="chip" aria-label="Last move" disabled={at >= last} onClick={() => go(last)}>»</button>}
         <button className="chip" aria-label="Flip board" onClick={() => setFlip((f) => !f)}>↕</button>
-        <button className="chip" aria-pressed={engine} onClick={() => setEngine((e) => !e)}>{compact ? engine ? "Engine on" : "Engine off" : "Engine"}</button>
+        {!guided && <button className="chip" aria-pressed={engine} onClick={() => setEngine((e) => !e)}>{compact ? engine ? "Engine on" : "Engine off" : "Engine"}</button>}
         {menu}
       </div>
       {ended && (
@@ -246,14 +259,14 @@ export function AnalysisBoard({
           </button>
         </p>
       )}
-      {compact && engine && <div className="flex items-center justify-between gap-2 pt-1">
-        <h3 className="text-sm font-extrabold">Engine lines</h3>
+      {compact && engineActive && <div className="flex items-center justify-between gap-2 pt-1">
+        <h3 className="text-sm font-extrabold">{guided ? "Engine at current position" : "Engine lines"}</h3>
         <span className="text-xs font-semibold text-ink/60">{live?.done ? "Stockfish · depth " + live.depth : "Stockfish"}</span>
       </div>}
-      {engine && failed && <p className="sub" role="status">Engine analysis unavailable. <button className="font-bold underline" onClick={retry}>Retry analysis</button></p>}
-      {compact && engine && !failed && !live && <p className="sub" role="status">Finding continuations…</p>}
-      {compact && engine && live?.done && !shownLines?.length && <p className="sub">No further moves in this position.</p>}
-      {engine && shownLines && shownLines.length > 0 && (
+      {engineActive && failed && <p className="sub" role="status">Engine analysis unavailable. <button className="font-bold underline" onClick={retry}>Retry analysis</button></p>}
+      {compact && engineActive && !failed && !live && <p className="sub" role="status">Finding continuations…</p>}
+      {compact && engineActive && live?.done && !shownLines?.length && <p className="sub">No further moves in this position.</p>}
+      {engineActive && shownLines && shownLines.length > 0 && (
         <div className="analysis-lines" aria-label="Engine lines">
           {shownLines.map((l, index) => (
             <button

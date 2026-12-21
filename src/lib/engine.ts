@@ -356,8 +356,9 @@ export function analyzeLive(
     multipv = 3,
     depth = 18,
     movetime = 4000,
+    searchMoves,
     onUpdate,
-  }: { multipv?: number; depth?: number; movetime?: number; onUpdate: (e: LiveEval) => void },
+  }: { multipv?: number; depth?: number; movetime?: number; searchMoves?: string[]; onUpdate: (e: LiveEval) => void },
 ) {
   let stopped = false;
   let running = false;
@@ -368,7 +369,9 @@ export function analyzeLive(
   }
   const chess = new Chess(fen);
   const legal = chess.moves({ verbose: true });
-  const count = Math.min(multipv, legal.length);
+  const allowed = searchMoves ? [...new Set(searchMoves)].filter(uci => legal.some(m => m.lan === uci)) : undefined;
+  if (allowed && !allowed.length) return { stop() {}, done: Promise.resolve(undefined) };
+  const count = Math.min(multipv, allowed?.length ?? legal.length);
   const white = chess.turn() === "w" ? 1 : -1;
   const sanOf = (uci: string) =>
     legal.find((m) => m.from + m.to + (m.promotion ?? "") === uci)?.san ?? uci;
@@ -381,7 +384,7 @@ export function analyzeLive(
       const info = parseInfo(l);
       if (!info || info.multipv > count) return;
       latest.set(info.multipv, info);
-      if (info.multipv !== count || latest.size < count) return;
+      if (info.multipv !== count || latest.size < count || [...latest.values()].some(i => i.depth !== info.depth)) return;
       const lines = [...latest.entries()]
         .sort(([a], [b]) => a - b)
         .map(([, i]) => ({
@@ -402,7 +405,7 @@ export function analyzeLive(
       await isReady;
       if (stopped) return;
       const finished = waitFor((l) => l.startsWith("bestmove"), movetime + 6000);
-      send(`go depth ${depth} movetime ${movetime}`);
+      send(`go depth ${depth} movetime ${movetime}${allowed ? " searchmoves " + allowed.join(" ") : ""}`);
       await finished;
     } finally {
       listeners.delete(collect);
