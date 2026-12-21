@@ -26,6 +26,7 @@ export type Preset = {
   tone?: ArrowTone;
   /** The line is still being computed. */
   loading?: boolean;
+  moveGrades?: Record<number, "strong" | "inaccuracy" | "mistake">;
   /** Rendered under the board while this preset is active, given the ply. */
   footer?: (ply: number) => ReactNode;
 };
@@ -46,6 +47,7 @@ export function AnalysisBoard({
   keys = true,
   label = "Analysis board",
   engineInitially = true,
+  compact = false,
 }: {
   fen: string;
   orientation: "w" | "b";
@@ -63,6 +65,8 @@ export function AnalysisBoard({
   keys?: boolean;
   label?: string;
   engineInitially?: boolean;
+  /** Single-board result view with concise controls and immediately visible engine lines. */
+  compact?: boolean;
 }) {
   const [active, setActive] = useState<string | undefined>(initial ?? presets[0]?.id);
   const [custom, setCustom] = useState<string[] | null>(null);
@@ -93,7 +97,7 @@ export function AnalysisBoard({
   const move = at ? line.moves[at - 1] : undefined;
   const current = move?.after ?? fen;
   const orientation = flip ? (initialOrientation === "w" ? "b" : "w") : initialOrientation;
-  const live = useLiveEval(current, engine);
+  const { evaluation: live, failed, retry } = useLiveEval(current, engine);
   const keyPly = !custom ? preset?.keyPly : undefined;
 
   function go(ply: number) {
@@ -121,9 +125,9 @@ export function AnalysisBoard({
     return () => window.removeEventListener("keydown", key);
   }, [keys, at, last]);
 
-  function play(ucis: string[]) {
+  function play(ucis: string[], explore = false) {
     const next = [...moves.slice(0, at), ...ucis];
-    if (!sameStart(next, moves)) setCustom(next);
+    if (explore || !sameStart(next, moves)) setCustom(next);
     setPlayTo(null);
     setCursor(at + 1);
   }
@@ -142,7 +146,7 @@ export function AnalysisBoard({
   }));
 
   return (
-    <section className="analysis" aria-label={label}>
+    <section className={"analysis" + (compact ? " analysis-compact" : "")} aria-label={label}>
       {presets.length > 1 && (
         <div className="analysis-presets" aria-label="Lines">
           {presets.map((p) => (
@@ -162,7 +166,7 @@ export function AnalysisBoard({
           <EvalBar
             score={live?.score}
             orientation={orientation}
-            pending={!live}
+            pending={!live && !failed}
             done={!!live?.done}
           />
         )}
@@ -196,8 +200,9 @@ export function AnalysisBoard({
               <button
                 type="button"
                 className="best-line-ply"
+                data-quality={!custom ? preset?.moveGrades?.[i] : undefined}
                 aria-pressed={i + 1 === at}
-                aria-label={m.label}
+                aria-label={m.label + (!custom && preset?.moveGrades?.[i] ? " · " + preset.moveGrades[i] : "")}
                 onClick={() => go(i + 1)}
               >
                 {m.san}
@@ -223,11 +228,9 @@ export function AnalysisBoard({
           {playing ? "❚❚ Pause" : "▶ Play"}
         </button>
         <button className="chip" aria-label="Next move" aria-keyshortcuts="ArrowRight" disabled={at >= last} onClick={() => go(at + 1)}>→</button>
-        <button className="chip" aria-label="Last move" disabled={at >= last} onClick={() => go(last)}>»</button>
+        {!compact && <button className="chip" aria-label="Last move" disabled={at >= last} onClick={() => go(last)}>»</button>}
         <button className="chip" aria-label="Flip board" onClick={() => setFlip((f) => !f)}>↕</button>
-        <button className="chip" aria-pressed={engine} onClick={() => setEngine((e) => !e)}>
-          Engine
-        </button>
+        <button className="chip" aria-pressed={engine} onClick={() => setEngine((e) => !e)}>{compact ? engine ? "Engine on" : "Engine off" : "Engine"}</button>
         {menu}
       </div>
       {ended && (
@@ -237,25 +240,34 @@ export function AnalysisBoard({
       )}
       {custom && (
         <p className="analysis-status">
-          <span>Your own line</span>
+          <span>{compact ? "Exploring a new line" : "Your own line"}</span>
           <button className="font-bold underline" onClick={() => load(active)}>
-            Back to the puzzle
+            {compact ? "Reset line" : "Back to the puzzle"}
           </button>
         </p>
       )}
+      {compact && engine && <div className="flex items-center justify-between gap-2 pt-1">
+        <h3 className="text-sm font-extrabold">Engine lines</h3>
+        <span className="text-xs font-semibold text-ink/60">{live?.done ? "Stockfish · depth " + live.depth : "Stockfish"}</span>
+      </div>}
+      {engine && failed && <p className="sub" role="status">Engine analysis unavailable. <button className="font-bold underline" onClick={retry}>Retry analysis</button></p>}
+      {compact && engine && !failed && !live && <p className="sub" role="status">Finding continuations…</p>}
+      {compact && engine && live?.done && !shownLines?.length && <p className="sub">No further moves in this position.</p>}
       {engine && shownLines && shownLines.length > 0 && (
         <div className="analysis-lines" aria-label="Engine lines">
-          {shownLines.map((l) => (
+          {shownLines.map((l, index) => (
             <button
               key={l.uci}
               type="button"
               className="analysis-line"
-              onClick={() => play(l.pv.slice(0, 10))}
+              onClick={() => play(l.pv.slice(0, 10), compact)}
+              aria-label={compact ? "Explore " + l.san + " engine line" : undefined}
             >
               <span className={"analysis-line-score" + (l.score < 0 ? " is-black" : "")}>
                 {formatScore(l.score)}
               </span>
               <span className="analysis-line-moves">
+                {compact && index === 0 && <span className="analysis-best-label">Best </span>}
                 {l.moves.map((m, i) => (i === 0 || m.color === "w" ? m.label : m.san)).join(" ")}
               </span>
             </button>

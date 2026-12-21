@@ -4,30 +4,20 @@ import Link from "next/link";
 import { ListingControl } from "@/components/public-social/ListingControl";
 import { Button } from "@/components/Button";
 import { Feedback, Notice } from "@/components/Flow";
-import { ENGINE_FAILED, errorMessage } from "@/lib/errors";
+import { errorMessage } from "@/lib/errors";
 import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
-import { AnalysisBoard, type Preset } from "@/components/AnalysisBoard";
-import type { Arrow } from "@/components/ChessBoard";
-import { LineAssessment } from "@/components/LineResponse";
-import { groupResponses, lineLabel, lineSummary } from "@/lib/line-results";
+import { ChallengeAnalysis } from "@/components/ChallengeAnalysis";
+import { groupResponses, lineVerdict, lineSummary } from "@/lib/line-results";
 import { FriendMoment } from "@/components/FriendMoment";
-import { gameUcis } from "@/components/RevealSummary";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { FriendButton } from "@/components/social/Controls";
 import { sampleReplies } from "@/lib/sample-replies";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
-import { useLocalEvaluation } from "@/lib/use-local-evaluation";
-import { useLine } from "@/lib/use-live-eval";
 import { readGame } from "@/lib/chess-utils";
-import { analyzePosition } from "@/lib/engine";
-import { explainLine } from "@/lib/explain";
-import { found, gradeStyle, type GradeLabel } from "@/lib/grading";
-import { EvalChart, GradeBadge } from "@/components/Grades";
 import { ResultStatusPill } from "@/components/ResultStatus";
 import { publicProfileHref } from "@/lib/public-social";
-import { GameAnalysis } from "@/components/GameAnalysis";
 import { SharedWith, WaitingList } from "@/components/PositionAudience";
 import {
   audienceLabel,
@@ -37,12 +27,6 @@ import {
 import { resultDate } from "@/lib/when";
 import { relationship, type ChallengeView } from "@/lib/social-types";
 import { buildConversations, threadChatHref } from "@/lib/conversations";
-
-const arrow = (uci: string, tone: Arrow["tone"]): Arrow => ({
-  from: uci.slice(0, 2),
-  to: uci.slice(2, 4),
-  tone,
-});
 
 export default function RepliesPage({
   params,
@@ -103,8 +87,6 @@ function Results({
   const [confirm, setConfirm] = useState<"close" | "revoke" | null>(null);
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [localEngine, setLocalEngine] = useState(false);
   const [origin, setOrigin] = useState("");
   const boardRef = useRef<HTMLElement>(null);
   const player =
@@ -112,14 +94,6 @@ function Results({
     results.responses[0];
   const reply = player?.reply;
   const game = useMemo(() => readGame(c.gamePgn), [c.gamePgn]);
-  // Compare actual moves instantly; grade only when the owner requests it.
-  const local = useLocalEvaluation(
-    c,
-    results.responses.map((p) => p.reply.uci),
-    localEngine,
-    reply ? [reply.uci] : [],
-  );
-  const ev = local.evaluation;
   const unread = results.unread;
   useEffect(() => {
     setOrigin(location.origin);
@@ -138,12 +112,9 @@ function Results({
   }, [unread, sample, c.token, manage, c.replies]);
   function choose(p: TrackedPlayer, scroll = false) {
     setSelected(p.person.id);
+    setRequest(r => ({id:"friend", n:(r?.n ?? 0)+1}));
     if (scroll && window.matchMedia("(max-width:899px)").matches)
       boardRef.current?.scrollIntoView({ block: "start" });
-  }
-  function show(id: string) {
-    setRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
-    boardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   async function changeAvailability() {
     setBusy(true);
@@ -158,22 +129,6 @@ function Results({
       setBusy(false);
     }
   }
-  async function analyze() {
-    setAnalyzing(true);
-    setError("");
-    try {
-      const positionEval = await analyzePosition(c.fen);
-      await act("attachEval", { challenge: c.token, positionEval });
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setAnalyzing(false);
-    }
-  }
-  const analyzingNow = analyzing || (localEngine && local.grading);
-  const engineFound = ev
-    ? results.responses.filter((p) => found(ev.grades[p.reply.uci])).length
-    : 0;
   const filtered = results.responses.filter(
     (p) =>
       filter === "all" ||
@@ -190,61 +145,6 @@ function Results({
     !!player &&
     !!user &&
     relationship(friends, user.id, player.person.id)?.status === "accepted";
-
-  const bestLine = useLine(c.fen, ev && !ev.line ? ev.best : undefined).line ?? ev?.line;
-  const friendLine = useLine(c.fen, reply && ev ? reply.uci : undefined).line;
-  const gameMoves = useMemo(() => gameUcis(c), [c]);
-  const friendUcis = friendLine?.moves.map((m) => m.uci);
-  const keyOf = (ucis: string[] | undefined, uci: string, kind: "best" | "mistake") =>
-    ev && ucis
-      ? explainLine({
-          fen: c.fen,
-          ucis,
-          score: kind === "best" ? ev.bestScore : (ev.grades[uci]?.score ?? 0),
-          bestScore: ev.bestScore,
-          kind,
-        })?.keyPly
-      : undefined;
-  const bestUcis = bestLine?.moves.map((m) => m.uci);
-  const grades: Record<string, GradeLabel> = {};
-  if (ev) {
-    for (const [uci, g] of Object.entries(ev.grades)) grades[uci] = g.label;
-    grades[ev.best] = "best";
-  }
-  const presets: Preset[] = [
-    ...(reply
-      ? [{
-          id: "friend",
-          label: "@" + player!.person.handle + (reply.line ? " · submitted" : " " + reply.san),
-          ucis: reply.line?.map(m => m.uci) ?? friendUcis ?? [reply.uci],
-          keyPly: reply.line ? undefined : keyOf(friendUcis, reply.uci, found(ev?.grades[reply.uci]) ? "best" : "mistake"),
-        }]
-      : []),
-    {
-      id: "mine",
-      label: "Your game · " + c.answerSan,
-      ucis: gameMoves,
-      footer: ev?.game
-        ? (ply: number) => <EvalChart game={ev.game!} mark={Math.max(0, c.plyIndex + ply - 1)} />
-        : undefined,
-    },
-    ...(reply?.line && ev && friendUcis?.length ? [{ id: "friendEngine", label: "Engine after " + reply.san, ucis: friendUcis }] : []),
-    ...(c.intendedLine?.length ? [{ id: "intended", label: "Your intended line", ucis: c.intendedLine }] : []),
-    ...(ev
-      ? [{
-          id: "best",
-          label: "Best " + ev.bestSan,
-          ucis: bestUcis ?? [ev.best],
-          keyPly: keyOf(bestUcis, ev.best, "best"),
-          loading: !bestLine,
-        }]
-      : []),
-  ];
-  const startArrows = [
-    ...(ev ? [arrow(ev.best, "best")] : []),
-    ...(c.answerUci !== ev?.best ? [arrow(c.answerUci, "sender")] : []),
-    ...(reply && reply.uci !== c.answerUci && reply.uci !== ev?.best ? [arrow(reply.uci, "you")] : []),
-  ];
 
   return (
     <PhoneShell className="wide">
@@ -278,67 +178,14 @@ function Results({
         {(results.responses.length > 0 || results.waiting.length > 0) && (
           <div className="scoreboard" aria-label="Scoreboard">
             <p className="scoreboard-text">
-              {engineChallenge ? <> <strong>{results.responses.length}</strong> responses · <strong>{c.replies.filter(r => lineSummary(r).first === "strong").length}</strong> strong first moves · <strong>{c.replies.filter(r => lineSummary(r).sound).length}</strong> sound completed lines</> : ev && results.responses.length > 0 ? (
-                <>
-                  <strong>{engineFound} of {results.responses.length}</strong> found it
-                </>
-              ) : (
-                <>
-                  <strong>{results.responses.length}</strong>{" "}
-                  {results.responses.length === 1 ? "move" : "moves"} ·{" "}
-                  <strong>{results.matched}</strong> same as you
-                </>
-              )}
+              <strong>{results.responses.length}</strong> {results.responses.length === 1 ? "response" : "responses"} · <strong>{results.matched}</strong> same move
+              {engineChallenge && <> · <strong>{c.replies.filter(r => lineSummary(r).sound).length}</strong> strong lines</>}
               {results.waiting.length > 0 && (
                 <> · <strong>{results.waiting.length}</strong> waiting</>
               )}
             </p>
-            {results.responses.length > 1 && (
-              <div className="scoreboard-faces" aria-label="Choose a friend">
-                {results.responses.map((p) => {
-                  const g = ev?.grades[p.reply.uci];
-                  return (
-                    <button
-                      key={p.person.id}
-                      className="scoreboard-face"
-                      aria-pressed={player?.person.id === p.person.id}
-                      title={"@" + p.person.handle}
-                      style={g ? { borderColor: gradeStyle[g.label].color } : undefined}
-                      onClick={() => choose(p)}
-                    >
-                      <span className="truncate">@{p.person.handle}</span>
-                      <strong className="font-mono whitespace-nowrap">{p.reply.san}</strong>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
         )}
-        {!sample && !ev && localEngine && local.grading && !local.failed && (
-          <p className="sub animate-pulse" role="status">
-            Finding the best move with Stockfish…
-          </p>
-        )}
-        {!sample && !ev && (!localEngine || local.failed) && (
-          <div className="panel flex flex-wrap items-center gap-3">
-            <p className="sub flex-1" role={local.failed ? "alert" : undefined}>
-              {local.failed
-                ? ENGINE_FAILED
-                : "Optional: explore the engine’s preferred moves."}
-            </p>
-            <button
-              className="chip"
-              disabled={analyzingNow}
-              onClick={() =>
-                !v1Mode ? void analyze() : localEngine ? local.retry() : setLocalEngine(true)
-              }
-            >
-              {analyzingNow ? "Analyzing…" : local.failed ? "Try again" : "Analyze with Stockfish"}
-            </button>
-          </div>
-        )}
-        {!sample && <GameAnalysis c={c} />}
         <Feedback error={error} />
         <div className="results-detail-grid">
           <div className="flex min-w-0 flex-col gap-4">
@@ -346,31 +193,18 @@ function Results({
               <FriendMoment
                 key={player.person.id}
                 c={c}
-                ev={ev}
                 player={player}
                 thread={sample ? undefined : thread}
                 chatHref={thread ? (threadChatHref(chats, thread.id, true) ?? undefined) : undefined}
                 sendAnother={!sample && isFriend ? "/games?friend=" + player.person.id : undefined}
-                onShow={id => show(id === "friend" && reply?.line && friendUcis?.length ? "friendEngine" : id)}
               />
             )}
-            {reply?.line && <LineAssessment reply={reply}/>}
             <section
               className="result-board-panel"
               ref={boardRef}
               aria-label="Move viewer"
             >
-              <AnalysisBoard
-                key={player?.person.id ?? "none"}
-                fen={c.fen}
-                orientation={c.sideToMove}
-                presets={presets}
-                initial={reply ? "friend" : "mine"}
-                request={request}
-                startArrows={startArrows}
-                grades={grades}
-                engineInitially={false}
-              />
+              <ChallengeAnalysis c={c} selected={reply} owner request={request}/>
               <p className="sub">
                 Game result: {game.result}
                 {game.checkmate ? " · Checkmate" : ""}
@@ -455,7 +289,7 @@ function Results({
                       {p.reply.uci === c.answerUci
                         ? "Same move"
                         : "Different move"}
-                      {p.reply.line ? " · " + lineLabel(p.reply) : ""}{p.reply.at ? " · " + resultDate(p.reply.at) : ""}
+                      {p.reply.line ? " · " + p.reply.line.filter(m => m.by === "player").length + " " + (p.reply.line.filter(m => m.by === "player").length === 1 ? "move played" : "moves played") : ""}{p.reply.at ? " · " + resultDate(p.reply.at) : ""}
                     </p>
                     {p.destinations.length > 0 && (
                       <p className="position-meta truncate">
@@ -472,7 +306,7 @@ function Results({
                       </p>
                     )}
                   </div>
-                  <GradeBadge grade={ev?.grades[p.reply.uci]} />
+                  {p.reply.line && <span className={"challenge-quality " + lineVerdict(p.reply).tone}>{lineVerdict(p.reply).label}</span>}
                   <strong className="result-row-san">{p.reply.san}</strong>
                   <span aria-hidden>›</span>
                 </button>
@@ -505,18 +339,12 @@ function Results({
                 </div>
               )}
             </section>
-            {!sample && (
-              <>
-                <WaitingList results={results} c={c} />
-                <SharedWith
-                  results={results}
-                  linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined}
-                  stats={c.linkStats}
-                />
-              </>
-            )}
           </div>
         </div>
+        {!sample && <div className="results-detail-grid followup-audience">
+          <WaitingList results={results} c={c}/>
+          <SharedWith results={results} linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined} stats={c.linkStats}/>
+        </div>}
         {sample ? (
           <Button href="/games" className="!w-auto self-start">
             Pick your own game

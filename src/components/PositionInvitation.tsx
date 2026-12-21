@@ -74,6 +74,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   const [lineRetry, setLineRetry] = useState(0);
   const [lineRefreshing, setLineRefreshing] = useState(false);
   const [reasoning, setReasoning] = useState("");
+  const [addReasoning, setAddReasoning] = useState(false);
   const progress = line && !line.finished ? line : undefined;
   const step = progress?.moves.filter(m => m.by === "player").length || 0;
   const ready = !!progress?.ready;
@@ -136,6 +137,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
     }
   }
   function onPick(picked: PickedMove) {
+    if (submitting.current || needsAccept || loadingLine || ready) return;
     setMove(picked);
     setError("");
     if (!user) savePending(token, picked.uci);
@@ -143,6 +145,9 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
       pickReported.current = true;
       trackShare(token, "pick");
     }
+    // A legal destination is the commitment in a line challenge. The server remains
+    // authoritative; keep the exact selected move on failure for an idempotent retry.
+    if (engineMode && user && progress) void onLock(picked);
   }
   function change() {
     setMove(null);
@@ -157,15 +162,15 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   function returnPath(picked: PickedMove) {
     return path + "?move=" + picked.uci;
   }
-  async function onLock() {
-    if (submitting.current || needsAccept || (!move && !shareExisting)) return;
+  async function onLock(picked: PickedMove | null = move) {
+    if (submitting.current || needsAccept || (!picked && !shareExisting) || (engineMode && user && !shareExisting && (!progress || lineRefreshing || ready))) return;
     if (!user) {
-      if (!move) return;
+      if (!picked) return;
       submitting.current = true;
       setBusy(true);
-      savePending(token, move.uci);
+      savePending(token, picked.uci);
       if (publicVisitor) trackShare(token, "signin");
-      router.push((needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent(returnPath(move)));
+      router.push((needsName ? "/username?next=" : "/sign-in?next=") + encodeURIComponent(returnPath(picked)));
       return;
     }
     submitting.current = true;
@@ -173,8 +178,8 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
     setError("");
     try {
       if (shareExisting) await act("attach", { share: token });
-      else if (move && engineMode) {
-        const state = await v1Request<LineState>(`/shares/${token}/line`, "POST", { step, uci: move.uci });
+      else if (picked && engineMode) {
+        const state = await v1Request<LineState>(`/shares/${token}/line`, "POST", { step, uci: picked.uci });
         setLine(state);
         clearPending(token);
         setMove(null);
@@ -185,7 +190,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
         }
         await act("accept", { share: token });
       }
-      else if (move) await lockMove(token, move.uci);
+      else if (picked) await lockMove(token, picked.uci);
       clearPending(token);
       router.replace("/reveal/" + token);
     } catch (e) {
@@ -200,7 +205,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   }
 
   async function finish() {
-    if (submitting.current || !step) return;
+    if (submitting.current || !step || move || loadingLine) return;
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -243,26 +248,6 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
           <Sparkle className="absolute -right-6 top-3" size={11} />
         </div>
 
-        <div className="mt-3 w-full max-w-[380px]">
-          <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove}
-            interactive={playable && !selected && !busy && !loadingLine && !ready}
-            readOnly={!playable || !!selected || busy || loadingLine || ready}
-            highlightLast={selected ?? (last ? {from: last.uci.slice(0, 2), to: last.uci.slice(2, 4)} : undefined)} onMoveSelect={onPick} />
-          {selected ? (
-            <div className="flex items-center justify-between gap-2 pt-2">
-              <p className="text-sm font-extrabold" role="status">Your move: {san}</p>
-              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy}>Change</button>
-            </div>
-          ) : engineMode && playable ? <p className="pt-2 text-sm font-bold" role="status">
-            {loadingLine ? "Opening your challenge…" : ready ? "Your line is ready." : busy ? "Stockfish is defending…" : step ? "Find your follow-up." : "Find your first move."}
-          </p> : <MoveMeta sideToMove={challenge.sideToMove} moveNumber={challenge.moveNumber} />}
-          {engineMode && progress && step > 0 && <div className="mt-2 rounded-xl border-2 border-ink bg-cream p-3 space-y-2">
-            <div className="flex justify-between text-sm font-bold"><span>Your line</span><span>{step}/{progress.target} moves</span></div>
-            <div className="flex flex-wrap gap-1">{progress.moves.map((m, i) => <span key={i} className={"rounded-md px-2 py-1 font-mono text-xs font-bold " + (m.by === "player" ? "bg-violet-soft" : "bg-ink/10")} title={m.by === "player" ? "Your move" : "Engine defense"}>{m.san}</span>)}</div>
-            <p className="text-xs font-semibold">{ready ? "Complete — submit to see the results." : "Stockfish played the defense. No takebacks."}</p>
-          </div>}
-        </div>
-
         <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
           <p className="truncate font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
             {v1Mode && !challenge.owner.startsWith("sample-") ? <Link href={publicProfileHref(challenge.creator)} className="underline underline-offset-2">@{challenge.creator}</Link> : "@"+challenge.creator}
@@ -272,26 +257,51 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
           {challenge.sourceUnverified && playable && <p className="sub">Shared from a user-provided game record.</p>}
         </div>
 
+        <div className="mt-3 w-full max-w-[380px]">
+          {engineMode && playable && <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-sm font-extrabold" role="status">
+              {loadingLine ? "Opening position…" : ready ? "Line complete" : busy ? "Stockfish is defending…" : error && selected ? "Move pending — retry below" : step ? "Your turn" : "Find your first move"}
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="flex gap-1" aria-hidden="true">{Array.from({length: progress?.target ?? 3}, (_, i) => <span key={i} className={"h-1.5 w-4 rounded-full " + (i < step ? "bg-ink" : "bg-ink/20")}/>)}</div>
+              <span className="text-xs font-bold tabular-nums">{step}/{progress?.target ?? 3} moves</span>
+            </div>
+          </div>}
+          <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove}
+            interactive={playable && !selected && !busy && !loadingLine && !ready && !needsAccept}
+            readOnly={!playable || !!selected || busy || loadingLine || ready || needsAccept}
+            highlightLast={selected ?? (last ? {from: last.uci.slice(0, 2), to: last.uci.slice(2, 4)} : undefined)} onMoveSelect={onPick} />
+          {selected && (!engineMode || !user || (restored === selected && !busy && !error)) ? (
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <p className="text-sm font-extrabold" role="status">Your move: {san}</p>
+              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy}>Change</button>
+            </div>
+          ) : !engineMode && <MoveMeta sideToMove={challenge.sideToMove} moveNumber={challenge.moveNumber} />}
+          {engineMode && progress && step > 0 && <div className="mt-2 flex flex-wrap items-center gap-1" aria-label="Your committed line">
+            {progress.moves.map((m, i) => <span key={i} className={"rounded-md px-2 py-1 font-mono text-xs font-bold " + (m.by === "player" ? "bg-cream border border-ink" : "bg-ink/10")} title={m.by === "player" ? "Your move" : "Stockfish defense"}>{m.san}</span>)}
+          </div>}
+        </div>
+
         <div className="mt-auto w-full max-w-[380px] space-y-3 pt-5">
           {playable && !user && <InAppNotice compact={!selected} url={selected && typeof window !== "undefined" ? location.origin + returnPath(selected) : undefined} />}
           <Feedback error={acceptError || lineLoadError || error} />
-          {engineMode && playable && step > 0 && <label className="block text-sm font-bold">
-            Your reasoning · optional
-            <textarea className="field mt-1 h-16 resize-none !text-sm" maxLength={240} value={reasoning} onChange={e => setReasoning(e.target.value)} placeholder="What was your idea?" disabled={busy}/>
-          </label>}
+          {engineMode && playable && step > 0 && !selected && !loadingLine && <div>
+            <button type="button" className="text-sm font-bold underline underline-offset-2" aria-expanded={addReasoning} onClick={() => setAddReasoning(v => !v)} disabled={busy}>{addReasoning ? "Hide reasoning" : reasoning ? "Edit reasoning" : "+ Add your reasoning (optional)"}</button>
+            {addReasoning && <textarea aria-label="Your reasoning" className="field mt-2 h-16 resize-none !text-sm" maxLength={240} value={reasoning} onChange={e => setReasoning(e.target.value)} placeholder="What was your idea?" disabled={busy}/>}
+          </div>}
           {owner ? <Button href={"/responses/" + (challenge.canonicalId || token)}>See results →</Button>
             : played ? <Button href={"/reveal/" + token}>See your move →</Button>
             : needsAccept && acceptError ? <Button onClick={retryAccept} disabled={busy}>Try again</Button>
-            : engineMode && ready && !lineLoadError ? <Button onClick={finish} disabled={busy || loadingLine}>{busy ? "Submitting…" : "Submit my line"}</Button>
             : engineMode && lineLoadError ? <Button onClick={() => {setLineLoadError(""); setLineRefreshing(true); setLineRetry(n => n + 1);}}>Reload challenge</Button>
-            : <Button onClick={onLock} disabled={busy || needsAccept || loadingLine || (!selected && !shareExisting)}>
-                {busy ? engineMode ? "Stockfish is defending…" : "Locking…" : needsAccept || loadingLine ? "Opening position…" : shareExisting ? "Share my move"
+            : engineMode && ready ? <Button onClick={finish} disabled={busy || loadingLine}>{busy ? "Submitting…" : "Submit my line"}</Button>
+            : !engineMode || !user || shareExisting || (selected && !busy) ? <Button onClick={() => void onLock()} disabled={busy || needsAccept || loadingLine || (!selected && !shareExisting)}>
+                {busy ? "Locking…" : needsAccept || loadingLine ? "Opening position…" : shareExisting ? "Share my move"
                   : error ? "Retry submission" : !selected ? "Lock in move"
-                    : user ? (engineMode ? "Play " : "Lock in ") + san : "Sign in to lock in " + san}
-              </Button>}
-          {engineMode && playable && step > 0 && !ready && <Button variant="secondary" disabled={busy || loadingLine} onClick={finish}>{step === 1 ? "Submit first move only" : "Submit partial line"}</Button>}
+                    : user ? "Lock in " + san : "Sign in to lock in " + san}
+              </Button> : null}
+          {engineMode && playable && step > 0 && !ready && !selected && !busy && !loadingLine && <button type="button" className="block w-full py-2 text-center text-sm font-extrabold underline underline-offset-4" onClick={() => void finish()}>{step === 1 ? "Submit first move only" : "Submit partial line"}</button>}
           <p className="text-center text-[13px] font-bold text-ink">
-            {engineMode ? "Up to three moves against engine defense. No hints or takebacks." : <>
+            {engineMode ? user ? "Moves lock automatically. No takebacks." : "Sign in to lock in your first move." : <>
             {owner || played ? "One move. No takebacks."
               : shareExisting ? "You already played. Share that move here instead of playing again."
               : !selected ? "Tap a piece and its destination. One move. No takebacks."

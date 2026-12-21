@@ -39,25 +39,37 @@ const useVisible = () =>
 export function useLiveEval(fen: string | undefined, enabled = true) {
   const visible = useVisible();
   const [live, setLive] = useState<{ fen: string; e: LiveEval }>();
+  const [failure, setFailure] = useState<{fen: string; attempt: number}>();
+  const [attempt, setAttempt] = useState(0);
   const run = enabled && visible && !!fen && !finished.has(fen);
   useEffect(() => {
     if (!run || !fen) return;
+    let active = true;
     let search: ReturnType<typeof analyzeLive> | undefined;
     const timer = setTimeout(() => {
-      search = analyzeLive(fen, {
-        onUpdate: (e) => {
-          if (e.done) finished.set(fen, e);
-          setLive({ fen, e });
-        },
-      });
+      try {
+        search = analyzeLive(fen, {
+          onUpdate: (e) => {
+            if (!active) return;
+            if (e.done) finished.set(fen, e);
+            setLive({ fen, e });
+          },
+        });
+        void search.done.then(result => {
+          if (active && !result) setFailure({fen, attempt});
+        });
+      } catch {
+        if (active) setFailure({fen, attempt});
+      }
     }, DEBOUNCE_MS);
     return () => {
+      active = false;
       clearTimeout(timer);
       search?.stop();
     };
-  }, [fen, run]);
-  if (!fen || !enabled) return;
-  return finished.get(fen) ?? (live?.fen === fen ? live.e : seed(fen));
+  }, [fen, run, attempt]);
+  const evaluation = fen && enabled ? finished.get(fen) ?? (live?.fen === fen ? live.e : seed(fen)) : undefined;
+  return { evaluation, failed: !!(fen && enabled && failure?.fen === fen && failure.attempt === attempt && !evaluation?.done), retry: () => setAttempt(n => n + 1) };
 }
 
 /** The engine line after `uci` in `fen` (shared cache), or undefined while it loads. */

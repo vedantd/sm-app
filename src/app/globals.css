@@ -1143,3 +1143,32 @@ button.results-search { margin:0; width:min(100%,290px); }
 .position-progress-track.is-waiting { background: #fff0c7; }
 .position-progress-track > div { background: #48965c; }
 .position-progress-track.is-closed > div { background: #a49f95; }
+
+/* Challenge results: one stable board, one small set of perspective controls. */
+.analysis-compact .analysis-presets { display:flex; gap:4px; padding:4px; border-radius:12px; background:#eee9de; }
+.analysis-compact .analysis-presets .chip { flex:1 1 auto; min-width:0; max-width:100%; border:0; box-shadow:none; border-radius:8px; padding:8px 10px; overflow:hidden; text-overflow:ellipsis; background:transparent; }
+.analysis-compact .analysis-presets .chip[aria-pressed=true] { background:#fffdf5; box-shadow:0 1px 3px #29231724; color:#18151a; }
+.analysis-compact .analysis-stage { max-width:460px; }
+.analysis-compact .analysis-toolbar { gap:5px; }
+.analysis-compact .analysis-toolbar .chip { min-height:38px; min-width:38px; box-shadow:none; border-color:#cfc5b6; background:#fffdf5; }
+.analysis-compact .analysis-lines { border:1px solid #d5cab7; border-radius:12px; overflow:hidden; }
+.analysis-compact .analysis-line { padding:10px; min-height:44px; }
+.analysis-compact .analysis-line:first-child { background:#e8f5cf; }
+.analysis-compact .analysis-line-moves { white-space:normal; overflow-wrap:anywhere; line-height:1.55; }
+.analysis-best-label { color:#3d6b23; font-weight:800; }
+.challenge-verdict { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; border:1px solid #d5cab7; border-radius:14px; background:#fffdf5; padding:12px; }
+.challenge-verdict.good { background:#e8f5cf; border-color:#b5cd82; }
+.challenge-verdict.warn { background:#fff1d1; border-color:#e3c58c; }
+.challenge-verdict.bad { background:#ffe8e3; border-color:#e4b4ab; }
+.challenge-quality { font-size:.72rem; font-weight:800; border-radius:6px; padding:3px 6px; background:#eee9de; }
+.challenge-quality.good { color:#375d18; background:#e0efc4; }
+.challenge-quality.warn { color:#79520c; background:#fff0c9; }
+.challenge-quality.bad { color:#8e3529; background:#ffe3df; }
+.analysis-compact .best-line-ply[data-quality=strong] { color:#37631e; background:#e3efce; }
+.analysis-compact .best-line-ply[data-quality=inaccuracy] { color:#845b10; background:#fff0c9; }
+.analysis-compact .best-line-ply[data-quality=mistake] { color:#90362b; background:#ffe3df; }
+.analysis-compact .best-line-ply[aria-pressed=true] { outline:2px solid #352f3e; outline-offset:1px; }
+@media (max-width:899px) {
+  .results-detail-grid > .result-side { grid-row:1; }
+}
+.result-person-row .challenge-quality { max-width:96px; line-height:1.2; text-align:center; flex-shrink:0; }

@@ -49,8 +49,8 @@ export function SubmittedLines({c, replies, assessed}: {c: ChallengeView; replie
 }
 
 /** Post-reveal sandbox only. It never sends any response or updates Track. */
-export function PracticeDefense({c}: {c: ChallengeView}) {
-  const [open, setOpen] = useState(false);
+export function PracticeDefense({c, initiallyOpen = false, onClose}: {c: ChallengeView; initiallyOpen?: boolean; onClose?: () => void}) {
+  const [open, setOpen] = useState(initiallyOpen);
   const [fen, setFen] = useState(c.fen);
   const [moves, setMoves] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -82,7 +82,7 @@ export function PracticeDefense({c}: {c: ChallengeView}) {
   if (!open) return <Button variant="secondary" onClick={() => setOpen(true)}>Play against best defense</Button>;
   const board = new Chess(fen);
   return <section className="card text-left space-y-3">
-    <div className="flex justify-between items-center"><strong>Practice against Stockfish</strong><button className="chip" onClick={() => {reset(); setOpen(false);}}>Close</button></div>
+    <div className="flex justify-between items-center"><strong>Practice against Stockfish</strong><button className="chip" onClick={() => {reset(); setOpen(false); onClose?.();}}>Close</button></div>
     <p className="sub">Private practice. Your submitted response stays unchanged.</p>
     <ChessBoard fen={fen} orientation={c.sideToMove} interactive={!busy && !failed && !board.isGameOver() && board.turn() === c.sideToMove} readOnly={busy || failed || board.isGameOver()} onMoveSelect={play}/>
     <p className="font-mono text-sm break-words">{moves.join(" ")}</p>
