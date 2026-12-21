@@ -93,7 +93,8 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
         "items": [{"id": cid, "token": sid, "creator": handle, "question": question,
                    "fen": fen, "sideToMove": side, "moveNumber": move,
                    "publishedAt": int(listed.timestamp() * 1000), "plays": n,
-                   "played": cid in played, "own": uid == owner_id, "challengeMode": mode}
+                   "played": cid in played, "own": uid == owner_id,
+                   **({"challengeMode": "engine"} if mode == "engine" else {})}
                   for cid, sid, handle, question, fen, side, move, listed, n, owner_id, mode in rows[:PAGE_SIZE]],
         "nextOffset": offset + PAGE_SIZE if len(rows) > PAGE_SIZE and offset + PAGE_SIZE <= 1000 else None,
     }

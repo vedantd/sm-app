@@ -103,6 +103,11 @@ async def test_line_privacy_dedup_resume_and_group_reveal(app, monkeypatch):
         preview = (await visitor.get(base)).json()
         assert preview["challengeMode"] == "engine"
         assert "intendedLine" not in preview and "answerUci" not in preview
+        listed = await a.put(f"/api/v1/challenges/{challenge}/listing")
+        assert listed.status_code == 200
+        public = (await visitor.get("/api/v1/public/profiles/linea_" + suffix)).json()["items"][0]
+        assert public["challengeMode"] == "engine"
+        assert "intendedLine" not in public and "answerUci" not in public
         assert (await visitor.get(base + "/line")).status_code == 401
         assert (await b.post(base + "/accept")).status_code == 200
         assert (await b.post(base + "/attempts", json={"uci": "e2e4"})).status_code == 409
