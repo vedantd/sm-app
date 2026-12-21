@@ -1,6 +1,7 @@
 """Defensive challenges: one immutable canonical line, no early solutions."""
 import asyncio
 import os
+import time
 import uuid
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app import line_engine
+from app import challenges, line_engine
 from app.models import Attempt, ChallengeEngineNode
 from test_core import app, client, login, PGN
 from test_social import cmd, view
@@ -42,6 +43,12 @@ class MemoryNodes:
         pass
 
 
+async def play(db, challenge, moves, uci, path):
+    missing = await line_engine.missing_nodes(db, challenge, moves, uci)
+    fresh = await line_engine.analyze(path, missing) if missing else {}
+    return await line_engine.add_turn(db, challenge, moves, uci, fresh)
+
+
 @pytest.mark.asyncio
 async def test_real_defense_and_cached_reply():
     path = os.getenv("STOCKFISH_TEST_PATH", "/usr/games/stockfish")
@@ -49,21 +56,51 @@ async def test_real_defense_and_cached_reply():
         pytest.skip("Stockfish installed in CI and production")
     db = MemoryNodes()
     challenge = SimpleNamespace(id=uuid.uuid4(), fen=chess.STARTING_FEN, side_to_move="w")
-    a = await line_engine.add_turn(db, challenge, [], "e2e4", path)
+    a = await play(db, challenge, [], "e2e4", path)
     assert a[0]["uci"] == "e2e4" and a[1]["by"] == "engine"
-    assert a == await line_engine.add_turn(db, challenge, [], "e2e4", "/nonexistent-engine")
+    assert a == await play(db, challenge, [], "e2e4", "/nonexistent-engine")
     board = line_engine.replay(challenge.fen, a)
     assert board.turn == chess.WHITE
-    b = await line_engine.add_turn(db, challenge, a, next(iter(board.legal_moves)).uci(), path)
+    b = await play(db, challenge, a, next(iter(board.legal_moves)).uci(), path)
     board = line_engine.replay(challenge.fen, b)
-    c = await line_engine.add_turn(db, challenge, b, next(iter(board.legal_moves)).uci(), path)
+    c = await play(db, challenge, b, next(iter(board.legal_moves)).uci(), path)
     assert len(c) == 5 and line_engine.complete(challenge.fen, c)
     assert [m["by"] for m in c] == ["player", "engine", "player", "engine", "player"]
     # Another legal first move is evaluated in its own position, not forced down e4.
-    d = await line_engine.add_turn(db, challenge, [], "d2d4", path)
+    d = await play(db, challenge, [], "d2d4", path)
     assert d[0]["uci"] == "d2d4"
     with pytest.raises(HTTPException):
-        await line_engine.add_turn(db, challenge, c, "a2a3", path)
+        await play(db, challenge, c, "a2a3", path)
+
+
+@pytest.mark.asyncio
+async def test_engine_search_does_not_block_other_writes(app, monkeypatch):
+    suffix = uuid.uuid4().hex[:7]
+    searching = asyncio.Event()
+
+    async def slow(path, boards):
+        searching.set()
+        await asyncio.sleep(2)
+        return {fen: {"best": next(iter(board.legal_moves)).uci(), "cp": 0} for fen, board in boards.items()}
+    monkeypatch.setattr(challenges, "analyze", slow)
+    async with client(app) as a, client(app) as b:
+        await login(a, "slowa_" + suffix, "slowa_" + suffix)
+        await login(b, "slowb_" + suffix, "slowb_" + suffix)
+        imported = await a.post("/api/v1/games/import", json={"mode": "pgn", "provider": "pgn", "username": "alice", "pgn": PGN})
+        body = {"gameId": imported.json()["games"][0]["id"], "plyIndex": 0, "challengeMode": "engine"}
+        p = await a.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "slow-" + suffix})
+        assert p.status_code == 201, p.text
+        link = (await a.post(f"/api/v1/challenges/{p.json()['id']}/shares/link")).json()["shareId"]
+        base = f"/api/v1/shares/{link}"
+        assert (await b.post(base + "/accept")).status_code == 200
+        turn = asyncio.create_task(b.post(base + "/line", json={"step": 0, "uci": "e2e4"}))
+        await asyncio.wait_for(searching.wait(), 5)
+        started = time.monotonic()
+        await cmd(a, "preferences", discussions=False)
+        assert time.monotonic() - started < 1.5  # not queued behind the engine search
+        result = await turn
+        assert result.status_code == 200, result.text
+        assert [m["by"] for m in result.json()["moves"]] == ["player", "engine"]
 
 
 @pytest.mark.asyncio

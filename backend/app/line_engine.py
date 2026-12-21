@@ -74,52 +74,71 @@ async def analyze_node(engine, board):
     return {"best": move.uci(), "cp": info["score"].white().score(mate_score=10000)}
 
 
-async def add_turn(db, challenge, moves, uci, path):
+def turn_boards(challenge, moves, uci):
     board = replay(challenge.fen, moves)
     move = chess.Move.from_uci(uci)
     if complete(challenge.fen, moves) or board.turn != (challenge.side_to_move == "w") or move not in board.legal_moves:
         fail(422, "ILLEGAL_MOVE", "Choose a legal move in the current position.")
-    # Each step analyzes the start and resulting positions; cached nodes skip work.
-    # The selected defensive move is from the resulting position, not a fixed solution.
+    after = board.copy()
+    after.push(move)
+    return board, after
+
+
+async def missing_nodes(db, challenge, moves, uci):
+    """Positions this turn needs that are neither cached nor terminal, keyed by FEN."""
+    missing = {}
+    for pos in turn_boards(challenge, moves, uci):
+        if terminal_node(pos) is None and await db.get(ChallengeEngineNode, (challenge.id, pos.fen())) is None:
+            missing[pos.fen()] = pos
+    return missing
+
+
+async def analyze(path, boards):
+    """Search positions without touching the database, so no lock is held meanwhile."""
     transport = None
-    engine = None
-
-    async def node(pos):
-        nonlocal transport, engine
-        cached = await db.get(ChallengeEngineNode, (challenge.id, pos.fen()))
-        if cached is not None:
-            return cached.analysis
-        result = terminal_node(pos)
-        if result is None:
-            if engine is None:
-                transport, engine = await chess.engine.popen_uci(path)
-                await engine.configure({"Threads": 1, "Hash": 16})
-            result = await analyze_node(engine, pos)
-        db.add(ChallengeEngineNode(challenge_id=challenge.id, fen=pos.fen(), analysis=result))
-        await db.flush()
-        return result
-
     try:
         async with asyncio.timeout(8):
-            before = await node(board)
-            san = board.san(move)
-            direction = 1 if board.turn else -1
-            board.push(move)
-            after = await node(board)
-            best, actual = before["cp"] * direction, after["cp"] * direction
-            # Mark the first engine-selected move strong despite bounded-search noise.
-            label = "strong" if before["best"] == uci else quality(best, actual)
-            result = [*moves, {"uci": uci, "san": san, "by": "player", "grade": label,
-                               "bestCp": best, "playedCp": actual, "preferred": before["best"] == uci}]
-            if not complete(challenge.fen, result):
-                defense = chess.Move.from_uci(after["best"])
-                result.append({"uci": defense.uci(), "san": board.san(defense), "by": "engine"})
-            return result
+            transport, engine = await chess.engine.popen_uci(path)
+            await engine.configure({"Threads": 1, "Hash": 16})
+            return {fen: await analyze_node(engine, board) for fen, board in boards.items()}
     except (OSError, TimeoutError, chess.engine.EngineError, ValueError, IndexError, KeyError):
         fail(503, "ENGINE_UNAVAILABLE", "The defender is temporarily unavailable. Retry this move.")
     finally:
         if transport is not None:
             transport.close()
+
+
+async def add_turn(db, challenge, moves, uci, fresh):
+    """Apply a turn from cached nodes, falling back to freshly analyzed ones.
+
+    A cached node always wins, so racing responders get the same defense.
+    """
+    board, after_board = turn_boards(challenge, moves, uci)
+
+    async def node(pos):
+        cached = await db.get(ChallengeEngineNode, (challenge.id, pos.fen()))
+        if cached is not None:
+            return cached.analysis
+        result = terminal_node(pos) or fresh.get(pos.fen())
+        if result is None:
+            fail(503, "ENGINE_UNAVAILABLE", "The defender is temporarily unavailable. Retry this move.")
+        db.add(ChallengeEngineNode(challenge_id=challenge.id, fen=pos.fen(), analysis=result))
+        await db.flush()
+        return result
+
+    before = await node(board)
+    san = board.san(chess.Move.from_uci(uci))
+    direction = 1 if board.turn else -1
+    after = await node(after_board)
+    best, actual = before["cp"] * direction, after["cp"] * direction
+    # Mark the first engine-selected move strong despite bounded-search noise.
+    label = "strong" if before["best"] == uci else quality(best, actual)
+    result = [*moves, {"uci": uci, "san": san, "by": "player", "grade": label,
+                       "bestCp": best, "playedCp": actual, "preferred": before["best"] == uci}]
+    if not complete(challenge.fen, result):
+        defense = chess.Move.from_uci(after["best"])
+        result.append({"uci": defense.uci(), "san": after_board.san(defense), "by": "engine"})
+    return result
 
 
 def line_fields(attempt):

@@ -18,7 +18,7 @@ from .social_policy import active_share, attach_delivery, eligible, visible_atte
 from .share_stats import bump
 from .schemas import AcceptResult, OwnerView, PublishResult, ShareView, SubmitResult
 from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User, LineProgress
-from .line_engine import add_turn, complete, intended_moves, progress_view, line_fields, TARGET
+from .line_engine import add_turn, analyze, complete, intended_moves, missing_nodes, progress_view, line_fields, TARGET
 
 router = APIRouter()
 
@@ -373,33 +373,53 @@ async def get_line(sid: UUID, request: Request, db: AsyncSession = Depends(datab
     return progress_view(challenge.fen, progress.moves if progress else [])
 
 
+def settled_turn(challenge, prior, progress, body):
+    """The response for a finished, retried or stale turn; None when this turn should be played."""
+    if prior:
+        return {"finished": True}
+    moves = progress.moves if progress else []
+    player_moves = [m for m in moves if m["by"] == "player"]
+    if body.step < len(player_moves) and player_moves[body.step]["uci"] == body.uci:
+        return progress_view(challenge.fen, moves)  # lost response / same retry
+    if body.step != len(player_moves) or complete(challenge.fen, moves):
+        fail(409, "LINE_CHANGED", "Your challenge has advanced. Reload to continue.")
+    return None
+
+
 @router.post("/shares/{sid}/line")
 async def play_turn(sid: UUID, body: TurnBody, request: Request, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
-    # Limit simultaneous engine work rather than queueing subprocesses and DB locks.
-    state = request.app.state
-    if getattr(state, "line_inflight", 0) >= 3:
-        fail(503, "ENGINE_BUSY", "The defender is busy. Try again shortly.")
-    state.line_inflight = getattr(state, "line_inflight", 0) + 1
-    try:
+    challenge, _, _, _, prior, progress = await line_context(db, sid, user, True)
+    if (settled := settled_turn(challenge, prior, progress, body)) is not None:
+        return settled
+    moves = list(progress.moves) if progress else []
+    missing = await missing_nodes(db, challenge, moves, body.uci)
+    fresh = {}
+    if missing:
+        # actor() holds the global write lock; never keep it (or the challenge row lock)
+        # during a multi-second search. Re-validate after re-locking instead.
+        await db.rollback()
+        state = request.app.state
+        if getattr(state, "line_inflight", 0) >= 3:
+            fail(503, "ENGINE_BUSY", "The defender is busy. Try again shortly.")
+        state.line_inflight = getattr(state, "line_inflight", 0) + 1
+        try:
+            fresh = await analyze(state.config.moments_engine_path, missing)
+        finally:
+            state.line_inflight -= 1
+        _, user = await actor(request, db)
         challenge, _, _, _, prior, progress = await line_context(db, sid, user, True)
-        if prior:
-            return {"finished": True}
-        moves = progress.moves if progress else []
-        player_moves = [m for m in moves if m["by"] == "player"]
-        if body.step < len(player_moves) and player_moves[body.step]["uci"] == body.uci:
-            return progress_view(challenge.fen, moves)  # lost response / same retry
-        if body.step != len(player_moves) or complete(challenge.fen, moves):
+        if (settled := settled_turn(challenge, prior, progress, body)) is not None:
+            return settled
+        if (progress.moves if progress else []) != moves:
             fail(409, "LINE_CHANGED", "Your challenge has advanced. Reload to continue.")
-        result = await add_turn(db, challenge, moves, body.uci, state.config.moments_engine_path)
-        if progress is None:
-            progress = LineProgress(challenge_id=challenge.id, respondent_id=user.id)
-            db.add(progress)
-        progress.moves = result
-        await db.commit()
-        return progress_view(challenge.fen, result)
-    finally:
-        state.line_inflight -= 1
+    result = await add_turn(db, challenge, moves, body.uci, fresh)
+    if progress is None:
+        progress = LineProgress(challenge_id=challenge.id, respondent_id=user.id)
+        db.add(progress)
+    progress.moves = result
+    await db.commit()
+    return progress_view(challenge.fen, result)
 
 
 @router.post("/shares/{sid}/line/finish", response_model=SubmitResult, response_model_exclude_none=True)
