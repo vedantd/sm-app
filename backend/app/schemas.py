@@ -15,6 +15,7 @@ class BoardView(DTO):
     fen: str
     sideToMove: Literal["w", "b"]
     moveNumber: int
+    challengeMode: Literal["move", "engine"] = "move"
 
 
 class PreviewView(BoardView):
@@ -36,8 +37,19 @@ class OwnerView(BoardView):
     gamePgn: str
     plyIndex: int
     note: str
+    intendedLine: list[str] = Field(default_factory=list)
     closed: bool
     sourceUrl: str | None = None
+
+
+class LineMove(DTO):
+    uci: str
+    san: str
+    by: Literal["player", "engine"]
+    grade: Literal["strong", "inaccuracy", "mistake"] | None = None
+    bestCp: int | None = None
+    playedCp: int | None = None
+    preferred: bool | None = None
 
 
 class AttemptView(DTO):
@@ -49,6 +61,9 @@ class AttemptView(DTO):
     sameMove: bool
     at: int
     read: bool
+    line: list[LineMove] | None = None
+    lineComplete: bool | None = None
+    reasoning: str | None = None
 
 
 class RevealView(BoardView):
@@ -66,6 +81,7 @@ class RevealView(BoardView):
     gamePgn: str
     plyIndex: int
     note: str
+    intendedLine: list[str] = Field(default_factory=list)
     closed: bool
     sourceUrl: str | None = None
     attemptId: UUID

@@ -23,7 +23,20 @@ export type Game = {
   finishedAt?: number;
 };
 
+export type ChallengeMode = "move" | "engine";
+export type ChallengeLineMove = {
+  uci: string;
+  san: string;
+  by: "player" | "engine";
+  grade?: "strong" | "inaccuracy" | "mistake";
+  bestCp?: number;
+  playedCp?: number;
+  preferred?: boolean;
+};
 export type Reply = {
+  line?: ChallengeLineMove[];
+  lineComplete?: boolean;
+  reasoning?: string;
   id?: string;
   playerId: string;
   handle: string;
@@ -52,6 +65,8 @@ export type GameEval = {
   plies: { cp?: number; mate?: number }[];
 };
 export type Challenge = {
+  challengeMode?: ChallengeMode;
+  intendedLine?: string[];
   token: string;
   owner: string;
   creator: string;
@@ -73,6 +88,8 @@ export type Challenge = {
   gameEval?: GameEval;
 };
 export type Draft = {
+  challengeMode?: ChallengeMode;
+  intendedLine?: string[];
   game: Game;
   plyIndex: number;
   question: string;

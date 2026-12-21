@@ -17,7 +17,8 @@ from .games import PositionInput, own_game
 from .social_policy import active_share, attach_delivery, eligible, visible_attempts
 from .share_stats import bump
 from .schemas import AcceptResult, OwnerView, PublishResult, ShareView, SubmitResult
-from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User
+from .models import Activity, Attempt, Challenge, Delivery, Draft, Game, Idempotency, Share, User, LineProgress
+from .line_engine import add_turn, complete, intended_moves, progress_view, line_fields, TARGET
 
 router = APIRouter()
 
@@ -61,7 +62,7 @@ def preview(challenge, share, handle, delivery):
     return {"state": "preview", "token": share.id, "shareId": share.id, "owner": challenge.owner_id,
             "creator": handle, "question": challenge.question, "fen": challenge.fen,
             "sideToMove": challenge.side_to_move, "moveNumber": challenge.move_number, "audience": "Public link",
-            "accepted": bool(delivery), "alreadyPlayed": False, "available": True}
+            "challengeMode": challenge.challenge_mode, "accepted": bool(delivery), "alreadyPlayed": False, "available": True}
 
 
 async def original(db, challenge):
@@ -69,7 +70,8 @@ async def original(db, challenge):
     dto = {"id": challenge.id, "owner": challenge.owner_id, "question": challenge.question, "fen": challenge.fen,
            "sideToMove": challenge.side_to_move, "moveNumber": challenge.move_number, "answerUci": challenge.answer_uci,
            "answerSan": challenge.answer_san, "gamePgn": game.replay_pgn, "plyIndex": challenge.ply_index,
-           "note": challenge.private_note, "closed": closed(challenge)}
+           "note": challenge.private_note, "closed": closed(challenge),
+           "challengeMode": challenge.challenge_mode, "intendedLine": challenge.intended_line}
     if challenge.include_source_link and game.canonical_url:
         dto["sourceUrl"] = game.canonical_url
     return dto
@@ -78,7 +80,7 @@ async def original(db, challenge):
 def attempt_view(attempt, handle, challenge):
     return {"id": attempt.id, "playerId": attempt.respondent_id, "player": handle,
             "uci": attempt.uci, "san": attempt.san, "sameMove": attempt.uci == challenge.answer_uci,
-            "at": int(attempt.created_at.timestamp()*1000), "read": attempt.author_read_at is not None}
+            "at": int(attempt.created_at.timestamp()*1000), "read": attempt.author_read_at is not None, **line_fields(attempt)}
 
 
 async def reveal(db, challenge, share, owner_handle, delivery, attempt, viewer_handle):
@@ -97,7 +99,11 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
                   idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100)):
     _, user = await actor(request, db)
     await db.execute(select(User).where(User.id == user.id).with_for_update())
-    payload_hash = hashlib.sha256(body.model_dump_json(exclude={"draftRevision"}).encode()).hexdigest()
+    # Preserve the V1 receipt hash for ordinary move-only publications.
+    excluded = {"draftRevision"}
+    if body.challengeMode == "move" and not body.intendedLine:
+        excluded.update({"challengeMode", "intendedLine"})
+    payload_hash = hashlib.sha256(body.model_dump_json(exclude=excluded).encode()).hexdigest()
     receipt = await db.get(Idempotency, (user.id, idempotency_key))
     if receipt and receipt.expires_at <= now():
         await db.delete(receipt)
@@ -117,12 +123,14 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
         fail(404, "NOT_FOUND")
     draft = await db.get(Draft, user.id)
     if body.draftRevision is not None:
-        if not draft or draft.revision != body.draftRevision or (draft.game_id,draft.ply_index,draft.question,draft.note,draft.include_link)!=(body.gameId,body.plyIndex,body.question,body.note,body.includeLink):
+        if not draft or draft.revision != body.draftRevision or (draft.game_id,draft.ply_index,draft.question,draft.note,draft.include_link,draft.challenge_mode,draft.intended_line)!=(body.gameId,body.plyIndex,body.question,body.note,body.includeLink,body.challengeMode,body.intendedLine):
             fail(409,"DRAFT_CHANGED","Your draft changed. Review it before publishing.")
+    pos = position(game.replay_pgn, body.plyIndex, game.selected_side)
+    intended_moves(pos["fen"], body.intendedLine)
     challenge = Challenge(owner_id=user.id, game_id=game.id, ply_index=body.plyIndex,
                           question=body.question.strip() or "What would you play?", private_note=body.note,
                           include_source_link=body.includeLink,
-                          **position(game.replay_pgn, body.plyIndex, game.selected_side))
+                          challenge_mode=body.challengeMode, intended_line=body.intendedLine, **pos)
     db.add(challenge)
     await db.flush()
     if draft and body.draftRevision == draft.revision and draft.game_id == game.id:
@@ -295,11 +303,17 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
         return {"attemptId": attempt.id, "share": await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)}
     if not await active_share(db,share,challenge,user.id):
         fail(404,"NOT_FOUND")
+    if challenge.challenge_mode == "engine":
+        fail(409, "LINE_REQUIRED", "Play the defense challenge instead.")
     uci, san = legal_move(challenge.fen, body.uci)
     # Only a new submission through an explicitly listed public link is public engagement.
     # A previously submitted private move is never reclassified by opening a public link.
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san,
                       public_attempt=bool(share.kind == "link" and challenge.listed_at is not None))
+    return await finalize_attempt(db, challenge, share, owner, user, delivery, attempt)
+
+
+async def finalize_attempt(db, challenge, share, owner, user, delivery, attempt):
     db.add(attempt)
     await db.flush()
     if share.kind == "link":
@@ -317,6 +331,97 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
     result = {"attemptId": attempt.id, "share": await reveal(db, challenge, share, owner.handle, delivery, attempt, user.handle)}
     await db.commit()
     return result
+
+
+class TurnBody(MoveBody):
+    step: int = Field(ge=0, lt=TARGET)
+
+
+class FinishBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    step: int = Field(ge=1, le=TARGET)
+    reasoning: str = Field(default="", max_length=240)
+
+
+async def line_context(db, sid, user, lock=False):
+    challenge, share, owner = await load_share(db, sid, lock)
+    if owner.id == user.id:
+        fail(409, "OWNER_CANNOT_PLAY")
+    if not await eligible(db, share, challenge, user.id):
+        fail(404, "NOT_FOUND")
+    if challenge.challenge_mode != "engine":
+        fail(409, "MOVE_CHALLENGE")
+    delivery = await get_delivery(db, share, user)
+    if not delivery:
+        fail(409, "ACCEPT_REQUIRED")
+    prior = await db.scalar(select(Attempt).where(Attempt.challenge_id == challenge.id,
+                                                  Attempt.respondent_id == user.id))
+    if prior and not delivery.attempt_id:
+        fail(409, "ACCEPT_REQUIRED")
+    if not prior and not await active_share(db, share, challenge, user.id):
+        link_closed(owner)
+    progress = await db.get(LineProgress, (challenge.id, user.id))
+    return challenge, share, owner, delivery, prior, progress
+
+
+@router.get("/shares/{sid}/line")
+async def get_line(sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge, _, _, _, prior, progress = await line_context(db, sid, user)
+    if prior:
+        return {"finished": True}
+    return progress_view(challenge.fen, progress.moves if progress else [])
+
+
+@router.post("/shares/{sid}/line")
+async def play_turn(sid: UUID, body: TurnBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    # Limit simultaneous engine work rather than queueing subprocesses and DB locks.
+    state = request.app.state
+    if getattr(state, "line_inflight", 0) >= 3:
+        fail(503, "ENGINE_BUSY", "The defender is busy. Try again shortly.")
+    state.line_inflight = getattr(state, "line_inflight", 0) + 1
+    try:
+        challenge, _, _, _, prior, progress = await line_context(db, sid, user, True)
+        if prior:
+            return {"finished": True}
+        moves = progress.moves if progress else []
+        player_moves = [m for m in moves if m["by"] == "player"]
+        if body.step < len(player_moves) and player_moves[body.step]["uci"] == body.uci:
+            return progress_view(challenge.fen, moves)  # lost response / same retry
+        if body.step != len(player_moves) or complete(challenge.fen, moves):
+            fail(409, "LINE_CHANGED", "Your challenge has advanced. Reload to continue.")
+        result = await add_turn(db, challenge, moves, body.uci, state.config.moments_engine_path)
+        if progress is None:
+            progress = LineProgress(challenge_id=challenge.id, respondent_id=user.id)
+            db.add(progress)
+        progress.moves = result
+        await db.commit()
+        return progress_view(challenge.fen, result)
+    finally:
+        state.line_inflight -= 1
+
+
+@router.post("/shares/{sid}/line/finish", response_model=SubmitResult, response_model_exclude_none=True)
+async def finish_line(sid: UUID, body: FinishBody, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge, share, owner, delivery, prior, progress = await line_context(db, sid, user, True)
+    if prior:
+        return {"attemptId": prior.id, "share": await reveal(db, challenge, share, owner.handle, delivery, prior, user.handle)}
+    if not progress or not progress.moves:
+        fail(409, "LINE_REQUIRED", "Play your first move before submitting.")
+    moves = progress.moves
+    if body.step != sum(m["by"] == "player" for m in moves):
+        fail(409, "LINE_CHANGED", "Your challenge has advanced. Reload to continue.")
+    if "\x00" in body.reasoning:
+        fail(422, "INVALID_INPUT")
+    first = moves[0]
+    attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=first["uci"], san=first["san"],
+                      played_line=moves, line_complete=complete(challenge.fen, moves),
+                      reasoning=body.reasoning.strip(),
+                      public_attempt=bool(share.kind == "link" and challenge.listed_at is not None))
+    await db.delete(progress)
+    return await finalize_attempt(db, challenge, share, owner, user, delivery, attempt)
 
 
 async def responses_for(db, challenge):

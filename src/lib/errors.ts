@@ -63,6 +63,12 @@ const map: Record<string, [string, ErrorAction?]> = {
   ALREADY_PLAYED: ["You already played this position."],
   OWNER_CANNOT_PLAY: ["You sent this position, so you can’t play it."],
   NOT_YOUR_TURN: ["It’s not your move in this position."],
+  ENGINE_BUSY: ["The defender is busy. Try again shortly.", "retry"],
+  ENGINE_UNAVAILABLE: ["The defender is temporarily unavailable. Retry this move.", "retry"],
+  LINE_CHANGED: ["Your challenge advanced in another tab. Reloading it to continue."],
+  LINE_REQUIRED: ["Play the defense challenge before submitting."],
+  MOVE_CHALLENGE: ["This is a one-move challenge."],
+  ILLEGAL_LINE: ["The intended line contains an illegal move."],
   ILLEGAL_MOVE: ["That move isn’t legal here."],
 
   INVALID_HANDLE: ["Usernames use 3–20 letters, numbers or underscores."],

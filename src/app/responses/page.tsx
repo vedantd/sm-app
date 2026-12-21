@@ -10,6 +10,7 @@ import { Feedback } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { v1Mode,v1Request } from "@/lib/api/compat";
 import type { ChallengeView } from "@/lib/social-types";
+import { groupResponses } from "@/lib/line-results";
 import { positionResults, resultStatus } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
 import { ResultStatusPill } from "@/components/ResultStatus";
@@ -126,6 +127,7 @@ export default function Responses() {
                         {c.sideToMove === "w" ? "White" : "Black"}
                       </p>
                       <h2>{c.question}</h2>
+                      {c.challengeMode === "engine" && <p className="position-meta">Prove your idea · {groupResponses(c.replies,"moves").length} first moves</p>}
                       <p className="position-meta">
                         {r.closed
                           ? "Closed"
@@ -142,7 +144,7 @@ export default function Responses() {
                   <div className="position-card-progress">
                     <div>
                       <strong>{r.responses.length}</strong>{" "}
-                      {r.responses.length === 1 ? "move" : "moves"} received{" "}
+                      {c.challengeMode === "engine" ? (r.responses.length === 1 ? "response" : "responses") : (r.responses.length === 1 ? "move" : "moves")} received{" "}
                       {r.waiting.length > 0 && (
                         <span className="result-waiting-text">· {r.waiting.length} waiting</span>
                       )}

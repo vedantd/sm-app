@@ -75,7 +75,7 @@ export async function inviteCard(id: string, size: { width: number; height: numb
             transform: "rotate(-3deg)",
           }}
         >
-          One move. No takebacks.
+          {p.challengeMode === "engine" ? "Prove your idea." : "One move. No takebacks."}
         </div>
       </div>
     </div>,
@@ -191,7 +191,7 @@ export async function storyCard(id: string, host: string) {
           transform: "rotate(-3deg)",
         }}
       >
-        One move. No takebacks.
+        {p.challengeMode === "engine" ? "Prove your idea." : "One move. No takebacks."}
       </div>
     </div>,
     size,

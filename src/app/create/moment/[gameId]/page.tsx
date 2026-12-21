@@ -125,6 +125,8 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
           question: (same && previous?.question) || picked?.question || "",
           note: (same && previous?.note) || picked?.note || "",
           includeLink: previous?.includeLink ?? false,
+          challengeMode: previous?.challengeMode,
+          intendedLine: same ? previous?.intendedLine : [],
           gameEval: result?.gameEval,
           suggested: picked && { question: picked.question, note: picked.note },
         },

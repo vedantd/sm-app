@@ -9,6 +9,8 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { BottomNav } from "@/components/BottomNav";
 import { AnalysisBoard, type Preset } from "@/components/AnalysisBoard";
 import type { Arrow } from "@/components/ChessBoard";
+import { LineAssessment } from "@/components/LineResponse";
+import { groupResponses, lineLabel, lineSummary } from "@/lib/line-results";
 import { FriendMoment } from "@/components/FriendMoment";
 import { gameUcis } from "@/components/RevealSummary";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
@@ -90,6 +92,9 @@ function Results({
   const [selected, setSelected] = useState(
     initial || results.responses[0]?.person.id || "",
   );
+  const [tab, setTab] = useState<"people" | "moves" | "lines">("people");
+  const engineChallenge = c.challengeMode === "engine";
+  const groups = groupResponses(c.replies, tab === "lines" ? "lines" : "moves");
   const [filter, setFilter] = useState<"all" | "same" | "different">("all");
   const [request, setRequest] = useState<{ id: string; n: number }>();
   const [newPlayers, setNewPlayers] = useState(
@@ -210,9 +215,9 @@ function Results({
     ...(reply
       ? [{
           id: "friend",
-          label: "@" + player!.person.handle + " " + reply.san,
-          ucis: friendUcis ?? [reply.uci],
-          keyPly: keyOf(friendUcis, reply.uci, found(ev?.grades[reply.uci]) ? "best" : "mistake"),
+          label: "@" + player!.person.handle + (reply.line ? " · submitted" : " " + reply.san),
+          ucis: reply.line?.map(m => m.uci) ?? friendUcis ?? [reply.uci],
+          keyPly: reply.line ? undefined : keyOf(friendUcis, reply.uci, found(ev?.grades[reply.uci]) ? "best" : "mistake"),
         }]
       : []),
     {
@@ -223,6 +228,8 @@ function Results({
         ? (ply: number) => <EvalChart game={ev.game!} mark={Math.max(0, c.plyIndex + ply - 1)} />
         : undefined,
     },
+    ...(reply?.line && ev && friendUcis?.length ? [{ id: "friendEngine", label: "Engine after " + reply.san, ucis: friendUcis }] : []),
+    ...(c.intendedLine?.length ? [{ id: "intended", label: "Your intended line", ucis: c.intendedLine }] : []),
     ...(ev
       ? [{
           id: "best",
@@ -249,7 +256,7 @@ function Results({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="eyebrow">
-                {sample ? "Sample position" : "Your position"} · Move{" "}
+                {sample ? "Sample position" : engineChallenge ? "Prove your idea" : "Your position"} · Move{" "}
                 {c.moveNumber} · {c.sideToMove === "w" ? "White" : "Black"}
               </span>
               {results.closed && (
@@ -271,7 +278,7 @@ function Results({
         {(results.responses.length > 0 || results.waiting.length > 0) && (
           <div className="scoreboard" aria-label="Scoreboard">
             <p className="scoreboard-text">
-              {ev && results.responses.length > 0 ? (
+              {engineChallenge ? <> <strong>{results.responses.length}</strong> responses · <strong>{c.replies.filter(r => lineSummary(r).first === "strong").length}</strong> strong first moves · <strong>{c.replies.filter(r => lineSummary(r).sound).length}</strong> sound completed lines</> : ev && results.responses.length > 0 ? (
                 <>
                   <strong>{engineFound} of {results.responses.length}</strong> found it
                 </>
@@ -300,7 +307,7 @@ function Results({
                       onClick={() => choose(p)}
                     >
                       <span className="truncate">@{p.person.handle}</span>
-                      <strong className="font-mono">{p.reply.san}</strong>
+                      <strong className="font-mono whitespace-nowrap">{p.reply.san}</strong>
                     </button>
                   );
                 })}
@@ -344,9 +351,10 @@ function Results({
                 thread={sample ? undefined : thread}
                 chatHref={thread ? (threadChatHref(chats, thread.id, true) ?? undefined) : undefined}
                 sendAnother={!sample && isFriend ? "/games?friend=" + player.person.id : undefined}
-                onShow={show}
+                onShow={id => show(id === "friend" && reply?.line && friendUcis?.length ? "friendEngine" : id)}
               />
             )}
+            {reply?.line && <LineAssessment reply={reply}/>}
             <section
               className="result-board-panel"
               ref={boardRef}
@@ -399,9 +407,17 @@ function Results({
           <div className="result-side">
             <section className="result-section">
               <h2>
-                Moves <span>{results.responses.length}</span>
+                {engineChallenge ? "Responses" : "Moves"} <span>{results.responses.length}</span>
               </h2>
-              {results.responses.length > 1 && (
+              {engineChallenge && <div className="chat-filters !p-0" aria-label="Response views">
+                {(["people","moves","lines"] as const).map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}
+              </div>}
+              {tab !== "people" && groups.map(g => <div key={g.key} className="card space-y-2">
+                <div className="flex justify-between gap-2"><strong className="font-mono break-words">{g.label}</strong><span className="sub shrink-0">{g.replies.length} {g.replies.length === 1 ? "player" : "players"}</span></div>
+                <div className="h-2 rounded-full bg-ink/10 overflow-hidden"><div className="h-full bg-violet" style={{width: (g.replies.length / Math.max(1,c.replies.length)*100)+"%"}}/></div>
+                <div className="flex flex-wrap gap-1">{g.replies.map(r => <button className="chip" key={r.playerId} onClick={() => {const p = results.responses.find(x=>x.person.id===r.playerId); if(p) choose(p,true);}}>@{r.handle}</button>)}</div>
+              </div>)}
+              {tab === "people" && results.responses.length > 1 && (
                 <div className="chat-filters !p-0" aria-label="Filter moves">
                   {(["all", "same", "different"] as const).map((f) => (
                     <button
@@ -418,7 +434,7 @@ function Results({
                   ))}
                 </div>
               )}
-              {filtered.map((p) => (
+              {tab === "people" && filtered.map((p) => (
                 <button
                   className="result-person-row"
                   key={p.person.id}
@@ -439,7 +455,7 @@ function Results({
                       {p.reply.uci === c.answerUci
                         ? "Same move"
                         : "Different move"}
-                      {p.reply.at ? " · " + resultDate(p.reply.at) : ""}
+                      {p.reply.line ? " · " + lineLabel(p.reply) : ""}{p.reply.at ? " · " + resultDate(p.reply.at) : ""}
                     </p>
                     {p.destinations.length > 0 && (
                       <p className="position-meta truncate">
@@ -461,7 +477,7 @@ function Results({
                   <span aria-hidden>›</span>
                 </button>
               ))}
-              {!filtered.length && (
+              {!(tab === "people" ? filtered.length : groups.length) && (
                 <p className="result-no-replies">
                   {results.responses.length
                     ? "No moves match this filter."

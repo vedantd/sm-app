@@ -13,6 +13,7 @@ from .auth import actor, now
 from .chess_logic import parse_game, position
 from .db import database
 from .errors import fail
+from .line_engine import intended_moves
 from .models import ChessHandle, Draft, Game, User
 from .providers import chesscom_import,lichess_import
 
@@ -154,6 +155,15 @@ class PositionInput(BaseModel):
     question: str = Field(default="", max_length=80)
     note: str = Field(default="", max_length=240)
     includeLink: bool = False
+    challengeMode: Literal["move", "engine"] = "move"
+    intendedLine: list[str] = Field(default_factory=list, max_length=12)
+
+    @field_validator("intendedLine")
+    @classmethod
+    def valid_uci(cls, value):
+        if any(not re.fullmatch(r"[a-h][1-8][a-h][1-8][qrbn]?", move) for move in value):
+            raise ValueError("Invalid move")
+        return value
 
     @field_validator("question","note")
     @classmethod
@@ -168,7 +178,8 @@ class DraftInput(PositionInput):
 
 def draft_view(draft):
     return {"draft": {"gameId": draft.game_id, "plyIndex": draft.ply_index, "question": draft.question,
-                      "note": draft.note, "includeLink": draft.include_link} if draft else None,
+                      "note": draft.note, "includeLink": draft.include_link,
+                      "challengeMode": draft.challenge_mode, "intendedLine": draft.intended_line} if draft else None,
             "revision": draft.revision if draft else 0}
 
 
@@ -188,12 +199,14 @@ async def save_draft(body: DraftInput, request: Request, db: AsyncSession = Depe
     game = await own_game(db, user.id, body.gameId)
     if game.hidden_at:
         fail(404, "NOT_FOUND")
-    position(game.replay_pgn, body.plyIndex, game.selected_side)
+    pos = position(game.replay_pgn, body.plyIndex, game.selected_side)
+    intended_moves(pos["fen"], body.intendedLine)
     if not draft:
         draft = Draft(user_id=user.id, revision=0)
         db.add(draft)
     draft.game_id, draft.ply_index, draft.question, draft.note, draft.include_link = (
         body.gameId, body.plyIndex, body.question, body.note, body.includeLink)
+    draft.challenge_mode, draft.intended_line = body.challengeMode, body.intendedLine
     draft.revision = secrets.randbelow(2**52 - 1) + 1  # safe JS integer, no revision reuse after publish
     await db.commit()
     return draft_view(draft)

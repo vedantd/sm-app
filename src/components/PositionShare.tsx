@@ -284,7 +284,7 @@ function ShareBody({token, reshare}:{token?:string; reshare:boolean}) {
                 <strong className="text-xl">{c.question}</strong>
               </div>
             </div>
-            <p className="sub">Everyone gets one move. Your move stays hidden until they play.</p>
+            <p className="sub">{c.challengeMode === "engine" ? "Friends play up to three moves against engine defense. Your move and intended line stay hidden until they submit." : "Everyone gets one move. Your move stays hidden until they play."}</p>
             <GameAnalysis c={c} />
           </div>
         </div>

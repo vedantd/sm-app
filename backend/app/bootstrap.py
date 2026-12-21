@@ -14,6 +14,7 @@ from .social_policy import active_share, blocked, chat_key, eligible, member, th
 from .games import PLAYED,game_view,draft_view
 from .push import devices as push_devices
 from .share_stats import link_stats
+from .line_engine import line_fields
 
 router=APIRouter()
 
@@ -34,7 +35,7 @@ async def audience(db,s):
 
 
 def reply(a,h):
-    return {"playerId":a.respondent_id,"handle":h,"san":a.san,"uci":a.uci,"read":bool(a.author_read_at),"at":ms(a.created_at),"id":a.id}
+    return {"playerId":a.respondent_id,"handle":h,"san":a.san,"uci":a.uci,"read":bool(a.author_read_at),"at":ms(a.created_at),"id":a.id,**line_fields(a)}
 
 
 async def challenge_view(db,c,uid,s=None,d=None):
@@ -47,13 +48,13 @@ async def challenge_view(db,c,uid,s=None,d=None):
     visible=own or bool(d and d.attempt_id)
     rs=await visible_attempts(db,c,uid,s) if visible else []
     result={"token":s.id if s else c.id,"owner":c.owner_id,"creator":owner.handle,"question":c.question,
-        "fen":c.fen,"sideToMove":c.side_to_move,"moveNumber":c.move_number,"plyIndex":c.ply_index if visible else 0,
+        "challengeMode":c.challenge_mode,"fen":c.fen,"sideToMove":c.side_to_move,"moveNumber":c.move_number,"plyIndex":c.ply_index if visible else 0,
         "answerSan":c.answer_san if visible else "","answerUci":c.answer_uci if visible else "",
         "gamePgn":"","replies":[reply(a,h) for a,h in rs],"sourceUnverified":True,"graded":False}
     game=await db.get(Game,c.game_id)
     result["sourceUnverified"]=not game.source_verified
     if visible:
-        result.update(gamePgn=game.replay_pgn,note=c.private_note)
+        result.update(gamePgn=game.replay_pgn,note=c.private_note,intendedLine=c.intended_line)
         if c.include_source_link and game.canonical_url:result["sourceUrl"]=game.canonical_url
     if s:
         result.update(audience=await audience(db,s),canonicalId=c.id,shareId=s.id,accepted=bool(d or own),

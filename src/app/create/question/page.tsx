@@ -1,11 +1,13 @@
 "use client";
 import { TAGLINE } from "@/lib/copy";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Feedback, Flow, Notice } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
+import { lineFrom } from "@/lib/engine";
+import type { ChallengeMode } from "@/lib/mock-data";
 import { readGame } from "@/lib/chess-utils";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
@@ -17,6 +19,10 @@ export default function QuestionPage() {
   const [question, setQuestion] = useState(draft?.question || "");
   const [note, setNote] = useState(draft?.note || "");
   const [includeLink, setInclude] = useState(draft?.includeLink ?? false);
+  const [mode, setMode] = useState<ChallengeMode>(draft?.challengeMode || "move");
+  const [intended, setIntended] = useState<string[]>(draft?.intendedLine || []);
+  const [editingLine, setEditingLine] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -29,7 +35,8 @@ export default function QuestionPage() {
       />
     );
   const m = readGame(draft.game.pgn).moves[draft.plyIndex];
-  const next = { ...draft, question, note, includeLink };
+  const next = { ...draft, question, note, includeLink, challengeMode: mode, intendedLine: intended };
+  const line = lineFrom(m.before, intended, 12);
   function edit() {
     try {
       save({ draft: next });
@@ -57,9 +64,17 @@ export default function QuestionPage() {
   return (
     <Flow
       board={
-        <div className={preview ? "" : "desktop-position"}>
-          <ChessBoard fen={m.before} orientation={m.color} />
-          <MoveMeta sideToMove={m.color} moveNumber={m.number} />
+        <div ref={boardRef} className={preview ? "" : "desktop-position"}>
+          <ChessBoard fen={editingLine && !preview ? line.moves.at(-1)?.after || m.before : m.before} orientation={m.color}
+            interactive={editingLine && !preview && intended.length < 12 && !line.end}
+            readOnly={!editingLine || preview || intended.length >= 12 || !!line.end}
+            onMoveSelect={move => setIntended(old => [...old, move.uci])} />
+          {editingLine && !preview ? <div className="card card-info mt-2 space-y-2">
+            <strong>Record your intended line</strong>
+            <p className="sub">Play both sides. This stays hidden until friends submit.</p>
+            <p className="font-mono text-sm break-words">{line.moves.map(x => x.san).join(" ") || "No moves yet"}</p>
+            <div className="flex gap-2"><button className="chip" disabled={!intended.length} onClick={() => setIntended(old => old.slice(0, -1))}>Undo</button><button className="chip" onClick={() => setEditingLine(false)}>Done</button></div>
+          </div> : <MoveMeta sideToMove={m.color} moveNumber={m.number} />}
         </div>
       }
       heading={
@@ -78,7 +93,7 @@ export default function QuestionPage() {
       }
     >
       {preview ? (
-        <p className="sub">{TAGLINE}</p>
+        <p className="sub">{mode === "engine" ? "Find a move and continue against strong defense." : TAGLINE}</p>
       ) : (
         <>
           <div className="card card-info flex items-center justify-between">
@@ -90,6 +105,16 @@ export default function QuestionPage() {
               Edit position
             </button>
           </div>
+          {v1Mode && <section className="space-y-2" aria-label="Challenge format">
+            <p className="eyebrow">How should friends respond?</p>
+            <button type="button" className={"card w-full text-left " + (mode === "move" ? "!bg-lime" : "")} aria-pressed={mode === "move"} onClick={() => setMode("move")}>
+              <strong>Find the move</strong><p className="sub">One move, then compare.</p>
+            </button>
+            <button type="button" className={"card w-full text-left " + (mode === "engine" ? "!bg-lime" : "")} aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>
+              <strong>Prove your idea</strong><p className="sub">Up to three moves against Stockfish’s defense. Stop early if you like.</p>
+            </button>
+            {mode === "engine" && <p className="sub">No hints, engine scores or takebacks during the challenge.</p>}
+          </section>}
           <label>
             <span className="eyebrow">Question · {question.length}/80</span>
             <textarea
@@ -138,6 +163,13 @@ export default function QuestionPage() {
               Suggested: “{draft.suggested.note}”
             </button>
           )}
+          {v1Mode && <div className="card space-y-2">
+            <strong>Your intended continuation <span className="sub">· optional</span></strong>
+            {intended.length > 0 && <p className="font-mono text-sm">{line.moves.map(x => x.san).join(" ")}</p>}
+            <div className="flex gap-2 flex-wrap"><button className="chip" onClick={() => {setEditingLine(v => !v); if (!editingLine && window.matchMedia("(max-width:899px)").matches) boardRef.current?.scrollIntoView({block:"start",behavior:"smooth"});}}>{editingLine ? "Done editing" : intended.length ? "Edit line" : "+ Record line"}</button>
+              {intended.length > 0 && <button className="chip" onClick={() => setIntended([])}>Clear</button>}
+            </div>
+          </div>}
           {draft.game.url && (
             <label className="flex items-start gap-2 text-sm font-bold">
               <input

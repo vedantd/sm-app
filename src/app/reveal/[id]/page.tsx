@@ -11,6 +11,7 @@ import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
 import { FriendButton } from "@/components/social/Controls";
 import { PublicCommunityStats } from "@/components/public-social/CommunityStats";
+import { LineAssessment, SubmittedLines, PracticeDefense } from "@/components/LineResponse";
 import { RevealSummary } from "@/components/RevealSummary";
 import { useApp } from "@/lib/store";
 import { useLocalEvaluation } from "@/lib/use-local-evaluation";
@@ -46,7 +47,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
     <PhoneShell bg="cream" className="reveal-social-shell">
       <TopBar center={<Logo />} right={<IconButton label="Close" href="/inbox">✕</IconButton>} />
       <main className="flow reveal-social text-center">
-        <p className="eyebrow">Move locked in</p>
+        <p className="eyebrow">{mine.line ? "Response locked in" : "Move locked in"}</p>
         <header className={"reveal-social-heading " + (same ? "match" : "")}>
           <h1 className="title"><em>{title}</em></h1>
           <p className="font-semibold">
@@ -56,6 +57,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         <MoveComparison fen={c.fen} side={c.sideToMove}
           left={{label:"You", san:mine.san, uci:mine.uci}}
           right={{label:"@" + c.creator, san:c.answerSan, uci:c.answerUci}} />
+        {mine.line && <LineAssessment reply={mine}/>}
         <section className="reveal-analysis text-left">
           <button type="button" className="reveal-analysis-toggle" aria-expanded={analysis} onClick={() => setAnalysis(v => !v)}>
             <span>{analysis ? "Hide chess analysis" : "Explore the chess analysis"}</span><span aria-hidden>{analysis ? "−" : "+"}</span>
@@ -66,8 +68,10 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
               <p className="sub" role="status">{grading ? "Analyzing moves on your device…" : "Chess analysis is unavailable for this position."}</p>}
           </div>}
         </section>
+        {(mine.line || c.intendedLine?.length) ? <SubmittedLines c={c} replies={[mine, ...others]} assessed={mine.playerId}/> : null}
+        {mine.line && <PracticeDefense c={c}/>}
         {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
-        {others.length > 0 && (
+        {others.length > 0 && !mine.line && (
           <section className="reveal-group-moves text-left" aria-label="Other players' moves">
             <div className="flex flex-wrap justify-between gap-1 items-center">
               <strong>Also played</strong>

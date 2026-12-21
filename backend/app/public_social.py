@@ -68,7 +68,7 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
     # Deliberate projection: no actual move, note, PGN, source link, player IDs of responders or private totals.
     query = public_rows(Challenge.id, Share.id, User.handle, Challenge.question, Challenge.fen,
                         Challenge.side_to_move, Challenge.move_number, Challenge.listed_at,
-                        count.label("plays"), Challenge.owner_id).where(visible_to(uid, Challenge.owner_id))
+                        count.label("plays"), Challenge.owner_id, Challenge.challenge_mode).where(visible_to(uid, Challenge.owner_id))
     if owner is not None:
         query = query.where(Challenge.owner_id == owner)
     if order == "following":
@@ -93,8 +93,8 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
         "items": [{"id": cid, "token": sid, "creator": handle, "question": question,
                    "fen": fen, "sideToMove": side, "moveNumber": move,
                    "publishedAt": int(listed.timestamp() * 1000), "plays": n,
-                   "played": cid in played, "own": uid == owner_id}
-                  for cid, sid, handle, question, fen, side, move, listed, n, owner_id in rows[:PAGE_SIZE]],
+                   "played": cid in played, "own": uid == owner_id, "challengeMode": mode}
+                  for cid, sid, handle, question, fen, side, move, listed, n, owner_id, mode in rows[:PAGE_SIZE]],
         "nextOffset": offset + PAGE_SIZE if len(rows) > PAGE_SIZE and offset + PAGE_SIZE <= 1000 else None,
     }
 

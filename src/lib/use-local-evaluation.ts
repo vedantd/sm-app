@@ -1,5 +1,5 @@
 /**
- * V1 never stores engine grades on the server, so the reveal grades the
+ * Ordinary one-move challenges do not store server grades, so the reveal grades the
  * played moves in the viewer's own browser. It only runs after the viewer has
  * played (the reveal is gated on their attempt), so it cannot spoil anything,
  * and nothing is sent back. The position is graded first so the summary shows

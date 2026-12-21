@@ -49,6 +49,8 @@ def policy(path, method):
         return "group_create", 10, 5, 3600
     if path.endswith("/push-subscriptions/test"):
         return "push_test", 6, 10, 600
+    if path.endswith(("/line", "/line/finish")) and method == "POST":
+        return "line_turn", 24, 8, 60
     if path.endswith("/events") and method == "POST":
         return "share_event", 60, 60, 60
     if path.endswith("/shares") and method == "POST":

@@ -634,3 +634,72 @@ test("daily community puzzle: green board, real player distribution, persistent 
     await expect(guest).toHaveURL(/\/sign-in\?next=.*daily.*move/);
   } finally { for(const c of contexts) await c.close(); }
 });
+
+test("defense challenge: mobile continuation resumes, submits once, sender replays actual line and groups responses", async ({browser}) => {
+  const data = JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {accounts:{id:string;handle:string;token:string}[]};
+  const [owner, recipient, other] = [data.accounts[6], data.accounts[7], data.accounts[8]];
+  const contexts = await Promise.all([browser.newContext({viewport:{width:1280,height:900}}),browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),browser.newContext()]);
+  try {
+    for (const [i,user] of [owner,recipient,other].entries()) await contexts[i].addCookies([{name:"samemove_session",value:user.token,url:origin,httpOnly:true}]);
+    const [a,b,c] = await Promise.all(contexts.map(ctx=>ctx.newPage()));
+    await a.goto(origin+"/create/pgn");
+    await a.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
+    await a.getByPlaceholder("Your chess username").fill("alice");
+    await a.getByRole("button",{name:"Check PGN"}).click();
+    await a.getByRole("button",{name:"Pick a position"}).click();
+    await a.getByRole("button",{name:"Use this position"}).click();
+    await a.getByRole("button",{name:/Prove your idea/}).click();
+    await a.getByPlaceholder("What would you play?").fill("Can you prove your idea?");
+    await a.getByRole("button",{name:"+ Record line"}).click();
+    await a.getByRole("button",{name:"e2",exact:true}).click();
+    await a.getByRole("button",{name:"e4",exact:true}).click();
+    await a.getByRole("button",{name:"Done",exact:true}).click();
+    await a.getByRole("button",{name:"Continue"}).click();
+    await a.getByRole("button",{name:"Create a public link"}).click();
+    const link = await a.getByRole("textbox",{name:"Share link"}).inputValue();
+    const share = link.split("/").at(-1)!;
+    const cid = new URL(a.url()).searchParams.get("token")!;
+    await b.goto(link);
+    await expect(b.getByRole("heading",{name:"Prove your idea."})).toBeVisible();
+    const lineUrl = origin+"/api/v1/shares/"+share+"/line";
+    await expect.poll(async()=> (await b.request.get(lineUrl)).status()).toBe(200);
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Play d4",exact:true}).click();
+    await expect(b.getByText("1/3 moves",{exact:true})).toBeVisible();
+    await b.reload();
+    await expect(b.getByText("1/3 moves",{exact:true})).toBeVisible();
+    for(let step=2;step<=3;step++) {
+      const state=await (await b.request.get(lineUrl)).json();
+      // Pick a legal follow-up without relying on a particular Stockfish version.
+      const move=new Chess(state.fen).moves({verbose:true}).find(m=>!m.promotion)!;
+      await b.getByRole("button",{name:move.from,exact:true}).click();
+      await b.getByRole("button",{name:move.to,exact:true}).click();
+      await b.getByRole("button",{name:"Play "+move.san.replace(/[+#]$/,""),exact:true}).click();
+      await expect(b.getByText(step+"/3 moves",{exact:true})).toBeVisible();
+    }
+    await b.getByPlaceholder("What was your idea?").fill("I wanted central control.");
+    await b.screenshot({path:test.info().outputPath("mobile-defense-completed.png")});
+    await b.getByRole("button",{name:"Submit my line"}).click();
+    await expect(b).toHaveURL(/\/reveal\//);
+    await expect(b.getByText("Completed line",{exact:true})).toBeVisible();
+    await expect(b.getByText("“I wanted central control.”")).toBeVisible();
+    await expect(b.getByRole("button",{name:"Play against best defense"})).toBeVisible();
+    await c.goto(link);
+    await expect(c.getByRole("heading",{name:"Prove your idea."})).toBeVisible();
+    await expect.poll(async()=> (await c.request.get(lineUrl)).status()).toBe(200);
+    await c.getByRole("button",{name:"e2",exact:true}).click();
+    await c.getByRole("button",{name:"e4",exact:true}).click();
+    await c.getByRole("button",{name:"Play e4",exact:true}).click();
+    await c.getByRole("button",{name:"Submit first move only"}).click();
+    await expect(c).toHaveURL(/\/reveal\//);
+    await expect(c.getByText("Move only",{exact:true})).toBeVisible();
+    await a.goto(origin+"/responses/"+cid);
+    await expect(a.getByRole("button",{name:"Lines",exact:true})).toBeVisible();
+    await a.getByRole("button",{name:"Moves",exact:true}).click();
+    await expect(a.getByText("d4",{exact:true}).first()).toBeVisible();
+    await a.getByRole("button",{name:"Lines",exact:true}).click();
+    await expect(a.getByText("e4 · Move only",{exact:true})).toBeVisible();
+    await a.screenshot({path:test.info().outputPath("desktop-track-lines.png")});
+  } finally { for (const ctx of contexts) await ctx.close(); }
+});

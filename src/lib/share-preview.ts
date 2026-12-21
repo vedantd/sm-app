@@ -8,6 +8,7 @@ export type SharePreview =
       fen: string;
       sideToMove: "w" | "b";
       moveNumber: number;
+      challengeMode?: "move" | "engine";
     }
   | { status: "closed"; creator?: string };
 
@@ -31,7 +32,7 @@ export const sharePreview = cache(async (id: string): Promise<SharePreview | und
     if (!r.ok) return;
     const p = await r.json();
     return typeof p.fen === "string" && typeof p.creator === "string"
-      ? { status: "open", creator: p.creator, question: p.question, fen: p.fen, sideToMove: p.sideToMove, moveNumber: p.moveNumber }
+      ? { status: "open", creator: p.creator, question: p.question, fen: p.fen, sideToMove: p.sideToMove, moveNumber: p.moveNumber, challengeMode: p.challengeMode === "engine" ? "engine" : "move" }
       : undefined;
   } catch {
     return;

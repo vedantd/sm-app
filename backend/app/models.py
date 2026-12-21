@@ -115,6 +115,8 @@ class GameMomentScan(Base):
 
 class Draft(Base):
     __tablename__ = "drafts"
+    challenge_mode: Mapped[str] = mapped_column(String(12), default="move", server_default="move")
+    intended_line: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     game_id: Mapped[UUID] = mapped_column(Uuid)
     ply_index: Mapped[int] = mapped_column(Integer)
@@ -123,11 +125,14 @@ class Draft(Base):
     include_link: Mapped[bool] = mapped_column(Boolean)
     revision: Mapped[int] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    __table_args__ = (ForeignKeyConstraint(["game_id", "user_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),)
+    __table_args__ = (ForeignKeyConstraint(["game_id", "user_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),
+                      CheckConstraint("challenge_mode IN ('move','engine')", name="drafts_challenge_mode"))
 
 
 class Challenge(Base, Timestamped):
     __tablename__ = "challenges"
+    challenge_mode: Mapped[str] = mapped_column(String(12), default="move", server_default="move")
+    intended_line: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     game_id: Mapped[UUID] = mapped_column(Uuid)
@@ -144,7 +149,8 @@ class Challenge(Base, Timestamped):
     listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (ForeignKeyConstraint(["game_id", "owner_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),
-                      Index("listed_challenges_recent", "listed_at", "id", postgresql_where=text("listed_at IS NOT NULL")))
+                      Index("listed_challenges_recent", "listed_at", "id", postgresql_where=text("listed_at IS NOT NULL")),
+                      CheckConstraint("challenge_mode IN ('move','engine')", name="challenges_challenge_mode"))
 
 
 class Share(Base, Timestamped):
@@ -171,9 +177,26 @@ class Attempt(Base, Timestamped):
     respondent_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     uci: Mapped[str] = mapped_column(String(5))
     san: Mapped[str] = mapped_column(String(20))
+    played_line: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    line_complete: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    reasoning: Mapped[str | None] = mapped_column(String(240), nullable=True)
     author_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     public_attempt: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     __table_args__ = (UniqueConstraint("challenge_id", "respondent_id"), UniqueConstraint("id", "challenge_id", "respondent_id"))
+
+
+class LineProgress(Base):
+    __tablename__ = "line_progress"
+    challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True)
+    respondent_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    moves: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class ChallengeEngineNode(Base):
+    __tablename__ = "challenge_engine_nodes"
+    challenge_id: Mapped[UUID] = mapped_column(ForeignKey("challenges.id", ondelete="CASCADE"), primary_key=True)
+    fen: Mapped[str] = mapped_column(String(128), primary_key=True)
+    analysis: Mapped[dict] = mapped_column(JSONB)
 
 
 class Delivery(Base, Timestamped):

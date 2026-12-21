@@ -10,6 +10,7 @@ export type PublicPosition = {
   fen: string;
   sideToMove: "w" | "b";
   moveNumber: number;
+  challengeMode?: "move" | "engine";
   publishedAt: number;
   plays: number;
   played: boolean;

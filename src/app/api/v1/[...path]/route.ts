@@ -42,6 +42,8 @@ const routes: [RegExp, string[]][] = [
   [new RegExp(`^challenges/${UUID}/close$`), ["POST"]],
   [new RegExp(`^shares/${UUID}$`), ["GET"]],
   [new RegExp(`^shares/${UUID}/(accept|attempts)$`), ["POST"]],
+  [new RegExp(`^shares/${UUID}/line$`), ["GET", "POST"]],
+  [new RegExp(`^shares/${UUID}/line/finish$`), ["POST"]],
   [new RegExp(`^shares/${UUID}/events$`), ["POST"]],
   [/^responses$/, ["GET"]],
   [/^history\/responses$/, ["GET"]],

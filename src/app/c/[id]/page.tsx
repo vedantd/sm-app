@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       twitter: { card: "summary_large_image" },
     };
   const title = "@" + p.creator + " sent you a position";
-  const description = `${p.question} ${sideName(p.sideToMove)} to move. One move. No takebacks.`;
+  const description = `${p.question} ${sideName(p.sideToMove)} to move. ${p.challengeMode === "engine" ? "Prove your idea against engine defense." : "One move. No takebacks."}`;
   return {
     title,
     description,

@@ -14,6 +14,8 @@ type Workspace = {
     question: string;
     note: string;
     includeLink: boolean;
+    challengeMode?: Draft["challengeMode"];
+    intendedLine?: string[];
   } | null;
   revision: number;
 };
@@ -153,6 +155,8 @@ export function convertWorkspace(w: Workspace) {
             question: w.draft.question,
             note: w.draft.note,
             includeLink: w.draft.includeLink,
+            challengeMode: w.draft.challengeMode,
+            intendedLine: w.draft.intendedLine,
           }
         : undefined,
   };
@@ -164,6 +168,8 @@ export function positionBody(d: Draft) {
     question: d.question,
     note: d.note,
     includeLink: d.includeLink,
+    challengeMode: d.challengeMode || "move",
+    intendedLine: d.intendedLine || [],
   };
 }
 export async function importV1(
@@ -245,6 +251,8 @@ export async function actionV1(
       return v1Request(`/shares/${id("share")}/attempts`, "POST", {
         uci: input.uci,
       });
+    case "finishLine":
+      return v1Request(`/shares/${id("share")}/line/finish`, "POST", {step: input.step, reasoning: input.reasoning});
     case "revoke":
       return v1Request(`/challenges/${id("challenge")}/shares/link`, "DELETE");
     case "close":
