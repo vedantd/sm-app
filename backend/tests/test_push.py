@@ -314,6 +314,14 @@ async def test_moment_alert_opt_in_and_cooldown(push_app):
         assert not await alert()  # disabled by default
         await cmd(a, "preferences", moments=True)
         assert (await view(a))["preferences"]["moments"] is True
+        # Dismissing the only candidate must not reserve the daily alert.
+        assert (await a.post("/api/v1/moments/dismiss", json={"gameId": str(gid), "index": 2})).status_code == 204
+        assert not await alert()
+        async with push_app.state.sessions() as db:
+            assert (await db.get(Preference, uid)).moment_alerted_at is None
+            scan = await db.get(GameMomentScan, gid)
+            scan.suggestions = [{"index": 4, "impact": 95}]
+            await db.commit()
         assert await alert()
         assert not await alert()
         [(endpoint,message)] = push_app.state.sent

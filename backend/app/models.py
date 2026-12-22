@@ -72,6 +72,7 @@ class ChessHandle(Base):
     provider: Mapped[str] = mapped_column(String(12), primary_key=True)
     username: Mapped[str] = mapped_column(String(50))
     moment_sync_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moment_sync_version: Mapped[int | None] = mapped_column(Integer)
     __table_args__ = (CheckConstraint("provider IN ('chesscom','lichess')", name="handle_provider"),)
 
 
