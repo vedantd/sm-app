@@ -96,6 +96,7 @@ function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {
   const shown = destinations
     .filter(d => d.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const showSelectionSummary = chosen.length > 0 && (shown.length > 5 || chosen.some(d => !shown.includes(d)));
   const hasPrivate = destinations.length > 0;
   const externalFirst = !hasPrivate || (!!intent && !destinations.some(d => destinationKey(d) === preset));
   const link = c.linkId ? location.origin + "/c/" + c.linkId : "";
@@ -170,7 +171,7 @@ function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {
             })}
             {!shown.length && <p className="sub py-4 text-center">No matching friends or groups.</p>}
           </div>
-          {chosen.length > 0 && (
+          {showSelectionSummary && (
             <div className="share-chosen" aria-label="Selected recipients">
               <span className="text-xs font-bold">{chosen.length} selected</span>
               {chosen.map(d => (
@@ -241,15 +242,17 @@ function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {
             <div className="flex items-center gap-3">
               <span className="share-receipt-check" aria-hidden="true">✓</span>
               <div className="min-w-0" role="status">
-                <h2 className="section-title break-words">Sent to {receipt.destinations.length === 1 ? receipt.destinations[0].name : receipt.destinations.length + " chats"}</h2>
-                <p className="sub">See their moves as they come in.</p>
+                <h2 className="section-title break-words">Sent to{receipt.destinations.length > 1 ? " " + receipt.destinations.length + " chats" : ""}</h2>
               </div>
             </div>
-            {receipt.destinations.length > 1 && (
-              <ul className="flex flex-wrap gap-2" aria-label="Sent to">
-                {receipt.destinations.map(d => <li key={destinationKey(d)} className="chip break-all">{d.name}</li>)}
-              </ul>
-            )}
+            <ul className="flex min-w-0 flex-wrap gap-2" aria-label="Sent to">
+              {receipt.destinations.map(d => (
+                <li key={destinationKey(d)} className="chip max-w-full">
+                  <span className="min-w-0 break-all">{d.name}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="sub">See their moves as they come in.</p>
             {receipt.alreadyPlayed.length > 0 && <p className="sub">{receipt.alreadyPlayed.join(", ")} already played this position.</p>}
             <Button href={resultsHref}>Track results</Button>
             <Button variant="secondary" onClick={() => { setReceipt(null); setError(""); }}>Share again</Button>

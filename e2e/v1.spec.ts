@@ -403,7 +403,9 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     expect(await sendPage.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await sendPage.getByRole("button",{name:"Send to @"+friend.handle,exact:true}).click();
     const receipt=sendPage.getByRole("region",{name:"Send confirmation"});
-    await expect(receipt.getByRole("heading",{name:"Sent to @"+friend.handle,exact:true})).toBeVisible();
+    await expect(receipt.getByRole("heading",{name:"Sent to",exact:true})).toBeVisible();
+    await expect(receipt.getByRole("list",{name:"Sent to"}).getByText("@"+friend.handle,{exact:true})).toBeVisible();
+    expect(await sendPage.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await expect(sendPage.getByRole("checkbox",{name:"@"+friend.handle,exact:true})).toHaveCount(0);
     await sendPage.screenshot({path:test.info().outputPath("mobile-send-confirmation.png")});
     await receipt.getByRole("link",{name:"Track results",exact:true}).click();
