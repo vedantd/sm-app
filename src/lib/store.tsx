@@ -99,6 +99,7 @@ function useSocialApp() {
   const [loadFailure, setLoadFailure] = useState<{scope:string;message:string}>();
   const revision = useRef(0),
     draftPending = useRef(0),
+    workspaceEpoch = useRef(0),
     draftQueue = useRef<Promise<void>>(Promise.resolve()),
     publishReceipt = useRef<{ fingerprint: string; key: string } | null>(null);
   const currentId = useRef(""),
@@ -108,7 +109,7 @@ function useSocialApp() {
   const writes = useRef(0);
   const retryAt = useRef(0);
   const pollFailures = useRef(0);
-  const apply = useCallback((v: SocialView, requestPath: string) => {
+  const apply = useCallback((v: SocialView, requestPath: string, readEpoch = workspaceEpoch.current) => {
     setLoaded(requestPath);
     setData(v);
     setReady(true);
@@ -124,8 +125,10 @@ function useSocialApp() {
         draftPending.current = 0;
         publishReceipt.current = null;
         revision.current = 0;
+        workspaceEpoch.current++;
+        readEpoch = workspaceEpoch.current;
       }
-      if (w && !draftPending.current) {
+      if (w && !draftPending.current && readEpoch === workspaceEpoch.current) {
         revision.current = w.revision;
         setWorkspace(convertWorkspace(w));
       }
@@ -154,6 +157,7 @@ function useSocialApp() {
         return;
       const n = ++seq.current,
         requestPath = pathRef.current;
+      const readEpoch = workspaceEpoch.current;
       try {
         if (v1Mode) {
           pollController.current?.abort();
@@ -171,8 +175,8 @@ function useSocialApp() {
                 setError("");
                 setLoadFailure(undefined);
               } else {
-                apply(v, requestPath);
-                lastPoll.current = v.version
+                apply(v, requestPath, readEpoch);
+                lastPoll.current = v.version && readEpoch === workspaceEpoch.current && !draftPending.current
                   ? { query, version: v.version }
                   : null;
               }
@@ -359,53 +363,56 @@ function useSocialApp() {
     clearLocal(currentId.current);
     setWorkspace({ games: [] });
   }, [refresh]);
-  const save = useCallback((patch: Partial<Workspace>) => {
-    const next = { ...workspace, ...patch };
+  const save = useCallback(async (patch: Partial<Workspace>) => {
     if (v1Mode) {
-      setWorkspace(next);
-      if ("draft" in patch) {
-        draftPending.current++;
-        const draft = patch.draft;
-        const owner = currentId.current;
-        const command = draftQueue.current
-          .catch(() => {})
-          .then(async () => {
-            if (owner !== currentId.current) return;
-            if (draft) {
-              const d = await v1Request<{ revision: number }>("/draft", "PUT", {
-                ...positionBody(draft),
-                expectedRevision: revision.current,
-              });
-              if (owner === currentId.current) revision.current = d.revision;
-            } else {
-              await v1Request(
-                "/draft?expectedRevision=" + revision.current,
-                "DELETE",
-              );
-              if (owner === currentId.current) revision.current = 0;
-            }
+      if (!("draft" in patch)) {
+        setWorkspace(old => ({ ...old, ...patch }));
+        return;
+      }
+      // A draft transition is a transaction from the UI's perspective. Do not
+      // navigate until the server acknowledges it; ignore bootstrap workspace
+      // snapshots from before or during the write.
+      workspaceEpoch.current++;
+      draftPending.current++;
+      const draft = patch.draft;
+      const owner = currentId.current;
+      const command = draftQueue.current.catch(() => {}).then(async () => {
+        if (owner !== currentId.current) throw Error("Your account changed. Select the position again.");
+        if (draft) {
+          const d = await v1Request<{ revision: number }>("/draft", "PUT", {
+            ...positionBody(draft), expectedRevision: revision.current,
           });
-        draftQueue.current = command;
-        void command
-          .then(
-            () => {},
-            (e) => setError(errorMessage(e)),
-          )
-          .finally(() => {
-            if (owner === currentId.current)
-              draftPending.current = Math.max(0, draftPending.current - 1);
-          });
+          if (owner !== currentId.current) throw Error("Your account changed. Select the position again.");
+          revision.current = d.revision;
+        } else {
+          await v1Request("/draft?expectedRevision=" + revision.current, "DELETE");
+          if (owner !== currentId.current) throw Error("Your account changed.");
+          revision.current = 0;
+        }
+        setWorkspace(old => ({ ...old, ...patch }));
+        // A successful write invalidates the conditional bootstrap receipt too.
+        lastPoll.current = null;
+      }).finally(() => {
+        if (owner === currentId.current) {
+          workspaceEpoch.current++;
+          draftPending.current = Math.max(0, draftPending.current - 1);
+        }
+      });
+      draftQueue.current = command;
+      try {
+        await command;
+      } catch (e) {
+        // Rebase on the server's latest revision, but let the screen keep the
+        // user's selection and explicitly retry rather than silently overwrite.
+        if (owner === currentId.current && e instanceof ApiError && [401,409,403].includes(e.status)) await refresh();
+        throw e;
       }
       return;
     }
-    try {
-      sessionStorage.setItem(
-        workspaceKey(currentId.current),
-        JSON.stringify(next),
-      );
-    } catch {}
+    const next = { ...workspace, ...patch };
+    try { sessionStorage.setItem(workspaceKey(currentId.current), JSON.stringify(next)); } catch {}
     setWorkspace(next);
-  }, [workspace]);
+  }, [workspace, refresh]);
   const publish = useCallback(
     (draft: Draft) => act<string>("publish", { draft }),
     [act],

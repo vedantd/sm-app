@@ -1434,3 +1434,8 @@ button.results-search { margin:0; width:min(100%,290px); }
   .creator-portfolio-grid .public-position-main { flex-direction:column; align-items:stretch; }
   .creator-portfolio-grid .public-board-thumb { width:100%;height:auto;aspect-ratio:1; }
 }
+
+.unified-account-details { display:grid; gap:18px; padding-top:18px; border-top:1px solid var(--ui-border); min-width:0; }
+@media(min-width:900px) {
+  .public-profile-loaded .unified-account-details { grid-column:1/-1; }
+}

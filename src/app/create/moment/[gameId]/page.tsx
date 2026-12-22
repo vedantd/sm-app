@@ -66,6 +66,8 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     [mine, setMine] = useState(true),
     [flip, setFlip] = useState(false);
   const [error, setError] = useState("");
+  const [saving,setSaving]=useState(false);
+  const selecting=useRef(false);
   const cached = useRecommendedMoments(user?.id, game.id);
   const fromServer = cached.result?.ready === true;
   const { progress, result, failed } = useMoments(game.id + game.pgn, moves, side, !cached.loading && !fromServer);
@@ -113,17 +115,20 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
       </Notice>
     );
   function select(i: number) {
+    if(selecting.current)return;
     setIndex(i);
     setAfter(false);
     void verify(i);
   }
   async function choosePosition() {
-    const found = suggestions.find((s) => s.index === index);
-    const check = found ? await verify(index) : undefined;
-    const picked = found && check === "no" ? { ...found, ...neutralPrompt } : found;
-    const same = previous?.plyIndex === index;
+    if(selecting.current)return;
+    selecting.current=true;setSaving(true);setError("");
     try {
-      save({
+      const found = suggestions.find((s) => s.index === index);
+      const check = found ? await verify(index) : undefined;
+      const picked = found && check === "no" ? { ...found, ...neutralPrompt } : found;
+      const same = previous?.plyIndex === index;
+      await save({
         draft: {
           game,
           plyIndex: index,
@@ -139,6 +144,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
       router.push("/create/question");
     } catch (e) {
       setError(errorMessage(e));
+      selecting.current=false;setSaving(false);
     }
   }
   return (
@@ -306,8 +312,8 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
         )}
       </p>
       <Feedback error={error} />
-      <Button disabled={m.color !== side || checks[index] === "checking"} onClick={() => void choosePosition()}>
-        {checks[index] === "checking" ? "Checking with Stockfish…" : "Use this position"}
+      <Button disabled={saving || m.color !== side || checks[index] === "checking"} onClick={() => void choosePosition()}>
+        {saving ? "Saving position…" : checks[index] === "checking" ? "Checking with Stockfish…" : "Use this position"}
       </Button>
     </Flow>
   );

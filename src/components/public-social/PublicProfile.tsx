@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BottomNav } from "@/components/BottomNav";
@@ -17,13 +17,13 @@ import { changeFollow, networkPeople, publicProfile, publicProfileHref, type Pub
 import { signInHref } from "@/lib/navigation";
 import { useApp } from "@/lib/store";
 
-export function PublicProfile({ handle, backHref = "/discover" }: { handle: string; backHref?: string }) {
+export function PublicProfile({ handle, backHref = "/discover", accountPage=false, privateContent }: { handle: string; backHref?: string; accountPage?:boolean; privateContent?:ReactNode }) {
   const app = useApp();
   // Remount on identity change so account-specific permissions cannot survive sign-in/out.
-  return <PublicProfileBody key={handle + ":" + (app.user?.id ?? "guest")} handle={handle} backHref={backHref} />;
+  return <PublicProfileBody key={handle + ":" + (app.user?.id ?? "guest")} handle={handle} backHref={backHref} accountPage={accountPage} privateContent={privateContent}/>;
 }
 
-function PublicProfileBody({ handle, backHref }: { handle: string; backHref: string }) {
+function PublicProfileBody({ handle, backHref, accountPage, privateContent }: { handle: string; backHref: string; accountPage:boolean; privateContent?:ReactNode }) {
   const { user, needsName, guest } = useApp();
   const [profile, setProfile] = useState<Profile>();
   const [order, setOrder] = useState<"recent" | "popular">("recent");
@@ -72,7 +72,7 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
   const signin = signInHref(needsName ? "/username" : "/sign-in", publicProfileHref(handle));
   return (
     <PhoneShell className="wide">
-      <TopBar left={<IconButton label={profile?.own ? "Back to account" : backHref === "/people" ? "Back to Friends" : "Discover"} href={profile?.own ? "/profile" : backHref}>←</IconButton>} center={<Logo />} />
+      <TopBar left={accountPage?undefined:<IconButton label={profile?.own ? "Back to account" : backHref === "/people" ? "Back to Friends" : "Discover"} href={profile?.own ? "/profile" : backHref}>←</IconButton>} center={<Logo />} right={accountPage?<IconButton href="/profile/settings" label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="3"/><path d="m10 2-.7 3-2 .9-2.8-1.5-2 3.5 2.4 2.1v2l-2.4 2.1 2 3.5 2.8-1.5 2 .9.7 3h4l.7-3 2-.9 2.8 1.5 2-3.5-2.4-2.1v-2l2.4-2.1-2-3.5-2.8 1.5-2-.9L14 2Z"/></svg></IconButton>:undefined}/>
       <main className={"flow public-profile-main" + (profile ? " public-profile-loaded" : "")}>
         {!profile ? <section className="panel space-y-3" role="status">
           {error ? <><Feedback error={error} /><Button onClick={() => setRevision(n => n + 1)}>Retry</Button></> : "Loading profile…"}
@@ -93,7 +93,7 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
               </div>
               <p className="sub text-center px-3">{profile.stats.playersReached.toLocaleString()} distinct {profile.stats.playersReached === 1 ? "player" : "players"} on currently public positions</p>
             </div>
-            {profile.own ? <div className="public-profile-actions"><ShareProfile handle={profile.handle} /><Link className="chip" href="/profile">Profile settings</Link></div> : (!user || guest) ? <Button variant="lime" href={signin}>{guest ? "Save account to follow" : "Sign in to follow"}</Button> : profile.canFollow ?
+            {profile.own ? <div className="public-profile-actions"><ShareProfile handle={profile.handle} /><Link className="chip" href="/profile/edit">Edit profile</Link><Link className="chip" href="/profile/settings">Settings</Link></div> : (!user || guest) ? <Button variant="lime" href={signin}>{guest ? "Save account to follow" : "Sign in to follow"}</Button> : profile.canFollow ?
               <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
               null}
             {!profile.own && user && !guest && <RelationshipActions person={profile} />}
@@ -113,6 +113,7 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
             {loadedOrder === order && profile.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
           </section>}
         </>}
+        {accountPage && user?.handle===handle && privateContent}
       </main>
       {user && <BottomNav />}
     </PhoneShell>

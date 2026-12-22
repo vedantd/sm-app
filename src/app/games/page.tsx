@@ -146,7 +146,7 @@ function GamesContent() {
         await refresh();
       } else {
         await editProfile({ chesscom: name });
-        save({
+        await save({
           games: [
             ...records,
             ...games.filter((g) => g.source !== "chesscom"),

@@ -15,8 +15,10 @@ import { useApp } from "@/lib/store";
 import { analyzePosition } from "@/lib/engine";
 
 export default function QuestionPage() {
-  const { draft, save, publish, act, features, user } = useApp(),
+  const { draft: workspaceDraft, save, publish, act, features, user } = useApp(),
     router = useRouter();
+  // Keep the selected position mounted while publish clears the server draft.
+  const [draft] = useState(workspaceDraft);
   const engineReady = features?.engineChallenges !== false;
   const [question, setQuestion] = useState(draft?.question || "");
   const [note, setNote] = useState(draft?.note || "");
@@ -47,19 +49,22 @@ export default function QuestionPage() {
   const next = { ...draft, question, note, includeLink, challengeMode: mode, intendedLine: intended };
   const line = lineFrom(m.before, intended, 12);
   const contextSummary = [note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
-  function edit() {
+  async function edit() {
+    if(busy)return;
+    setBusy(true);setError("");
     try {
-      save({ draft: next });
+      await save({ draft: next });
       router.push("/create/moment/" + next.game.id);
     } catch (e) {
       setError(errorMessage(e));
+      setBusy(false);
     }
   }
   async function create() {
     if (busy) return;
-    setBusy(true);
+    setBusy(true);setError("");
     try {
-      save({ draft: next });
+      await save({ draft: next });
       // Real games may take time to analyze. Do not block the social loop.
       const token = await publish(next);
       router.replace("/create/share?token=" + token + (user && readIntent(user.id)?.target ? "&legacy=1" : ""));
@@ -102,7 +107,7 @@ export default function QuestionPage() {
           {!editingLine && <div className="mobile-only question-mini"><PositionThumbnail fen={m.before} orientation={m.color}/></div>}
           <span className="sub">Before <strong>{m.label}</strong>{!editingLine && <small className="mobile-only block">{m.color === "w" ? "White to move" : "Black to move"}</small>}</span>
         </div>
-        <button className="chip" onClick={edit}>Edit position</button>
+        <button className="chip" disabled={busy} onClick={edit}>Edit position</button>
       </div>
       <label>
         <span className="eyebrow">Question · {question.length}/80</span>

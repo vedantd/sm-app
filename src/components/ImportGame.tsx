@@ -74,7 +74,7 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
           const records = await importV1("pgn", pgnName.trim(), { pgn: text });
           if (!live.current) return;
           if (records.length !== 1) throw Error("Paste one finished game.");
-          pick(records[0]);
+          await pick(records[0]);
         } else setFound(parseGame(text, "pgn"));
         return;
       }
@@ -86,12 +86,12 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
         if (v1Mode) await refresh();
         else {
           if (!user?.[source]) await editProfile({ [source]: name });
-          save({ games: [...records, ...games.filter((g) => g.source !== source)].slice(0, 30) });
+          await save({ games: [...records, ...games.filter((g) => g.source !== source)].slice(0, 30) });
         }
         if (live.current) router.push(returnHref);
       } else if (v1Mode) {
         if (records.length !== 1) throw Error("This link did not identify a single game.");
-        pick(records[0]);
+        await pick(records[0]);
       } else setFound(records[0]);
     } catch (e) {
       if (live.current) setError(errorMessage(e));
@@ -100,9 +100,9 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
       if (live.current) setBusy(false);
     }
   }
-  function pick(game: Game) {
+  async function pick(game: Game) {
     try {
-      save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode ? 100 : 30), ...(!v1Mode ? { draft: undefined } : {}) });
+      await save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode ? 100 : 30), ...(!v1Mode ? { draft: undefined } : {}) });
       if (v1Mode) setFound(game);
       router.push("/create/moment/" + game.id);
     } catch (e) {

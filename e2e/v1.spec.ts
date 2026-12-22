@@ -565,6 +565,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await guest.goto(origin+"/u/"+follower.handle);
     await expect(guest.getByText("No public positions yet.",{exact:true})).toBeVisible();
     await expect(guest.getByRole("link",{name:"Sign in to follow"})).toBeVisible();
+    await expect(guest.getByRole("region",{name:"Private account details"})).toHaveCount(0);
     await b.goto(origin+"/people");
     await b.getByPlaceholder("@username").fill(author.handle);
     await b.getByRole("button",{name:"Find player"}).click();
@@ -586,6 +587,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(guest.getByText("Public browser puzzle",{exact:true})).toBeVisible();
     await expect(guest.getByText("private until played")).toHaveCount(0);
     await expect(guest.getByRole("link",{name:"Sign in to follow"})).toBeVisible();
+    await expect(guest.getByRole("region",{name:"Private account details"})).toHaveCount(0);
     const bot={headers:{"user-agent":"facebookexternalhit/1.1"}};
     const profileCard=await (await guest.request.get(origin+"/u/"+author.handle,bot)).text();
     expect(profileCard).toContain(`<meta property="og:title" content="@${author.handle} on SameMove"`);
@@ -598,7 +600,13 @@ test("public publishing, profile counts, directional follow and following feed",
     await a.goto(origin+"/u/"+author.handle);
     await expect(a.getByRole("button",{name:"Share profile"})).toBeVisible();
     await b.goto(origin+"/profile");
-    await expect(b.getByRole("link",{name:"Open profile"})).toBeVisible();
+    await expect(b.getByRole("button",{name:"Share profile"})).toBeVisible();
+    await expect(b.getByRole("button",{name:/Following$/})).toBeVisible();
+    await expect(b.getByRole("region",{name:"Public positions"})).toBeVisible();
+    await expect(b.getByRole("region",{name:"Private account details"})).toBeVisible();
+    await expect(b.getByRole("link",{name:"Open profile"})).toHaveCount(0);
+    await b.getByRole("button",{name:/Following$/}).click();
+    await expect(b.getByRole("link",{name:new RegExp("@"+author.handle)})).toBeVisible();
     await expect(b.getByRole("button",{name:"Enable public profile"})).toHaveCount(0);
     await b.goto(origin+"/u/"+author.handle);
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
@@ -1106,4 +1114,50 @@ test("phase 3: playable landing, automatic unlisted link and nickname-only revea
     await expect(a.getByRole("button",{name:"Create unlisted link"})).toBeVisible();
     await expect(field).toHaveCount(0);
   }finally{await ctx.close();await guest.close();}
+});
+
+test("selected position survives slow and failed save, reload and send", async ({browser})=>{
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!,"utf8")) as {accounts:{token:string}[]};
+  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try{
+    await ctx.addCookies([{name:"samemove_session",value:data.accounts[10].token,url:origin,httpOnly:true}]);
+    const p=await ctx.newPage();
+    await p.goto(origin+"/create/pgn");
+    await p.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
+    await p.getByPlaceholder("Your chess username").fill("alice");
+    await p.getByRole("button",{name:"Import PGN"}).click();
+    await expect(p).toHaveURL(/\/create\/moment\//);
+    const picker=p.url();
+    await p.getByRole("button",{name:"Select 2. Nf3",exact:true}).click();
+    await p.route("**/api/v1/draft",async route=>{
+      if(route.request().method()!=="PUT")return route.continue();
+      await route.fulfill({status:503,json:{detail:{code:"BUSY"}}});
+    },{times:1});
+    await p.getByRole("button",{name:"Use this position"}).click();
+    await expect(p.locator(".feedback[role=alert]")).toBeVisible();
+    await expect(p).toHaveURL(picker);
+    await expect(p.getByRole("button",{name:"Select 2. Nf3",exact:true})).toHaveAttribute("aria-pressed","true");
+
+    let release!:()=>void;
+    const gate=new Promise<void>(r=>{release=r;});
+    await p.route("**/api/v1/draft",async route=>{
+      if(route.request().method()!=="PUT")return route.continue();
+      await gate;await route.continue();
+    },{times:1});
+    await p.getByRole("button",{name:"Use this position"}).click();
+    try{
+      await expect(p.getByRole("button",{name:"Saving position…"})).toBeDisabled();
+      await expect(p).toHaveURL(picker);
+      await p.waitForTimeout(800);
+    }finally{release();}
+    await expect(p).toHaveURL(/\/create\/question$/);
+    await expect(p.getByText("2. Nf3",{exact:true})).toBeVisible();
+    await p.reload();
+    await expect(p.getByRole("button",{name:"Edit position"})).toBeVisible();
+    await expect(p.getByText("2. Nf3",{exact:true})).toBeVisible();
+    await p.getByPlaceholder("What would you play?").fill("Mobile saved move");
+    await p.getByRole("button",{name:/Continue to sharing/}).click();
+    await expect(p.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
+    await expect(p.getByText("Pick a position first")).toHaveCount(0);
+  }finally{await ctx.close();}
 });
