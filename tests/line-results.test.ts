@@ -65,7 +65,7 @@ test("an omitted first move triggers a focused comparison; never mix or grade pa
   assert.deepEqual(comparedMoves(root,snapshot([pv("e2e4",20)],true),candidates,"w"),{});
   assert.deepEqual(comparedMoves(root,snapshot([pv("e2e4",20),pv("f2f3",-80)],false),candidates,"w"),{});
   const scores=comparedMoves(root,snapshot([pv("e2e4",20),pv("f2f3",-80)]),candidates,"w");
-  assert.equal(scores.e2e4.score,20); assert.equal(scores.f2f3.score,-80); assert.equal(scores.e2e4.label,"Top compared move");
+  assert.equal(scores.e2e4.score,20); assert.equal(scores.f2f3.score,-80); assert.equal(scores.e2e4.label,"Top compared");
   assert.deepEqual(comparisonCandidates(root,["d2d4","e2e4"]),[]);
   assert.deepEqual(comparisonCandidates({...root,done:false},moves),[]);
 });

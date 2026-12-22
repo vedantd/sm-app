@@ -96,6 +96,9 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(recommendations.getByText(/^Depth /)).toBeVisible({timeout:25000});
     const recommended=await recommendations.locator(".review-continuation").allTextContents();
     expect(recommended.length).toBeGreaterThan(0);
+    // UCI recommendations must be visibly drawn, not just render a marker head.
+    await expect(analysis.locator(".board-arrow").first()).toHaveAttribute("stroke", "#3f9a2c");
+    expect(await b.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await expect(b.getByRole("region",{name:"First move comparison"}).locator(".review-score")).toHaveCount(2,{timeout:25000});
     await b.screenshot({path:test.info().outputPath("mobile-review-default.png")});
     await analysis.getByRole("button",{name:"Your move",exact:true}).click();
@@ -253,6 +256,8 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(b).toHaveURL(origin+"/inbox/position/"+privateId);
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b.getByText(/You played d4/)).toBeVisible();
+    await expect(b.getByRole("region",{name:"Recommended continuations"}).getByText(/^Depth /)).toBeVisible({timeout:25000});
+    await b.screenshot({path:test.info().outputPath("desktop-review.png"),fullPage:true});
     await b.getByRole("link",{name:"Reply in chat"}).click();
     await expect(b).toHaveURL(/\/chat\/group-.*reply=1/);
     await expect(b.getByRole("textbox",{name:"Reply to position"})).toBeVisible();
@@ -714,7 +719,9 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     const recs = b.getByRole("region",{name:"Recommended continuations"});
     await expect(recs.getByText(/^Depth /)).toBeVisible({timeout:25000});
     const stable = await recs.locator(".review-continuation").allTextContents();
-    await expect(b.getByRole("region",{name:"Your calculation"})).toBeVisible();
+    const calculation=b.getByRole("region",{name:"Your calculation"});
+    await expect(calculation).toBeVisible();
+    expect(await calculation.locator(".review-ply small").evaluateAll(labels=>labels.every(label=>label.getBoundingClientRect().height <= 16))).toBeTruthy();
     await b.screenshot({path:test.info().outputPath("mobile-line-review.png"),fullPage:true});
     await result.getByRole("button",{name:"Your line",exact:true}).click();
     expect(await result.getByRole("list",{name:"Moves"}).getByRole("button").allTextContents()).toEqual(committed.moves.map((m:{san:string})=>m.san));

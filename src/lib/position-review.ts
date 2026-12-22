@@ -41,7 +41,7 @@ export function comparedMoves(root: LiveEval | undefined, focused: LiveEval | un
   const best = source.lines[0];
   return Object.fromEntries(source.lines.map(line => {
     const assessment = assessMove(line, best, side);
-    return [line.uci, candidates.length && line.uci === best.uci ? { ...assessment, label: "Top compared move" } : assessment];
+    return [line.uci, candidates.length && line.uci === best.uci ? { ...assessment, label: "Top compared" } : assessment];
   }));
 }
 

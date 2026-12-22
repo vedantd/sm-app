@@ -74,13 +74,6 @@ body {
   .grade-icon-lg { @apply size-16 border-[3px] border-ink text-3xl; }
   .board-marker { @apply absolute right-0 top-0 z-10; }
   .board-arrows { @apply pointer-events-none absolute inset-0 z-20 h-full w-full; }
-  .board-arrow { stroke-width: .16; stroke-linecap: round; opacity: .8; }
-  .board-arrow-head { stroke: none; opacity: .8; }
-  .arrow-best { stroke: #3f9a2c; fill: #3f9a2c; }
-  .arrow-engine { stroke: #3f9a2c; fill: #3f9a2c; opacity: .55; }
-  .arrow-you { stroke: #4f6fd0; fill: #4f6fd0; }
-  .arrow-sender { stroke: #8f5bd8; fill: #8f5bd8; }
-  .arrow-threat { stroke: #ca3431; fill: #ca3431; }
   .board-target { @apply pointer-events-none absolute left-1/2 top-1/2 size-[28%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/25; }
   .board-target-capture { @apply pointer-events-none absolute inset-[4%] rounded-full border-[3px] border-ink/25; }
   .eval-bar { @apply relative w-3.5 shrink-0 overflow-hidden rounded-md border-2 border-ink bg-ink; }
@@ -1236,3 +1229,23 @@ button.results-search { margin:0; width:min(100%,290px); }
 .review-hero-moves strong { font-family:var(--font-mono),monospace; }
 .review-extra-lines { border-top:1px solid #e1d8c7; }
 .review-extra-lines .review-link-button + .review-link-button { border-top:1px solid #e1d8c7; }
+
+/* Keep the chess result and the recommended line close together on mobile. */
+.review-board-panel .analysis { gap:8px; min-width:0; }
+.review-board-panel .analysis-presets,
+.review-board-panel .best-line-moves { flex-wrap:nowrap; min-width:0; overflow-x:auto; scrollbar-width:thin; overscroll-behavior-x:contain; }
+.review-board-panel .analysis-presets .chip { flex:1 0 auto; padding-inline:8px; }
+.review-board-panel .best-line-moves li { flex:none; }
+.review-board-panel .best-line-ply { min-height:30px; padding-inline:6px; }
+.review-ply small { font:650 .65rem/1.15 var(--font-mono),monospace; white-space:nowrap; }
+@media (max-width:600px) {
+  .reveal-social:has(.review-hero) { gap:12px; }
+  .review-hero { padding:12px; gap:6px; }
+  .review-hero h1 { font-size:clamp(21px,5.6vw,26px); }
+  .review-hero p { font-size:.81rem; line-height:1.35; }
+  .review-hero-moves { padding-top:5px; }
+  .review-locked { padding:3px 6px; }
+  .review-board-panel { gap:10px; }
+  .review-board-panel .analysis-presets .chip { min-height:32px; font-size:.7rem; }
+  .review-board-panel .analysis-toolbar .chip { min-height:34px; min-width:34px; }
+}

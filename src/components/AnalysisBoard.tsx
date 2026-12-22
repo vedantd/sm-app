@@ -6,7 +6,7 @@
  * themselves; Play steps through and pauses at the preset's key move. Any
  * move played on the board (drag or tap) replaces what came after the cursor.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChessBoard, type Arrow, type ArrowTone } from "@/components/ChessBoard";
 import { EvalBar } from "@/components/EvalBar";
 import { lineFrom } from "@/lib/engine";
@@ -16,6 +16,17 @@ import { useLiveEval } from "@/lib/use-live-eval";
 
 const STEP_MS = 900;
 const MAX_PLIES = 400;
+
+/** Move only the horizontal strip; scrollIntoView would also jump the page. */
+function keepSelectedVisible(strip: HTMLElement | null, reset = false) {
+  if (!strip) return;
+  if (reset) { strip.scrollLeft = 0; return; }
+  const selected = strip.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (!selected) return;
+  const bounds = strip.getBoundingClientRect(), item = selected.getBoundingClientRect();
+  if (item.left < bounds.left) strip.scrollLeft -= bounds.left - item.left + 4;
+  else if (item.right > bounds.right) strip.scrollLeft += item.right - bounds.right + 4;
+}
 
 export type Preset = {
   id: string;
@@ -83,6 +94,7 @@ export function AnalysisBoard({
   const [flip, setFlip] = useState(false);
   const [engine, setEngine] = useState(engineInitially);
   const [seen, setSeen] = useState(request?.n);
+  const presetsRef = useRef<HTMLDivElement>(null), movesRef = useRef<HTMLOListElement>(null);
 
   function load(id?: string, ply?: number) {
     setActive(id);
@@ -108,6 +120,12 @@ export function AnalysisBoard({
   const engineActive = guided ? exploring : engine;
   const { evaluation: live, failed, retry } = useLiveEval(current, engineActive);
   const keyPly = !custom ? preset?.keyPly : undefined;
+  useEffect(() => {
+    if (guided) keepSelectedVisible(presetsRef.current);
+  }, [guided, active, custom]);
+  useEffect(() => {
+    if (guided) keepSelectedVisible(movesRef.current, at === 0);
+  }, [guided, at, active]);
 
   function go(ply: number) {
     setPlayTo(null);
@@ -159,7 +177,7 @@ export function AnalysisBoard({
   return (
     <section className={"analysis" + (compact ? " analysis-compact" : "")} aria-label={label}>
       {presets.length > 1 && (
-        <div className="analysis-presets" aria-label="Lines">
+        <div className="analysis-presets" aria-label="Lines" ref={presetsRef}>
           {presets.map((p) => (
             <button
               key={p.id}
@@ -201,7 +219,7 @@ export function AnalysisBoard({
         </p>
       )}
       {line.moves.length > 0 && (
-        <ol className="best-line-moves" aria-label="Moves">
+        <ol className="best-line-moves" aria-label="Moves" ref={movesRef}>
           {line.moves.map((m, i) => (
             <li key={i + m.uci}>
               {(m.color === "w" || i === 0) && (

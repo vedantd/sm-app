@@ -9,7 +9,7 @@ export function ReviewContinuations({fen, side, evaluation, failed, retry, onCho
 }) {
   const lines = evaluation?.lines ?? [];
   return <section className="review-continuations" aria-label={title}>
-    <div className="review-subheading"><h2>{title}</h2><span>{evaluation?.done ? `Depth ${evaluation.depth}` : "Stockfish"}</span></div>
+    <div className="review-subheading"><h2>{title === "Recommended continuations" ? "How to proceed" : title}</h2><span>{evaluation?.done ? `Depth ${evaluation.depth}` : "Stockfish"}</span></div>
     {!lines.length && !failed && <p className="review-loading" role="status">{evaluation?.done ? "No further moves." : "Finding continuations…"}</p>}
     {lines.map((line, index) => {
       const moves = lineFrom(fen, line.pv, 8).moves;

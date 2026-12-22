@@ -38,6 +38,11 @@ type Props = {
 };
 
 const DRAG_PX = 6;
+// SVG presentation attributes keep arrows visible even when Tailwind removes
+// dynamically constructed class names during its production scan.
+const ARROW_COLORS: Record<ArrowTone, string> = {
+  best: "#3f9a2c", engine: "#3f9a2c", you: "#4f6fd0", sender: "#8f5bd8", threat: "#ca3431",
+};
 
 function centre(square: string, orientation: "w" | "b") {
   const file = square.charCodeAt(0) - 97,
@@ -63,7 +68,7 @@ function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: "w" | "
             markerHeight="3"
             orient="auto-start-reverse"
           >
-            <path d="M0 0 L10 5 L0 10 z" className={"board-arrow-head arrow-" + tone} />
+            <path d="M0 0 L10 5 L0 10 z" fill={ARROW_COLORS[tone]} stroke="none" opacity={tone === "engine" ? 0.55 : 0.8} />
           </marker>
         ))}
       </defs>
@@ -81,7 +86,11 @@ function Arrows({ arrows, orientation }: { arrows: Arrow[]; orientation: "w" | "
             y1={s.y}
             x2={ex}
             y2={ey}
-            className={"board-arrow arrow-" + a.tone}
+            className="board-arrow"
+            stroke={ARROW_COLORS[a.tone]}
+            strokeWidth={0.16}
+            strokeLinecap="round"
+            opacity={a.tone === "engine" ? 0.55 : 0.8}
             markerEnd={`url(#${id + a.tone})`}
           />
         );
