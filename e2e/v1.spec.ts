@@ -692,9 +692,13 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(a.getByRole("region",{name:"Next step"})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
     await a.goto(origin+"/games");
-    await expect(shelf.getByText("You found a mating move.",{exact:true})).toBeVisible();
-    await shelf.getByRole("link").click();
-    await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=6$/);
+    const highlight=a.getByRole("link",{name:/game against sampleopponent.*worth sharing, move 16/i});
+    await expect(highlight).toBeVisible();
+    await expect(highlight.getByText("Worth sharing · Move 16")).toBeVisible();
+    await a.getByRole("button",{name:"Worth sharing · 1"}).click();
+    await expect(highlight).toBeVisible();
+    await highlight.click();
+    await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=30$/);
     await expect(a.getByRole("button",{name:/Found mate/})).toHaveAttribute("aria-pressed","true");
     await a.screenshot({path:test.info().outputPath("mobile-recommended-picker.png")});
     await a.getByRole("button",{name:"Use this position"}).click();

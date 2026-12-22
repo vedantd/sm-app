@@ -6,7 +6,7 @@ import chess
 import chess.engine
 import pytest
 
-from app.moment_engine import describe, shortlist, scan_game
+from app.moment_engine import describe, shortlist, scan_game, shareable
 from app.moment_quality import classify_move
 
 
@@ -106,7 +106,7 @@ async def test_real_engine_keeps_tactical_fork_and_removal_of_defender():
 def test_tempting_capture_promotes_a_quiet_solution():
     board = chess.Board("4k3/8/8/3q4/2P5/8/8/4K3 w - - 0 20")
     best, alternative = chess.Move.from_uci("e1e2"), chess.Move.from_uci("c4d5")
-    top, alt = line(board,best,100), line(board,alternative,-40)
+    top, alt = line(board,best,100), line(board,alternative,-200)
     result = describe(board,best,[top,alt],top)
     assert result["tag"] == "onlyMove"
     assert "appealing material move" in result["reason"]
@@ -127,3 +127,12 @@ async def test_real_engine_prefers_setup_to_final_mate_in_opera_game():
     suggestions = await scan_game(binary,pgn,"w")
     assert suggestions and suggestions[0]["playedSan"] == "Qb8+"
     assert all(s["playedSan"] != "Rd8#" for s in suggestions)
+
+
+SHARE_BAR = json.loads((Path(__file__).parent / "fixtures/moment_share_bar.json").read_text())
+
+
+@pytest.mark.parametrize("f", SHARE_BAR, ids=lambda f: f["name"])
+def test_shared_share_bar(f):
+    assert shareable(f["tag"], f["kind"], f["mate"], f["secondMate"], f["gap"], f["drop"],
+                     f["distractor"]) == f["share"]

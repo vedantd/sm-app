@@ -1,0 +1,14 @@
+[
+  {"name":"obvious mate in one","tag":"foundMate","kind":"mate","mate":1,"secondMate":null,"gap":80,"drop":0,"distractor":false,"share":false},
+  {"name":"unique multi-move mating idea","tag":"foundMate","kind":"mate","mate":2,"secondMate":null,"gap":45,"drop":0,"distractor":false,"share":true},
+  {"name":"many short mating options","tag":"foundMate","kind":"mate","mate":2,"secondMate":3,"gap":0,"drop":0,"distractor":false,"share":false},
+  {"name":"missed mate but already winning","tag":"missedMate","kind":"mate","mate":3,"secondMate":null,"gap":10,"drop":9,"distractor":false,"share":false},
+  {"name":"missed difficult mate","tag":"missedMate","kind":"mate","mate":3,"secondMate":null,"gap":45,"drop":60,"distractor":false,"share":true},
+  {"name":"random quiet blunder","tag":"blunder","kind":"quiet","mate":null,"secondMate":null,"gap":40,"drop":65,"distractor":false,"share":false},
+  {"name":"ordinary forced-looking quiet move","tag":"onlyMove","kind":"quiet","mate":null,"secondMate":null,"gap":55,"drop":0,"distractor":false,"share":false},
+  {"name":"quiet move with enticing trap","tag":"onlyMove","kind":"quiet","mate":null,"secondMate":null,"gap":30,"drop":0,"distractor":true,"share":true},
+  {"name":"weak sacrifice signal","tag":"sacrifice","kind":"sacrifice","mate":null,"secondMate":null,"gap":11,"drop":0,"distractor":false,"share":false},
+  {"name":"strong sacrifice","tag":"sacrifice","kind":"sacrifice","mate":null,"secondMate":null,"gap":22,"drop":0,"distractor":false,"share":true},
+  {"name":"missed tactical fork","tag":"missedWin","kind":"checkFork","mate":null,"secondMate":null,"gap":38,"drop":40,"distractor":false,"share":true},
+  {"name":"routine material grab","tag":"onlyMove","kind":"materialGrab","mate":null,"secondMate":null,"gap":75,"drop":0,"distractor":false,"share":false}
+]

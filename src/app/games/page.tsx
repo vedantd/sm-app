@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
-import { MomentRecommendations } from "@/components/MomentRecommendations";
+import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
 import { categoryName, type TimeCategory } from "@/lib/time-control";
 import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
@@ -37,6 +37,11 @@ function GamesContent() {
   const params = useSearchParams();
   const query = {circle: params.get("circle") ?? undefined, friend: params.get("friend") ?? undefined, from: params.get("from") ?? undefined};
   const { games, user, save, editProfile, refresh, players, circles, friends } = useApp();
+  const { result: recommendationResult } = useRecommendedMoments(user?.id);
+  const highlights = new Map<string, RecommendedMoment>();
+  for (const moment of recommendationResult?.moments ?? []) {
+    if (!highlights.has(moment.gameId)) highlights.set(moment.gameId, moment);
+  }
   const reply=query.from==="reply";
   const requestedGroup=typeof query.circle==="string"&&circles.find(g=>g.id===query.circle&&g.myStatus==="active"&&!g.archived);
   const requestedFriend=typeof query.friend==="string"&&friends.some(f=>f.status==="accepted"&&((f.from===user?.id&&f.to===query.friend)||(f.to===user?.id&&f.from===query.friend)))&&players.find(p=>p.id===query.friend);
@@ -290,7 +295,6 @@ function GamesContent() {
               Use Lichess, a game link or PGN
             </Link>
           )}
-          {v1Mode && <MomentRecommendations />}
         </section>
         <section className="game-list">
           <div className="flex items-center justify-between">
@@ -303,9 +307,14 @@ function GamesContent() {
               </span>
             )}
           </div>
+          {recommendationResult?.scanProgress && recommendationResult.scanProgress.total > recommendationResult.scanProgress.scanned && (
+            <p className="sub mt-2" role="status">
+              Checking for share-worthy moments · {recommendationResult.scanProgress.scanned}/{recommendationResult.scanProgress.total} games
+            </p>
+          )}
           {busy && <GameSkeleton />}
           {games.length ? (
-            <FilteredGames games={allGames} />
+            <FilteredGames games={allGames} highlights={highlights} />
           ) : (
             <div className="panel mt-3 space-y-2">
               <h2 className="text-lg font-extrabold">Your games will appear here.</h2>
@@ -341,7 +350,7 @@ function GamesContent() {
   );
 }
 
-type Filter = "all" | TimeCategory | "won" | "lost";
+type Filter = "all" | "highlights" | TimeCategory | "won" | "lost";
 const categories: TimeCategory[] = [
   "bullet",
   "blitz",
@@ -350,12 +359,15 @@ const categories: TimeCategory[] = [
   "daily",
 ];
 
-function FilteredGames({ games }: { games: Game[] }) {
+function FilteredGames({ games, highlights }: { games: Game[]; highlights: Map<string, RecommendedMoment> }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const match = (g: Game, f: Filter) => f === "highlights" ? highlights.has(g.id) : matches(g, f);
   const count = (f: Filter) =>
-    f === "all" ? games.length : games.filter((g) => matches(g, f)).length;
+    f === "all" ? games.length : games.filter((g) => match(g, f)).length;
+  const highlightCount = count("highlights");
   const chips: [Filter, string][] = [
     ["all", "All"],
+    ...(highlightCount || filter === "highlights" ? [["highlights", "Worth sharing · " + highlightCount] as [Filter,string]] : []),
     ...categories
       .filter((c) => count(c) > 0)
       .map((c): [Filter, string] => [c, categoryName[c]]),
@@ -363,15 +375,16 @@ function FilteredGames({ games }: { games: Game[] }) {
       .filter((f) => count(f) > 0)
       .map((f): [Filter, string] => [f, f === "won" ? "Won" : "Lost"]),
   ];
-  const shown = games.filter((g) => matches(g, filter));
+  const shown = games.filter((g) => match(g, filter));
   return (
     <>
-      {chips.length > 2 && (
+      {(chips.length > 2 || highlightCount > 0 || filter === "highlights") && (
         <div className="chat-filters games-filters" aria-label="Filter games">
           {chips.map(([id, label]) => (
             <button
               key={id}
               aria-pressed={filter === id}
+              className={id === "highlights" ? "game-highlight-filter" : undefined}
               onClick={() => setFilter(id)}
             >
               {label}
@@ -380,10 +393,10 @@ function FilteredGames({ games }: { games: Game[] }) {
         </div>
       )}
       {shown.length ? (
-        <GameList games={shown} grouped />
+        <GameList games={shown} grouped highlights={highlights} />
       ) : (
         <p className="sub mt-4 text-center">
-          No{" "}
+          {filter === "highlights" ? "No share-worthy moments right now." : <>No{" "}
           {filter === "won"
             ? "wins"
             : filter === "lost"
@@ -391,14 +404,14 @@ function FilteredGames({ games }: { games: Game[] }) {
               : filter === "all"
                 ? ""
                 : categoryName[filter as TimeCategory].toLowerCase()}{" "}
-          games yet.
+          games yet.</>}
         </p>
       )}
     </>
   );
 }
 
-function matches(game: Game, filter: Filter) {
+function matches(game: Game, filter: Exclude<Filter, "highlights">) {
   if (filter === "all") return true;
   if (filter === "won") return game.result === "WON";
   if (filter === "lost") return game.result === "LOST";
@@ -412,10 +425,12 @@ function GameList({
   games,
   sample = false,
   grouped = false,
+  highlights,
 }: {
   games: Game[];
   sample?: boolean;
   grouped?: boolean;
+  highlights?: Map<string, RecommendedMoment>;
 }) {
   const sections: [string, Game[]][] = [];
   for (const game of games) {
@@ -436,7 +451,7 @@ function GameList({
           <ul className="space-y-1.5">
             {list.map((game) => (
               <li key={game.id}>
-                <GameRow game={game} sample={sample} />
+                <GameRow game={game} sample={sample} highlight={highlights?.get(game.id)} />
               </li>
             ))}
           </ul>
@@ -446,7 +461,7 @@ function GameList({
   );
 }
 
-function GameRow({ game, sample }: { game: Game; sample: boolean }) {
+function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; highlight?: RecommendedMoment }) {
   const { opponentElo, ending } = gameDetails(game);
   const when = game.finishedAt
     ? formatWhen(game.finishedAt)
@@ -462,11 +477,12 @@ function GameRow({ game, sample }: { game: Game; sample: boolean }) {
     ", you " +
     resultWord[game.result] +
     (ending ? " by " + ending : "") +
-    (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "");
+    (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "") +
+    (highlight ? ", worth sharing, move " + highlight.moveNumber : "");
   return (
     <Link
-      href={`/create/moment/${game.id}`}
-      className="game-row"
+      href={`/create/moment/${game.id}` + (highlight ? "?ply=" + highlight.index : "")}
+      className={"game-row" + (highlight ? " game-row-highlight" : "")}
       aria-label={label}
     >
       <span
@@ -498,6 +514,7 @@ function GameRow({ game, sample }: { game: Game; sample: boolean }) {
             .filter(Boolean)
             .join(" · ")}
         </span>
+        {highlight && <span className="game-highlight-badge"><span aria-hidden>✦</span> Worth sharing · Move {highlight.moveNumber}</span>}
         <span className="block truncate text-[11px] font-semibold text-ink/45">
           {sample
             ? "Sample game"

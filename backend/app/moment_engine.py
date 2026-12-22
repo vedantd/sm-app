@@ -14,7 +14,7 @@ import chess.pgn
 from .engine_health import ENGINE_ERRORS, open_engine
 from .moment_quality import classify_move, tempting_capture
 
-VERSION = 2
+VERSION = 3
 MAX_PLIES = 160
 QUICK_NODES = 12_000
 CONFIRM_NODES = 120_000
@@ -22,6 +22,30 @@ CONFIRM_NODES = 120_000
 
 def chance(score):
     return 100 / (1 + math.exp(-0.00368208 * score))
+
+
+def shareable(tag, kind, mate, second_mate, gap, drop, distractor):
+    """Precision over recall: a large eval swing alone is not a social puzzle.
+
+    Mirror the browser policy. These conservative gates are starting points,
+    not a measured human solve probability or a target number of suggestions.
+    """
+    tactical = kind in {"sacrifice", "checkFork", "removalOfDefender", "underpromotion"}
+    if tag in {"foundMate", "missedMate"}:
+        # The setup is the puzzle, not the last automatic check. Avoid boards
+        # with several equally short mating alternatives.
+        return (mate is not None and 2 <= mate <= 3
+                and not (second_mate is not None and 0 < second_mate <= 3)
+                and (tag == "foundMate" or drop >= 22))
+    if tag == "sacrifice":
+        return gap >= 18
+    if tag == "onlyMove":
+        return ((tactical and gap >= 18) or (distractor and gap >= 24)
+                or (kind == "recaptureChoice" and gap >= 35))
+    if tag in {"missedWin", "blunder"}:
+        return drop >= 35 and (tactical or (distractor and gap >= 24)
+                               or (kind == "recaptureChoice" and gap >= 35))
+    return False
 
 
 def describe(board, played, lines, played_line):
@@ -69,11 +93,12 @@ def describe(board, played, lines, played_line):
         question = "Would you risk material for this idea?"
     distractor = (interest.kind in {"quiet", "sacrifice", "checkFork"} and gap >= 12
                   and len(lines) > 1 and tempting_capture(board, lines[1]["pv"][0]))
-    if not tag and best == played and b >= -100 and distractor:
+    if (not tag or tag == "onlyMove") and best == played and b >= -100 and distractor:
         tag, rank = "onlyMove", 45 + gap
         reason = f"{san} is stronger than an appealing material move in this search."
         question = "What would you play here?"
-    if not tag:
+    second_mate = lines[1]["score"].pov(board.turn).mate() if len(lines) > 1 else None
+    if not tag or not shareable(tag, interest.kind, mate, second_mate, gap, drop, distractor):
         return None
     if tag == "onlyMove" and board.fullmove_number <= 2 and interest.kind == "quiet":
         return None  # routine opening-development noise at shallow depth
@@ -134,13 +159,8 @@ async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, time
                     continue
                 confirmed.append({**result, "index": i, "fen": pos.fen(), "side": side,
                                   "moveNumber": pos.fullmove_number})
-            # Avoid showing successive moves from the same tactical episode.
-            distinct = []
-            for item in sorted(confirmed, key=lambda x: -x["impact"]):
-                if all(abs(item["index"] - other["index"]) >= 4 for other in distinct):
-                    distinct.append(item)
-                if len(distinct) == 3:
-                    break
+            # One standout per game, or none. Do not fill a quota.
+            distinct = sorted(confirmed, key=lambda x: (-x["impact"], x["index"]))[:1]
     except ENGINE_ERRORS as exc:
         if health:
             health.failed(exc)

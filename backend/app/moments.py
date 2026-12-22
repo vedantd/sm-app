@@ -19,7 +19,10 @@ from .providers import chesscom_import, lichess_import
 
 router = APIRouter()
 log = logging.getLogger("uvicorn.error")
-RECENT_GAMES = 3
+RECENT_GAMES = 20
+SCAN_BATCH = 4
+BACKFILL_DELAY = timedelta(seconds=25)
+MAX_HIGHLIGHTED_GAMES = 5
 SYNC_INTERVAL = timedelta(hours=6)
 LEASE = timedelta(minutes=10)
 
@@ -123,7 +126,11 @@ async def refresh_handle(sessions, config, claim, health):
                 if not scan or scan.version != VERSION:
                     jobs.append((game.id, game.replay_pgn, game.selected_side))
             await db.commit()
-        for gid, pgn, side in jobs:
+        # Four bounded scans per lease; yield between batches so other
+        # accounts and foreground engine work are not starved by onboarding.
+        if len(jobs) > SCAN_BATCH:
+            delay = BACKFILL_DELAY
+        for gid, pgn, side in jobs[:SCAN_BATCH]:
             # Avoid starting expensive scans after unlink/delete.
             async with sessions() as db:
                 if not await current_handle(db, claim):
@@ -241,10 +248,20 @@ def owner_games(uid):
 async def list_moments(request: Request, gameId: UUID | None = None, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
     query = owner_games(user.id)
+    recent_count = 0
     if gameId:
         query = query.where(Game.id == gameId)
     else:
-        query = query.order_by(PLAYED.desc(), Game.id.desc()).limit(6)
+        # Restrict the highlights to the recent window, including games
+        # whose scans are still pending. Never backfill the UI with old
+        # highlights just because recent games have no good moments.
+        recent = (select(Game.id).join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
+                  (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
+                  .where(Game.owner_id == user.id, Game.hidden_at.is_(None), Game.source_verified.is_(True))
+                  .order_by(PLAYED.desc(), Game.id.desc()).limit(RECENT_GAMES))
+        recent_ids = (await db.scalars(recent)).all()
+        recent_count = len(recent_ids)
+        query = query.where(Game.id.in_(recent_ids))
     rows = (await db.execute(query)).all()
     # Owner-only; suppress moments already converted to a challenge, including
     # shared through any audience or closed later. Never consult public feeds.
@@ -260,8 +277,21 @@ async def list_moments(request: Request, gameId: UUID | None = None, db: AsyncSe
             opponent = game.black_name if game.selected_side == "w" else game.white_name
             items.append({**item, "gameId": game.id, "opponent": opponent, "provider": game.provider,
                           "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None})
-    items.sort(key=lambda item: -item["impact"])
-    return {"ready": bool(rows), "moments": items[:3]}
+    items.sort(key=lambda item: (-item["impact"], -(item["finishedAt"] or 0), str(item["gameId"]), item["index"]))
+    # One game, one highlight, even if an older cache contains multiple
+    # suggestions. A maximum is not a minimum.
+    seen = set()
+    highlights = []
+    for item in items:
+        if item["gameId"] not in seen:
+            seen.add(item["gameId"])
+            highlights.append(item)
+        if len(highlights) == (1 if gameId else MAX_HIGHLIGHTED_GAMES):
+            break
+    result = {"ready": bool(rows), "moments": highlights}
+    if not gameId:
+        result["scanProgress"] = {"scanned": len(rows), "total": recent_count}
+    return result
 
 
 class DismissBody(BaseModel):
