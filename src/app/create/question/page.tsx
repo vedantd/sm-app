@@ -27,9 +27,9 @@ export default function QuestionPage() {
   const mode: ChallengeMode = engineReady ? chosenMode : "move";
   const [intended, setIntended] = useState<string[]>(draft?.intendedLine || []);
   const [editingLine, setEditingLine] = useState(false);
-  // Existing or suggested context is visible for review; empty optional fields
-  // are tucked away by default rather than competing with the question.
-  const [contextOpen, setContextOpen] = useState(!!(draft?.note?.trim() || draft?.intendedLine?.length || draft?.includeLink));
+  // Anything beyond the question is an advanced option. Existing choices stay
+  // visible for review; defaults are tucked away rather than competing with it.
+  const [contextOpen, setContextOpen] = useState(!!(draft?.note?.trim() || draft?.intendedLine?.length || draft?.includeLink || draft?.challengeMode === "engine"));
   const boardRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -48,7 +48,7 @@ export default function QuestionPage() {
   const m = readGame(draft.game.pgn).moves[draft.plyIndex];
   const next = { ...draft, question, note, includeLink, challengeMode: mode, intendedLine: intended };
   const line = lineFrom(m.before, intended, 12);
-  const contextSummary = [note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
+  const contextSummary = [mode === "engine" ? "Prove your idea" : "", note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
   async function edit() {
     if(busy)return;
     setBusy(true);setError("");
@@ -142,24 +142,24 @@ export default function QuestionPage() {
           ))}
         </div>
       </details>
-      {v1Mode && <section className="space-y-2" aria-label="Challenge format">
-        <p className="eyebrow">How should friends respond?</p>
-        <div className="question-format">
-          <button type="button" aria-pressed={mode === "move"} onClick={() => setMode("move")}>Find the move</button>
-          {engineReady && <button type="button" aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>Prove your idea</button>}
-        </div>
-        <p className="sub">{mode === "engine" ? "Up to three moves against Stockfish’s defense. No hints or takebacks; friends can stop early." : "One move, then compare."}</p>
-        {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
-      </section>}
-      <section className="reveal-more question-context" aria-label="Optional context">
+      <section className="reveal-more question-context" aria-label="Advanced options">
         <button type="button" className="question-context-toggle" aria-expanded={contextOpen} aria-controls="question-context-fields" onClick={() => setContextOpen(v => !v)}>
           <span className="min-w-0">
-            <strong>{contextSummary ? "Edit context" : "Add context"}</strong>
-            <small>{contextSummary || "Optional · revealed after they play"}</small>
+            <strong>Advanced options</strong>
+            <small>{contextSummary || "Response format, your thinking, intended line"}</small>
           </span>
           <span aria-hidden="true">{contextOpen ? "−" : "+"}</span>
         </button>
         <div id="question-context-fields" hidden={!contextOpen} className="question-context-fields">
+          {v1Mode && <section className="space-y-2" aria-label="Challenge format">
+            <p className="eyebrow">How should friends respond?</p>
+            <div className="question-format">
+              <button type="button" aria-pressed={mode === "move"} onClick={() => setMode("move")}>Find the move</button>
+              {engineReady && <button type="button" aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>Prove your idea</button>}
+            </div>
+            <p className="sub">{mode === "engine" ? "Up to three moves against Stockfish’s defense. No hints or takebacks; friends can stop early." : "One move, then compare."}</p>
+            {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
+          </section>}
           <label>
             <span className="eyebrow">What were you thinking? Shown after they play · optional</span>
             <textarea

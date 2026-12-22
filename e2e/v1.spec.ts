@@ -56,8 +56,8 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a.getByRole("button",{name:"Preview",exact:true})).toHaveCount(0);
     await expect(a.getByRole("button",{name:"Edit position",exact:true})).toBeVisible();
     await expect(a.getByRole("button",{name:"Continue to sharing",exact:false})).toBeEnabled();
-    const context = a.getByRole("region",{name:"Optional context"});
-    const contextToggle = context.getByRole("button",{name:/^(Add|Edit) context/});
+    const context = a.getByRole("region",{name:"Advanced options"});
+    const contextToggle = context.getByRole("button",{name:/^Advanced options/});
     const thought = context.getByPlaceholder("I wanted to trade queens, but missed the knight jump…");
     if (await contextToggle.getAttribute("aria-expanded") === "false") {
       await expect(thought).toBeHidden();
@@ -575,7 +575,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Follow",exact:true}).click();
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
-    await a.locator("summary").filter({hasText:/^Publish publicly$/}).click();
+    await a.locator("summary").filter({hasText:/^Advanced options/}).click();
     await a.getByRole("button",{name:"Publish publicly"}).click();
     await a.getByRole("textbox",{name:"Public collection"}).fill("Blitz moments");
     await a.getByRole("button",{name:"Confirm public publish"}).click();
@@ -668,7 +668,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Following",exact:true}).click();
     await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
-    await a.locator("summary").filter({hasText:/^Published publicly$/}).click();
+    await a.locator("summary").filter({hasText:/^Advanced options · Published publicly$/}).click();
     await a.getByRole("button",{name:"Unpublish"}).click();
     await expect(a.getByRole("button",{name:"Publish publicly"})).toBeVisible();
     await guest.goto(origin+"/u/"+author.handle);
@@ -831,12 +831,12 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await a.getByRole("button",{name:"Import PGN"}).click();
     await expect(a).toHaveURL(/\/create\/moment\//);
     await a.getByRole("button",{name:"Use this position"}).click();
-    await a.getByRole("button",{name:/Prove your idea/}).click();
     await a.getByPlaceholder("What would you play?").fill("Can you prove your idea?");
     await a.setViewportSize({width:390,height:844});
-    const optional=a.getByRole("region",{name:"Optional context"});
-    const toggle=optional.getByRole("button",{name:/^(Add|Edit) context/});
+    const optional=a.getByRole("region",{name:"Advanced options"});
+    const toggle=optional.getByRole("button",{name:/^Advanced options/});
     if(await toggle.getAttribute("aria-expanded")==="false") await toggle.click();
+    await optional.getByRole("button",{name:/Prove your idea/}).click();
     await a.getByRole("button",{name:"+ Record line"}).click();
     await expect(a.getByRole("button",{name:"e2",exact:true})).toBeVisible();
     await expect(a.getByRole("button",{name:"Done",exact:true})).toHaveCount(1);
@@ -984,13 +984,14 @@ test("named external circles, independent public publishing and scoped outcome",
     await a.goto(origin+"/create/share?token="+id);
     await expect(a.getByRole("textbox",{name:"Share link",exact:true})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const defaultLink=await a.getByRole("textbox",{name:"Share link",exact:true}).inputValue();
-    await a.getByText("Separate links for different circles",{exact:true}).click();
+    await a.locator("summary").filter({hasText:/^Advanced options/}).click();
     await a.getByRole("textbox",{name:"Link label"}).fill("Weekend chess");
     await a.getByRole("button",{name:"Create named link"}).click();
     await expect(a.getByRole("combobox",{name:"Sharing link"})).toBeVisible();
     await expect(a.getByRole("textbox",{name:"Share link",exact:true})).not.toHaveValue(defaultLink);
     const named=await a.getByRole("textbox",{name:"Share link",exact:true}).inputValue();
-    await a.locator("summary").filter({hasText:/^Publish publicly$/}).click();
+    if(!(await a.locator("details").filter({has:a.locator("summary",{hasText:/^Advanced options/})}).evaluate(d=>(d as HTMLDetailsElement).open)))
+      await a.locator("summary").filter({hasText:/^Advanced options/}).click();
     await a.getByRole("button",{name:"Publish publicly"}).click();
     await a.getByRole("button",{name:"Confirm public publish"}).click();
     await a.getByText("Public share link",{exact:true}).click();

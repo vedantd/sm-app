@@ -62,26 +62,26 @@ export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
       </header>
       <section className="share-option" aria-label="External sharing">
         <h2 className="section-title">Send to anyone</h2>
-        <p className="sub">Anyone with the link can play and see the moves from others who played through it after submitting their own. It won’t appear in Discover or on your profile unless you publish separately.</p>
+        <p className="sub">Anyone with the link can play. It stays off Discover and your profile unless you publish it.</p>
         {!defaultId&&(auto&&!error ? <p role="status" className="sub">Preparing your unlisted link…</p> : <Button disabled={busy} onClick={()=>void create()}>{busy?"Creating…":"Create unlisted link"}</Button>)}
         {links.length>1&&<label className="block"><span className="eyebrow">Sharing link</span><select className="field" value={active} onChange={e=>setSelected(e.target.value)}>{!defaultId&&<option value="">Choose a link</option>}{links.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         {active&&url&&<PublicLinkShare key={active} linkId={active} link={url} creator={user.handle} question={c.question}/>}
         <Feedback error={error}/>
-        <details className="reveal-more">
-          <summary>Separate links for different circles</summary>
-          <div className="reveal-more-body">
-            <p className="sub">Optional. Name a link so you can track responses from an existing WhatsApp or Discord group. Labels are only visible to you; links can still be forwarded.</p>
+      </section>
+      {canTrack&&<><Button href={"/responses/"+c.token}>Track results <span aria-hidden>→</span></Button><PushPrompt context="sent"/></>}
+      <details className="reveal-more">
+        <summary>Advanced options{c.publicListed?" · Published publicly":""}</summary>
+        <div className="reveal-more-body space-y-5">
+          <section className="space-y-2" aria-label="Separate links for different circles">
+            <h2 className="font-bold">Separate links for different circles</h2>
+            <p className="sub">Name a link to track a WhatsApp or Discord group on its own. Only you see the label.</p>
             <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(label.trim())void create(label.trim());}}>
               <input className="field" maxLength={40} placeholder="e.g. College chess friends" aria-label="Link label" value={label} onChange={e=>setLabel(e.target.value)}/>
               <Button type="submit" variant="secondary" disabled={busy||!label.trim()}>Create named link</Button>
             </form>
-          </div>
-        </details>
-      </section>
-      {canTrack&&<><Button href={"/responses/"+c.token}>Track results <span aria-hidden>→</span></Button><PushPrompt context="sent"/></>}
-      <details className="reveal-more">
-        <summary>{c.publicListed?"Published publicly":"Publish publicly"}</summary>
-        <div className="reveal-more-body"><ListingControl key={c.token} challenge={c}/></div>
+          </section>
+          <ListingControl key={c.token} challenge={c}/>
+        </div>
       </details>
     </main>
   </PhoneShell>;
