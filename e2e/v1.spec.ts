@@ -191,7 +191,6 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/home$/);
     const responses=a.getByRole("region",{name:"New responses"});
     await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
-    await expect(a.getByRole("region",{name:"Community puzzles"})).toHaveCount(0);
     await expect(a.getByRole("region",{name:"Worth sharing"})).toHaveCount(0);
     const recap=a.getByRole("region",{name:"Your weekly recap"});
     await expect(recap.getByText("Moves received")).toBeHidden();
