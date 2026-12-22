@@ -1,0 +1,154 @@
+[
+  {
+    "name": "queen takeback in Scandinavian",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "history": [
+      "e2e4",
+      "d7d5",
+      "e4d5"
+    ],
+    "best": "d8d5",
+    "kind": "recapture",
+    "routine": true
+  },
+  {
+    "name": "natural pawn takeback in French",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "history": [
+      "e2e4",
+      "e7e6",
+      "d2d4",
+      "d7d5",
+      "e4d5"
+    ],
+    "best": "e6d5",
+    "kind": "recapture",
+    "routine": true
+  },
+  {
+    "name": "two equally affordable recaptures",
+    "fen": "4k3/8/8/4p3/3N4/2P1P3/8/4K3 b - - 0 15",
+    "history": [
+      "e5d4"
+    ],
+    "best": "c3d4",
+    "kind": "recaptureChoice",
+    "routine": false
+  },
+  {
+    "name": "free queen",
+    "fen": "4k3/8/8/3q4/2P5/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "c4d5",
+    "kind": "materialGrab",
+    "routine": true
+  },
+  {
+    "name": "ordinary pawn exchange",
+    "fen": "4k3/8/2p5/3p4/4P3/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "e4d5",
+    "kind": "exchange",
+    "routine": true
+  },
+  {
+    "name": "knight offers itself for a pawn",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "history": [
+      "e2e4",
+      "e7e5",
+      "g1f3",
+      "b8c6"
+    ],
+    "best": "f3e5",
+    "kind": "sacrifice",
+    "routine": false
+  },
+  {
+    "name": "capture with king-queen fork",
+    "fen": "1q3k2/3p4/8/4N3/8/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "e5d7",
+    "kind": "checkFork",
+    "routine": false
+  },
+  {
+    "name": "pinned recapturing knight",
+    "fen": "4k3/4n3/8/3p4/2P5/8/8/4R1K1 w - - 0 20",
+    "history": [],
+    "best": "c4d5",
+    "kind": "materialGrab",
+    "routine": true
+  },
+  {
+    "name": "underpromotion",
+    "fen": "8/4P1k1/8/8/8/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "e7e8n",
+    "kind": "underpromotion",
+    "routine": false
+  },
+  {
+    "name": "uncontested queen promotion",
+    "fen": "8/4P1k1/8/8/8/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "e7e8q",
+    "kind": "routinePromotion",
+    "routine": true
+  },
+  {
+    "name": "en passant exchange",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "history": [
+      "e2e4",
+      "a7a6",
+      "e4e5",
+      "d7d5"
+    ],
+    "best": "e5d6",
+    "kind": "exchange",
+    "routine": true
+  },
+  {
+    "name": "one legal move",
+    "fen": "7k/8/5K2/6Q1/8/8/8/8 b - - 0 20",
+    "history": [],
+    "best": "h8h7",
+    "kind": "forced",
+    "routine": true
+  },
+  {
+    "name": "obvious queen retreat",
+    "fen": "6k1/8/8/3p4/8/4Q3/8/4K3 b - - 0 20",
+    "history": [
+      "d5d4"
+    ],
+    "best": "e3e2",
+    "kind": "pieceEscape",
+    "routine": true
+  },
+  {
+    "name": "quiet manoeuvre",
+    "fen": "4k3/8/8/8/8/8/6P1/4K3 w - - 0 20",
+    "history": [],
+    "best": "g2g4",
+    "kind": "quiet",
+    "routine": false
+  },
+  {
+    "name": "free queen for Black",
+    "fen": "4k3/8/8/2p5/3Q4/8/8/4K3 b - - 0 20",
+    "history": [],
+    "best": "c5d4",
+    "kind": "materialGrab",
+    "routine": true
+  },
+  {
+    "name": "exchange removes defender of knight",
+    "fen": "1r2kr2/pp3p1p/2b1p3/4N3/2P1n3/1N1B4/P3KP1P/6R1 w - - 5 22",
+    "history": [],
+    "best": "e5c6",
+    "kind": "removalOfDefender",
+    "routine": false
+  }
+]

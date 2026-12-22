@@ -99,7 +99,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     setChecks((c) => ({ ...c, [i]: "checking" }));
     const move = moves[i];
     const outcome: Check = await deepCheck(move.before)
-      .then((e) => (confirmMoment(s.tag, move, e) ? "yes" : "no") as Check)
+      .then((e) => (confirmMoment(s.tag, move, e, moves[i - 1]) ? "yes" : "no") as Check)
       .catch(() => "failed" as Check);
     setChecks((c) => ({ ...c, [i]: outcome }));
     return outcome;

@@ -12,8 +12,9 @@ import chess.engine
 import chess.pgn
 
 from .engine_health import ENGINE_ERRORS, open_engine
+from .moment_quality import classify_move, tempting_capture
 
-VERSION = 1
+VERSION = 2
 MAX_PLIES = 160
 QUICK_NODES = 12_000
 CONFIRM_NODES = 120_000
@@ -42,7 +43,7 @@ def describe(board, played, lines, played_line):
         reason = f"{best_san} starts a mate in {mate}; {san} misses that forced mate."
         question = "Can you find the forced mate?"
     elif mate is not None and 0 < mate <= 3 and actual_mate is not None and 0 < actual_mate <= 3:
-        tag, rank = "foundMate", 80 + (4 - mate)
+        tag, rank = "foundMate", 80 + mate
         reason = f"You found a move leading to mate in {actual_mate}. See if friends spot it too."
         question = "How would you finish this?"
     elif drop >= 25 and b >= -50 and a < 250 and best != played:
@@ -53,9 +54,30 @@ def describe(board, played, lines, played_line):
         tag, rank = "onlyMove", 45 + gap
         reason = f"{san} is far ahead of the next option in this search. A tough decision worth comparing."
         question = "Can you find the move that holds up?"
+    # The root gap is importance, not difficulty. Check the actual solution
+    # for everyday material recovery even when the player missed that move.
+    # Also admit a genuine material offer where a less extreme gap would have
+    # missed it in v1. Both passes must agree before publishing.
+    if not tag and not (best == played and gap >= 8 and b >= -100):
+        return None
+    interest = classify_move(board, best, mate=mate)
+    if interest.routine:
+        return None
+    if interest.kind == "sacrifice" and best == played and b >= -100 and (not tag or tag == "onlyMove"):
+        tag, rank = "sacrifice", 68 + min(gap, 25)
+        reason = f"{san} offers material, yet holds up in the engine's search."
+        question = "Would you risk material for this idea?"
+    distractor = (interest.kind in {"quiet", "sacrifice", "checkFork"} and gap >= 12
+                  and len(lines) > 1 and tempting_capture(board, lines[1]["pv"][0]))
+    if not tag and best == played and b >= -100 and distractor:
+        tag, rank = "onlyMove", 45 + gap
+        reason = f"{san} is stronger than an appealing material move in this search."
+        question = "What would you play here?"
     if not tag:
         return None
-    return {"tag": tag, "impact": round(rank, 1), "question": question,
+    if tag == "onlyMove" and board.fullmove_number <= 2 and interest.kind == "quiet":
+        return None  # routine opening-development noise at shallow depth
+    return {"tag": tag, "impact": round(rank + interest.bonus + (10 if distractor else 0), 1), "question": question,
             "note": f"I played {san}.", "reason": reason, "best": b, "played": a,
             "bestSan": best_san, "playedSan": san}
 
@@ -73,6 +95,18 @@ async def assess(engine, board, move, nodes):
     if "score" not in actual:
         return None
     return describe(board, move, lines, actual)
+
+
+def shortlist(candidates, limit=6):
+    """Spend confirmation searches on different tactical episodes first."""
+    ranked = sorted(candidates, key=lambda x: (-x[0], x[1]))
+    distinct, rest = [], []
+    for candidate in ranked:
+        if all(abs(candidate[1] - other[1]) >= 4 for other in distinct):
+            distinct.append(candidate)
+        else:
+            rest.append(candidate)
+    return (distinct + rest)[:limit]
 
 
 async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, timeout=85, health=None):
@@ -94,7 +128,7 @@ async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, time
                         candidates.append((result["impact"], i, board.copy(), move, result["tag"]))
                 board.push(move)
             confirmed = []
-            for _, i, pos, move, tag in sorted(candidates, key=lambda x: -x[0])[:6]:
+            for _, i, pos, move, tag in shortlist(candidates):
                 result = await assess(engine, pos, move, CONFIRM_NODES)
                 if not result or result["tag"] != tag:
                     continue

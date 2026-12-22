@@ -4,12 +4,12 @@
  * evals computed by lib/engine.ts (see lib/use-moments.ts for the wiring).
  *
  * Tags follow common engine-review conventions (Lichess / chess.com style):
- * missed/found mate, missed win, blunder, mistake, sacrifice (best move that
- * leaves a piece hanging), only move (best move >=15 win-chance points ahead
- * of the 2nd best) and punish (they blundered, you had a big edge).
- * Rules are checked in priority order; results are ranked by `impact`.
+ * The active selection gates mirror the server: missed/found mate, major
+ * turning points, material offers, standout moves and tempting alternatives.
+ * Historical tags remain readable but weak generic mistakes and automatic
+ * "punish" tags are no longer emitted. Results are ranked by decision quality.
  */
-import { Chess, type PieceSymbol, type Square } from "chess.js";
+import { classifyMove, temptingCapture } from "./moment-quality";
 import type { Moment } from "./chess-utils";
 import { scoreOf, winChance } from "./grading";
 import type { MoveEval, PositionEval } from "./mock-data";
@@ -51,34 +51,9 @@ export const tagStyle: Record<
   punish: { label: "Punish it", glyph: "★", color: "#5fb846" },
 };
 
-const values: Record<PieceSymbol, number> = {
-  p: 1,
-  n: 3,
-  b: 3,
-  r: 5,
-  q: 9,
-  k: 0,
-};
-/** A piece left where the opponent can win it, without having taken as much. */
+/** A material offer backed by a bounded legal-exchange estimate. */
 export function isSacrifice(m: Pick<Moment, "before" | "uci">) {
-  const chess = new Chess(m.before);
-  const move = chess.move({
-    from: m.uci.slice(0, 2),
-    to: m.uci.slice(2, 4),
-    promotion: m.uci[4],
-  });
-  const worth = values[move.promotion ?? move.piece];
-  if (worth < 3 || (move.captured && values[move.captured] >= worth))
-    return false;
-  const to = move.to as Square;
-  const them = move.color === "w" ? "b" : "w";
-  const attackers = chess.attackers(to, them);
-  if (!attackers.length) return false;
-  const defended = chess.attackers(to, move.color).length > 0;
-  const cheapest = Math.min(
-    ...attackers.map((s) => values[chess.get(s)!.type] || 99),
-  );
-  return !defended || cheapest < worth;
+  return classifyMove(m.before, m.uci).kind === "sacrifice";
 }
 
 const copy: Record<
@@ -136,55 +111,65 @@ export function suggestMoments(
   for (const m of moves) {
     if (m.color !== side || evals[m.index + 1] === undefined) continue;
     const sign = side === "w" ? 1 : -1;
-    const before = sign * scoreOf(evals[m.index]);
     const after = sign * scoreOf(evals[m.index + 1]);
-    const prev =
-      m.index > 0 ? sign * scoreOf(evals[m.index - 1]) : before;
     const top = tops.get(m.index) ?? [];
-    const best = top[0] ? scoreOf(top[0]) : before;
-    const drop = Math.max(0, winChance(best) - winChance(after));
+    if (!top[0]) continue;
+    const best = scoreOf(top[0]);
+    // Prefer same-position scores when the played move is in the MultiPV.
+    const playedLine = top.find(x => x.uci === m.uci);
+    const playedScore = playedLine ? scoreOf(playedLine) : after;
+    const drop = Math.max(0, winChance(best) - winChance(playedScore));
     const engineMove = top[0]?.uci === m.uci;
     const playedBest = engineMove || (!!top[0] && drop < 2);
     const gap = top[1] ? winChance(best) - winChance(scoreOf(top[1])) : 0;
     let tag: MomentTag | undefined,
       impact = 0;
-    if (top[0]?.mate !== undefined && top[0].mate > 0 && after < 9000) {
+    if (top[0]?.mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedScore < 9000) {
       tag = "missedMate";
-      impact = 60 + drop;
-    } else if (best >= 300 && after <= 100) {
-      tag = "missedWin";
-      impact = 15 + drop;
-    } else if (drop >= 20) {
-      tag = "blunder";
-      impact = 10 + drop;
-    } else if (engineMove && top[0].mate !== undefined && top[0].mate > 0) {
+      impact = 90 + drop;
+    } else if (top[0].mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedScore >= 9000) {
       tag = "foundMate";
-      impact = 35 + 10 / top[0].mate;
-    } else if (engineMove && isSacrifice(m)) {
-      tag = "sacrifice";
-      impact = 45;
-    } else if (engineMove && gap >= 15) {
+      impact = 80 + top[0].mate;
+    } else if (!engineMove && drop >= 25 && best >= -50 && playedScore < 250) {
+      tag = best >= 250 && playedScore <= 100 ? "missedWin" : "blunder";
+      impact = 45 + drop;
+    } else if (engineMove && gap >= 22 && best >= -150 && best <= 400) {
       tag = "onlyMove";
-      impact = 30 + gap / 2;
-    } else if (prev <= 50 && best >= 200) {
-      tag = "punish";
-      impact = 25 + (playedBest ? 5 : 0);
-    } else if (drop >= 10) {
-      tag = "mistake";
-      impact = drop;
+      impact = 45 + gap;
     }
+    // Skip the board work for positions without candidate-level evidence.
+    if (!tag && !(engineMove && best >= -100 && gap >= 8)) continue;
+    const quality = classifyMove(m.before, top[0].uci, moves[m.index - 1], top[0].mate);
+    if (quality.routine) continue;
+    if (quality.kind === "sacrifice" && engineMove && best >= -100 && (gap >= 8 || tag === "onlyMove") &&
+        (!tag || tag === "onlyMove")) {
+      tag = "sacrifice";
+      impact = 68 + Math.min(gap, 25);
+    }
+    const distractor = ["quiet","sacrifice","checkFork"].includes(quality.kind) && gap >= 12 &&
+      temptingCapture(m.before, top[1]?.uci, moves[m.index - 1]);
+    if (!tag && engineMove && best >= -100 && distractor) {
+      tag = "onlyMove";
+      impact = 45 + gap;
+    }
+    if (tag === "onlyMove" && m.number <= 2 && quality.kind === "quiet") continue;
     if (tag)
       out.push({
         index: m.index,
         tag,
-        impact: Math.round(impact * 10) / 10,
+        impact: Math.round((impact + quality.bonus + (distractor ? 10 : 0)) * 10) / 10,
         ...copy[tag](m.san, playedBest),
         best,
-        played: after,
+        played: playedScore,
         bestSan: top[0]?.san,
       });
   }
-  return out.sort((a, b) => b.impact - a.impact).slice(0, limit);
+  const distinct: Suggestion[] = [];
+  for (const candidate of out.sort((a,b) => b.impact-a.impact || a.index-b.index)) {
+    if (distinct.length >= limit) break;
+    if (distinct.every(other => Math.abs(other.index-candidate.index) >= 4)) distinct.push(candidate);
+  }
+  return distinct;
 }
 
 /** Tags judged by a material rule rather than measured by the engine. */
@@ -201,9 +186,12 @@ export function confirmMoment(
   tag: MomentTag,
   m: Pick<Moment, "before" | "uci">,
   e: PositionEval,
+  previous?: Pick<Moment, "before" | "uci">,
 ) {
   const played = e.moves.find((x) => x.uci === m.uci);
   if (!played || !e.moves.length) return false;
+  const quality = classifyMove(m.before, e.moves[0].uci, previous, e.moves[0].mate);
+  if (quality.routine) return false;
   const best = scoreOf(e.moves[0]),
     after = scoreOf(played);
   const drop = Math.max(0, winChance(best) - winChance(after));
@@ -212,19 +200,21 @@ export function confirmMoment(
   const isBest = played.uci === e.best || drop < 2;
   switch (tag) {
     case "missedMate":
-      return e.moves[0].mate !== undefined && e.moves[0].mate > 0 && after < 9000;
+      return e.moves[0].mate !== undefined && e.moves[0].mate > 0 && e.moves[0].mate <= 3 && after < 9000;
     case "foundMate":
-      return isBest && played.mate !== undefined && played.mate > 0;
+      return played.mate !== undefined && played.mate > 0 && played.mate <= 3;
     case "missedWin":
-      return best >= 300 && after <= 100;
+      return best >= 250 && after <= 100 && drop >= 25;
     case "blunder":
-      return drop >= 20;
+      return drop >= 25 && best >= -50 && after < 250;
     case "mistake":
       return drop >= 10;
     case "sacrifice":
-      return isBest && isSacrifice(m);
+      return isBest && best >= -100 && gap >= 8 && quality.kind === "sacrifice";
     case "onlyMove":
-      return isBest && gap >= 15;
+      return isBest && ((gap >= 22 && best >= -150 && best <= 400) || (gap >= 12 && best >= -100 &&
+        ["quiet","sacrifice","checkFork"].includes(quality.kind) && temptingCapture(m.before,e.moves[1]?.uci,previous))) &&
+        !(Number(m.before.split(" ")[5]) <= 2 && quality.kind === "quiet");
     case "punish":
       return best >= 200;
   }

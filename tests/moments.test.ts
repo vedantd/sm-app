@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { Chess } from "chess.js";
+import { classifyMove } from "../src/lib/moment-quality";
 import * as assert from "node:assert/strict";
 import { lineMoments } from "../src/lib/chess-utils";
 import { confirmMoment, isSacrifice, suggestMoments, tagStyle } from "../src/lib/moments";
@@ -68,25 +71,28 @@ test("a best move that leaves a piece en prise is a sacrifice", () => {
   assert.equal(isSacrifice(line[2]), false);
   assert.equal(isSacrifice(line[0]), false);
   const [s] = only(line, flat(line.length), [
-    [4, [{ uci: "f3e5", san: "Nxe5", cp: 40 }]],
+    [4, [{ uci: "f3e5", san: "Nxe5", cp: 40 }, {uci:"f1b5", san:"Bb5",cp:-200}]],
   ]);
   assert.equal(s.tag, "sacrifice");
   assert.equal(s.question, "I sacked here. Would you?");
 });
 
-test("finding the only move and punishing a blunder are worth sharing", () => {
-  const [onlyMove] = only(scholar, flat(scholar.length), [
-    [0, [{ uci: "e2e4", san: "e4", cp: 0 }, { uci: "a2a3", san: "a3", cp: -300 }]],
+test("finding a genuinely standout move is worthwhile; generic advantage is not", () => {
+  assert.deepEqual(only(scholar,flat(scholar.length),[
+    [0,[{uci:"e2e4",san:"e4",cp:0},{uci:"a2a3",san:"a3",cp:-300}]],
+  ]),[]); // fake gap on routine opening development
+  const quiet = lineMoments("4k3/8/8/8/8/8/6P1/4K3 w - - 0 20", ["g2g4"]);
+  const [onlyMove] = only(quiet,flat(quiet.length),[
+    [0,[{uci:"g2g4",san:"g4",cp:0},{uci:"g2g3",san:"g3",cp:-300}]],
   ]);
   assert.equal(onlyMove.tag, "onlyMove");
   const evals = flat(scholar.length);
   evals[2] = { cp: 250 };
   evals[3] = { cp: 240 };
-  const [punish] = only(scholar, evals, [
+  const punish = only(scholar, evals, [
     [2, [{ uci: "d1h5", san: "Qh5", cp: 250 }, { uci: "g1f3", san: "Nf3", cp: 240 }]],
   ]);
-  assert.equal(punish.tag, "punish");
-  assert.match(punish.note, /played Qh5/);
+  assert.deepEqual(punish,[]);
 });
 
 test("quiet games suggest nothing; ranking keeps the strongest first", () => {
@@ -111,18 +117,48 @@ test("quiet games suggest nothing; ranking keeps the strongest first", () => {
 });
 
 test("a quick-scan tag is re-checked against a full analysis", () => {
-  const m = scholar[2]; // 2. Qh5
+  const m = lineMoments("4k3/8/8/8/8/8/6P1/4K3 w - - 0 20",["g2g4"])[0];
   const full = (cp: number[]) => ({
     engine: "test",
     depth: 12,
-    best: "d1h5",
+    best: "g2g4",
     moves: [
-      { uci: "d1h5", san: "Qh5", cp: cp[0] },
-      { uci: "g1f3", san: "Nf3", cp: cp[1] },
+      { uci: "g2g4", san: "g4", cp: cp[0] },
+      { uci: "g2g3", san: "g3", cp: cp[1] },
     ],
   });
   assert.equal(confirmMoment("onlyMove", m, full([300, -200])), true);
   assert.equal(confirmMoment("onlyMove", m, full([30, 20])), false);
   assert.equal(confirmMoment("blunder", m, full([30, 20])), false);
   assert.equal(tagStyle.sacrifice.label, "Possible sacrifice");
+});
+
+type Fixture={name:string;fen:string;history:string[];best:string;kind:string;routine:boolean};
+const fixtures=JSON.parse(readFileSync("backend/tests/fixtures/moment_quality.json","utf8")) as Fixture[];
+for(const f of fixtures) {
+  test("shared quality policy: "+f.name,()=>{
+    const moves=lineMoments(f.fen,[...f.history,f.best]);
+    const m=moves.at(-1)!;
+    const previous=moves.at(-2);
+    const quality=classifyMove(m.before,m.uci,previous);
+    assert.equal(quality.kind,f.kind);
+    assert.equal(quality.routine,f.routine);
+    const alt = new Chess(m.before).moves({verbose:true}).find(x=>x.lan!==m.uci);
+    if (f.routine && alt) {
+      const top=[{uci:m.uci,san:m.san,cp:200},{uci:alt.lan,san:alt.san,cp:-300}];
+      const evals=flat(moves.length);
+      assert.deepEqual(suggestMoments(moves,m.color,evals,new Map([[m.index,top]])),[]);
+      assert.equal(confirmMoment("onlyMove",m,{engine:"test",depth:12,best:m.uci,moves:top},previous),false);
+      const miss=lineMoments(f.fen,[...f.history,alt.lan]);
+      assert.deepEqual(suggestMoments(miss,m.color,evals,new Map([[m.index,top]])),[]);
+    }
+  });
+}
+
+test("quiet solution with a tempting losing material grab is a plausible decision",()=>{
+  const moves=lineMoments("4k3/8/8/3q4/2P5/8/8/4K3 w - - 0 20",["e1e2"]);
+  const top=[{uci:"e1e2",san:"Ke2",cp:100},{uci:"c4d5",san:"cxd5",cp:-40}];
+  const [s]=suggestMoments(moves,"w",flat(moves.length),new Map([[0,top]]));
+  assert.equal(s.tag,"onlyMove");
+  assert.equal(confirmMoment("onlyMove",moves[0],{engine:"test",depth:12,best:"e1e2",moves:top}),true);
 });
