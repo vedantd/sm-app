@@ -88,7 +88,7 @@ export function PositionReview({c, mine, selected, request, onRequest, social}: 
     </header>
     <section className="result-board-panel review-board-panel" id="position-review-board" aria-label="Position review">
       {practice ? <PracticeDefense c={c} initiallyOpen onClose={()=>setPracticeAt(null)}/> : <>
-        <AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets} initial={request?.id ?? "game"} request={request} compact guided exploring={exploring} engineInitially={false} label="Challenge analysis"/>
+        <AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets} initial={request?.id ?? "game"} request={request} compact guided autoplay exploring={exploring} engineInitially={false} label="Challenge analysis"/>
         <button className="review-explore" type="button" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v); if(exploring) onRequest("game",1);}}>{exploring ? "Back to guided review" : "Explore position freely"}<UiIcon name={exploring ? "up" : "external"}/></button>
       </>}
     </section>

@@ -65,6 +65,7 @@ export function AnalysisBoard({
   compact = false,
   guided = false,
   exploring = false,
+  autoplay = false,
 }: {
   fen: string;
   orientation: "w" | "b";
@@ -87,27 +88,35 @@ export function AnalysisBoard({
   /** Review playback is read-only until the viewer explicitly explores. */
   guided?: boolean;
   exploring?: boolean;
+  /** Play each line from its start as soon as it is shown: on first view, when
+   * switching lines, and when an engine line is chosen. Pause/step still work. */
+  autoplay?: boolean;
 }) {
   const [active, setActive] = useState<string | undefined>(initial ?? presets[0]?.id);
   const [custom, setCustom] = useState<string[] | null>(null);
-  const [cursor, setCursor] = useState<number | null>(request?.ply ?? null);
-  const [playTo, setPlayTo] = useState<number | null>(null);
+  // With no explicit request on first view, the opening line plays itself.
+  const firstAuto = autoplay && !request;
+  const [cursor, setCursor] = useState<number | null>(
+    request?.ply ?? (firstAuto ? presets.find((p) => p.id === (initial ?? presets[0]?.id))?.startPly ?? 0 : null),
+  );
+  const [playTo, setPlayTo] = useState<number | null>(firstAuto ? MAX_PLIES : null);
   const [pulse, setPulse] = useState(0);
   const [flip, setFlip] = useState(false);
   const [engine, setEngine] = useState(engineInitially);
   const [seen, setSeen] = useState(request?.n);
   const presetsRef = useRef<HTMLDivElement>(null), movesRef = useRef<HTMLOListElement>(null);
 
-  function load(id?: string, ply?: number) {
+  function load(id?: string, ply?: number, auto = false) {
     setActive(id);
     setCustom(null);
-    setCursor(ply ?? null);
-    setPlayTo(null);
+    // Autoplay starts at the line's own start so the whole idea is shown.
+    setCursor(ply ?? (auto ? presets.find((p) => p.id === id)?.startPly ?? 0 : null));
+    setPlayTo(auto ? MAX_PLIES : null);
   }
   if (request && request.n !== seen) {
     setSeen(request.n);
-    load(request.id, request.ply);
-    if (request.play) setPlayTo(MAX_PLIES);
+    // An explicit ply is a jump to that move; otherwise the line plays itself.
+    load(request.id, request.ply, !!request.play || (autoplay && request.ply === undefined));
     setPulse(request.n);
   }
 
@@ -157,7 +166,8 @@ export function AnalysisBoard({
   function play(ucis: string[], explore = false) {
     const next = [...moves.slice(0, at), ...ucis];
     if (explore || !sameStart(next, moves)) setCustom(next);
-    setPlayTo(null);
+    // Choosing an engine line shows how it unfolds without another click.
+    setPlayTo(autoplay && ucis.length > 1 ? MAX_PLIES : null);
     setCursor(at + 1);
   }
 
@@ -185,7 +195,7 @@ export function AnalysisBoard({
               key={p.id}
               className="chip"
               aria-pressed={active === p.id && !custom}
-              onClick={() => load(p.id)}
+              onClick={() => load(p.id, undefined, autoplay)}
             >
               {p.label}
             </button>

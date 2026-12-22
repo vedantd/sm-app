@@ -38,7 +38,7 @@ export function DailyPositionReview({fen, side, attempt, solution, matches, comm
       <div className="review-hero-moves"><span>You played <strong>{attempt.san}</strong></span><span>Puzzle <strong>{solution[0].san}</strong></span></div>
     </header>
     <section className="result-board-panel review-board-panel" id="position-review-board" aria-label="Position review">
-      <AnalysisBoard fen={fen} orientation={side} compact guided exploring={exploring} engineInitially={false} initial="solution" request={request} label="Challenge analysis" presets={presets}/>
+      <AnalysisBoard fen={fen} orientation={side} compact guided autoplay exploring={exploring} engineInitially={false} initial="solution" request={request} label="Challenge analysis" presets={presets}/>
 
       <button type="button" className="review-explore" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v);if(exploring)load("solution",1);}}>{exploring?"Back to guided review":"Explore position freely"}<UiIcon name="external"/></button>
     </section>

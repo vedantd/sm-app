@@ -50,7 +50,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
               const verdict = r.line && lineVerdict(r);
               return <li key={r.playerId}><button className="flex w-full items-center gap-2 text-left" aria-pressed={selected === r.playerId} onClick={() => {
                 setSelected(r.playerId);
-                loadReview("friend", 1);
+                loadReview("friend");
                 requestAnimationFrame(() => document.getElementById("position-review-board")?.scrollIntoView({block:"start", behavior:"instant"}));
               }}><span className="flex-1 min-w-0 truncate font-bold">@{r.handle}{r.guest ? " · guest" : ""}</span><strong className="font-mono">{r.san}</strong>{verdict ? <span className={"challenge-quality " + verdict.tone}>{verdict.label}</span> : r.uci === mine.uci ? <span className="reveal-match">Same as you</span> : null}<span aria-hidden>›</span></button></li>;
             })}
