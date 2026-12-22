@@ -1,7 +1,7 @@
 """Server-only Lichess CC0 catalog and one-shot community attempts."""
 import csv
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
 
@@ -27,6 +27,16 @@ class Puzzle:
     fen: str
     solution: tuple[str, ...]
     rating: int
+    theme: str
+
+
+def puzzle_theme(themes):
+    # Position context only, never expose forcing tactics or solution details.
+    for key, label in (("endgame", "Endgame decision"), ("opening", "Opening decision"),
+                       ("middlegame", "Middlegame decision")):
+        if key in themes:
+            return label
+    return "Find the strongest move"
 
 
 def load_catalog():
@@ -40,7 +50,7 @@ def load_catalog():
             fen = board.fen()
             for move in line:
                 board.push(board.parse_uci(move))
-            puzzle = Puzzle(row["PuzzleId"], fen, tuple(line), int(row["Rating"]))
+            puzzle = Puzzle(row["PuzzleId"], fen, tuple(line), int(row["Rating"]), puzzle_theme(row["Themes"].split()))
             assert puzzle.id not in result and len(line) > 0
             result[puzzle.id] = puzzle
     return result
@@ -53,13 +63,50 @@ IDS = tuple(CATALOG)
 
 
 def daily_ids(day: date):
-    index = (day - EPOCH).days
-    return [IDS[(index - offset) % len(IDS)] for offset in range(3)]
+    index = min((day - EPOCH).days, len(IDS) - 1)
+    return [IDS[i] for i in range(index, max(-1, index - 3), -1)]
+
+
+def daily_number(day):
+    # The catalog is finite; previous positions remain playable as archives.
+    number = (day - EPOCH).days + 1
+    return number if 1 <= number <= len(IDS) else None
+
+
+def daily_metadata(pid, today):
+    day = EPOCH + timedelta(days=IDS.index(pid))
+    if day <= today:
+        return {"dailyNumber": daily_number(day), "dailyDate": day.isoformat()}
+    return {}
+
+
+def daily_history(attempts, today):
+    """Credit exactly the assigned puzzle, on its assigned UTC date. No catch-up
+    or replay credit, and no reset until the current day has actually ended."""
+    days = set()
+    for attempt in attempts:
+        day = attempt.created_at.astimezone(timezone.utc).date()
+        number = daily_number(day)
+        if number and day <= today and IDS[number - 1] == attempt.puzzle_id:
+            days.add(day)
+    cursor = today if today in days else today - timedelta(days=1)
+    streak = 0
+    while cursor in days:
+        streak += 1
+        cursor -= timedelta(days=1)
+    week = [today - timedelta(days=i) for i in range(6, -1, -1)]
+    return {"streak": streak, "playedToday": today in days,
+            "week": [{"date": day.isoformat(), "played": day in days} for day in week]}
+
+
+async def habit(db, user, today):
+    attempts = (await db.scalars(select(PuzzleAttempt).where(PuzzleAttempt.user_id == user.id))).all() if user else []
+    return daily_history(attempts, today)
 
 
 def get_puzzle(pid):
     puzzle = CATALOG.get(pid)
-    if not puzzle:
+    if not puzzle or not daily_metadata(pid, now().date()):
         fail(404, "NOT_FOUND")
     return puzzle
 
@@ -80,10 +127,10 @@ async def distribution(db, puzzle, uid):
     return {"total": sum(r[2] for r in rows), "moves": [{"uci": u, "san": s, "count": n} for u, s, n in rows]}
 
 
-def preview(puzzle, played=False):
+def preview(puzzle, played=False, today=None):
     board = chess.Board(puzzle.fen)
     return {"id": puzzle.id, "fen": puzzle.fen, "sideToMove": "w" if board.turn else "b",
-            "moveNumber": board.fullmove_number, "difficulty": "Easy" if puzzle.rating < 1350 else
+            "moveNumber": board.fullmove_number, "theme": puzzle.theme, **daily_metadata(puzzle.id, today or now().date()), "difficulty": "Easy" if puzzle.rating < 1350 else
             "Medium" if puzzle.rating < 1750 else "Hard", "played": played}
 
 
@@ -91,6 +138,7 @@ async def detail(db, puzzle, user):
     attempt = await db.get(PuzzleAttempt, (puzzle.id, user.id)) if user else None
     result = preview(puzzle, bool(attempt))
     if attempt:
+        result["habit"] = await habit(db, user, now().date())
         board = chess.Board(puzzle.fen)
         line = []
         for uci in puzzle.solution:
@@ -114,7 +162,16 @@ async def shelf(request: Request, db: AsyncSession = Depends(database)):
     if user:
         played = set((await db.scalars(select(PuzzleAttempt.puzzle_id).where(
             PuzzleAttempt.user_id == user.id, PuzzleAttempt.puzzle_id.in_(ids)))).all())
-    return {"day": today.isoformat(), "items": [preview(CATALOG[pid], pid in played) for pid in ids]}
+    # Counts only; no move breakdown or correct-move percentage before play.
+    from .public_social import visible_to
+    counts = dict((await db.execute(select(PuzzleAttempt.puzzle_id, func.count())
+        .join(User, User.id == PuzzleAttempt.user_id)
+        .where(PuzzleAttempt.puzzle_id.in_(ids), User.status == "active",
+               visible_to(user.id if user else None, User.id))
+        .group_by(PuzzleAttempt.puzzle_id))).all())
+    return {"day": today.isoformat(), "activeDaily": daily_number(today) is not None,
+            "habit": await habit(db, user, today),
+            "items": [{**preview(CATALOG[pid], pid in played, today), "players": counts.get(pid, 0)} for pid in ids]}
 
 
 @router.get("/public/puzzles/{pid}")
@@ -129,7 +186,7 @@ async def submit(pid: str, body: MoveBody, request: Request, db: AsyncSession = 
     puzzle = get_puzzle(pid)
     uci, san = legal_move(puzzle.fen, body.uci)
     # The unique key serializes racing tabs/requests, with no second attempt.
-    await db.execute(insert(PuzzleAttempt).values(puzzle_id=pid, user_id=user.id, uci=uci, san=san)
+    await db.execute(insert(PuzzleAttempt).values(puzzle_id=pid, user_id=user.id, uci=uci, san=san, created_at=now())
                      .on_conflict_do_nothing(index_elements=["puzzle_id", "user_id"]))
     attempt = await db.get(PuzzleAttempt, (pid, user.id))
     if attempt.uci != uci:

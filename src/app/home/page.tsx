@@ -89,7 +89,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
-          {quiet && <MomentRecommendations limit={1}/>}
+
           {quiet&&!app.user?.chesscom&&!app.user?.lichess&&next.kind==="caught-up"&&<Link href="/profile/edit" className="home-connect">
             <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>
           </Link>}
@@ -97,10 +97,15 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
           </section>}
+          <section className="home-section home-create-tools" aria-label="Create a challenge">
+            <div className="home-section-heading"><h2>Create a challenge</h2></div>
+            <Link href="/games" className="home-connect"><span><strong>Pick from your games</strong><small>Find an interesting moment.</small></span><b aria-hidden>→</b></Link>
+            <div className="home-import-links"><Link href="/create/import?source=chesscom">Chess.com</Link><Link href="/create/import?source=lichess">Lichess</Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
+          </section>
         </div>
         <aside className="home-secondary">
           <PuzzleShelf dailyOnly/>
-          {!quiet && <Link href="/games" className="home-connect"><span><strong>Send a position</strong><small>Find another moment in your games.</small></span><b aria-hidden>→</b></Link>}
+          <MomentRecommendations limit={2}/>
           <WeeklyRecap owner={owner} handle={handle} compact={!quiet}/>
         </aside>
       </div>

@@ -759,6 +759,12 @@ test("daily community puzzle: green board, real player distribution, persistent 
     const preview = await (await guest.request.get(origin+"/api/v1/public/puzzles/"+path.split("/").at(-1))).json();
     expect(preview.solution).toBeUndefined();
     expect(preview.community).toBeUndefined();
+    const og=await guest.request.get(origin+path+"/opengraph-image");
+    expect(og.ok()).toBeTruthy();
+    expect(og.headers()["content-type"]).toContain("image/png");
+    const image=await og.body();
+    expect(image.readUInt32BE(16)).toBe(1200);
+    expect(image.readUInt32BE(20)).toBe(630);
     const moves = new Chess(preview.fen).moves({verbose:true}).filter(m=>!m.promotion);
     expect(moves.length).toBeGreaterThan(1);
     await card.click();
@@ -767,6 +773,13 @@ test("daily community puzzle: green board, real player distribution, persistent 
     await a.getByRole("button",{name:moves[0].to,exact:true}).click();
     await a.getByRole("button",{name:/Lock in /}).click();
     await expect(a.getByRole("region",{name:"Community moves"})).toContainText("1 player");
+    const shareResult=a.getByRole("region",{name:"Share daily result"});
+    await shareResult.getByRole("button",{name:"Preview & share →"}).click();
+    await expect(shareResult.locator("pre")).toContainText("SameMove #");
+    await expect(shareResult.locator("pre")).toContainText("1-day streak");
+    await expect(shareResult.locator("pre")).not.toContainText(moves[0].san);
+    await expect(shareResult.locator("pre")).not.toContainText(preview.fen);
+    await shareResult.getByRole("button",{name:"Close preview"}).click();
     const puzzleAnalysis = a.getByRole("region",{name:"Challenge analysis"});
     await expect(puzzleAnalysis.locator("[data-square]")).toHaveCount(64);
     await expect(puzzleAnalysis.getByRole("button",{name:"Puzzle line",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -785,6 +798,9 @@ test("daily community puzzle: green board, real player distribution, persistent 
     await a.reload();
     await expect(a.getByRole("region",{name:"Community moves"})).toContainText("2 players");
     await expect(a.getByRole("button",{name:/Lock in/})).toHaveCount(0);
+    await a.goto(origin+"/home");
+    await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("1 day streak");
+    await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("Today complete");
     await guest.goto(origin+path);
     await expect(guest.locator(".position-invitation.bg-lime")).toBeVisible();
     await guest.getByRole("button",{name:moves[0].from,exact:true}).click();

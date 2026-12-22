@@ -288,6 +288,8 @@ class Preference(Base):
     activity: Mapped[bool] = mapped_column(Boolean, default=True)
     invites: Mapped[bool] = mapped_column(Boolean, default=True)
     discussions: Mapped[bool] = mapped_column(Boolean, default=True)
+    moments: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    moment_alerted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Friendship(Base, Timestamped):

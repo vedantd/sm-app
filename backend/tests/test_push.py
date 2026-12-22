@@ -282,3 +282,45 @@ async def test_resend_resurfaces_dismissed_and_reports_played(push_app):
         assert (await b.post(f"/api/v1/shares/{back['share']}/attempts", json={"uci": "g1f3"})).status_code == 200
         again = await a.post(f"/api/v1/challenges/{cid}/shares", json={"targetUserIds": [bid]})
         assert again.json()["alreadyPlayed"] == [{"id": bid, "handle": "rb_" + suffix}]
+
+
+@pytest.mark.asyncio
+async def test_moment_alert_opt_in_and_cooldown(push_app):
+    from app import moments
+    from app.models import ChessHandle, Game, GameMomentScan, Preference
+    from app.chess_logic import parse_game
+    suffix = uuid.uuid4().hex[:7]
+    async with client(push_app) as a:
+        uid = UUID(await login(a, "alert_" + suffix, "alert_" + suffix))
+        await a.patch("/api/v1/me", json={"chesscom":"alice"})
+        await subscribe(a, GOOD + "moment-" + suffix)
+        async with push_app.state.sessions() as db:
+            handle = await db.get(ChessHandle, (uid, "chesscom"))
+            lease = auth.now() + timedelta(minutes=10)
+            handle.moment_sync_after = lease
+            parsed = parse_game(PGN, "alice")
+            game = Game(owner_id=uid, provider="chesscom", imported_for="alice",
+                        raw_pgn=PGN, source_verified=True, external_key="alert-" + suffix,
+                        finished_at=auth.now(), **parsed)
+            db.add(game)
+            await db.flush()
+            gid = game.id
+            db.add(GameMomentScan(game_id=gid, version=moments.VERSION, scanned_at=auth.now(),
+                                  suggestions=[{"index":2,"impact":90}]))
+            await db.commit()
+        claim=(uid, "chesscom", "alice", lease)
+        async def alert():
+            return await moments.send_moment_alert(push_app.state.sessions, push_app.state.config, claim, [gid])
+        assert not await alert()  # disabled by default
+        await cmd(a, "preferences", moments=True)
+        assert (await view(a))["preferences"]["moments"] is True
+        assert await alert()
+        assert not await alert()
+        [(endpoint,message)] = push_app.state.sent
+        assert endpoint.endswith("moment-" + suffix)
+        assert message["url"] == "/home" and message["tag"] == "worth-sharing"
+        assert "alice" not in str(message) and "Nf3" not in str(message)
+        async with push_app.state.sessions() as db:
+            assert (await db.get(Preference, uid)).moment_alerted_at is not None
+        await cmd(a,"preferences",moments=False)
+        assert not await alert()

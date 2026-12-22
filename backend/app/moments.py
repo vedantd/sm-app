@@ -13,7 +13,7 @@ from .auth import actor, now
 from .db import database
 from .errors import fail
 from .games import PLAYED
-from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User
+from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
 from .providers import chesscom_import, lichess_import
 
@@ -79,6 +79,7 @@ async def budgeted_scan(config, health, pgn, side):
 async def refresh_handle(sessions, config, claim, health):
     uid, provider, username, _ = claim
     delay = SYNC_INTERVAL
+    alert_games = []
     try:
         fetch = chesscom_import if provider == "chesscom" else lichess_import
         rows, _, _ = await fetch(username, config.provider_user_agent, RECENT_GAMES)
@@ -121,6 +122,10 @@ async def refresh_handle(sessions, config, claim, health):
                 elif existing.version != VERSION:
                     existing.version, existing.scanned_at, existing.suggestions = VERSION, now(), suggestions
                 await db.commit()
+                if suggestions:
+                    alert_games.append(gid)
+        if alert_games:
+            await send_moment_alert(sessions, config, claim, alert_games)
     except asyncio.CancelledError:
         raise
     except EngineDown:
@@ -135,6 +140,41 @@ async def refresh_handle(sessions, config, claim, health):
         if handle:
             handle.moment_sync_after = now() + delay
             await db.commit()
+
+
+async def send_moment_alert(sessions, config, claim, game_ids):
+    """Opt-in, best-effort push for fresh scans only. Revalidate owner/handle,
+    active subscriptions and unshared moments before reserving a daily slot."""
+    from . import push
+    import json
+    if not config.push_enabled:
+        return False
+    uid = claim[0]
+    async with sessions() as db:
+        if not await current_handle(db, claim):
+            return False
+        pref = await db.scalar(select(Preference).where(Preference.user_id == uid).with_for_update())
+        if not pref or not pref.moments or (pref.moment_alerted_at and pref.moment_alerted_at > now()-timedelta(days=1)):
+            return False
+        rows = (await db.execute(owner_games(uid).where(Game.id.in_(game_ids),
+                Game.finished_at >= now()-timedelta(days=7)))).all()
+        published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
+            .where(Challenge.owner_id == uid, Challenge.game_id.in_(game_ids)))).all())
+        if not any((game.id, item["index"]) not in published
+                   for game, scan in rows for item in scan.suggestions):
+            return False
+        subs = (await db.scalars(select(PushSubscription).where(PushSubscription.user_id == uid))).all()
+        if not subs:
+            return False
+        jobs = [(s.id, push.target(s)) for s in subs]
+        pref.moment_alerted_at = now()
+        await db.commit()
+    # No names, ratings, moves or evaluation on the lock screen.
+    payload = json.dumps({"title": "A moment worth sharing", "body": "A recent game has a position to challenge your friends with.",
+                          "url": "/home", "tag": "worth-sharing", "icon": "/icon"})
+    outcomes = await asyncio.gather(*(push.send(config, info, payload) for _, info in jobs))
+    await push.settle(sessions, [(sid, status) for (sid, _), status in zip(jobs, outcomes)])
+    return True
 
 
 async def run_refresher(sessions, config, health):

@@ -189,11 +189,13 @@ export type Preferences = {
   activity: boolean;
   invites: boolean;
   discussions: boolean;
+  moments?: boolean;
 };
 export const defaultPreferences: Preferences = {
   activity: true,
   invites: true,
   discussions: true,
+  moments: false,
 };
 export type SocialView = {
   user?: Player;

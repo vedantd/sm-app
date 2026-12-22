@@ -41,7 +41,7 @@ async function recapFile(r: Recap, handle: string): Promise<File> {
     text(m.label,x+28,y+215,34,700);
   });
   text("One move. No takebacks.",64,1200,43,800);
-  text("samemove.vercel.app",64,1260,32,500);
+  text(location.host,64,1260,32,500);
   const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/png"));
   if(!blob) throw Error("Unable to create recap image");
   return new File([blob],"samemove-weekly-recap.png",{type:"image/png"});

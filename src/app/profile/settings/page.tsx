@@ -17,6 +17,7 @@ const labels = {
   invites: "Invitations and requests",
   activity: "Moves on your positions",
   discussions: "Discussion and reactions",
+  ...(v1Mode ? { moments: "Worth sharing · game highlights" } : {}),
 } as const;
 
 const deviceIcon = { ios: "📱", android: "📱", desktop: "💻" } as const;
@@ -217,7 +218,7 @@ export default function Settings() {
                 className="account-toggle"
                 type="checkbox"
                 role="switch"
-                checked={preferences[k]}
+                checked={!!preferences[k]}
                 disabled={busy}
                 onChange={(e) => {
                   setLocalNotice("");
@@ -231,7 +232,7 @@ export default function Settings() {
             </label>
           ))}
         </div>
-        <p className="sub">Applies to Activity and push notifications.</p>
+        <p className="sub">Applies to Activity and push notifications. Game highlights are optional, at most once a day, and require push enabled on this device.</p>
       </section>
       <section className="account-section">
         <h2>

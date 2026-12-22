@@ -110,7 +110,7 @@ async def challenge_view(db,c,uid,s=None,d=None):
 def base_view():
     return {"needsName":False,"demo":False,"hostedDemo":False,"google":True,"players":[],"challenges":[],
         "friends":[],"requests":[],"blocks":[],"circles":[],"deliveries":[],"sentDeliveries":[],"threads":[],
-        "messages":[],"activity":[],"preferences":{"activity":True,"invites":True,"discussions":True},"unread":0}
+        "messages":[],"activity":[],"preferences":{"activity":True,"invites":True,"discussions":True,"moments":False},"unread":0}
 
 
 def member_dto(m):
@@ -154,7 +154,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
         handles=(await db.scalars(select(ChessHandle).where(ChessHandle.user_id==uid))).all()
         v["user"]={**await person(uid),**{h.provider:h.username for h in handles}}
         pref=await db.get(Preference,uid)
-        if pref:v["preferences"]={k:getattr(pref,k) for k in ("activity","invites","discussions")}
+        if pref:v["preferences"]={k:getattr(pref,k) for k in ("activity","invites","discussions","moments")}
         config=request.app.state.config
         if config.push_enabled:
             v["pushKey"]=config.vapid_public_key

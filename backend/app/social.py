@@ -247,7 +247,7 @@ async def command(db,who,action,x):
         prefs=await db.get(Preference,who)
         if not prefs:
             prefs=Preference(user_id=who);db.add(prefs)
-        for field in ("activity","invites","discussions"):
+        for field in ("activity","invites","discussions","moments"):
             if field in x:
                 if not isinstance(x[field],bool):fail(422,"INVALID_PREFERENCE")
                 setattr(prefs,field,x[field])
