@@ -4,7 +4,6 @@ import { use, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
-import { PushPrompt } from "@/components/PushPrompt";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
 import { categoryName, type TimeCategory } from "@/lib/time-control";
 import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
@@ -286,7 +285,6 @@ export default function GamesPage({searchParams}: {searchParams: Promise<{circle
             </Link>
           )}
           {v1Mode && <MomentRecommendations />}
-          {v1Mode && <PushPrompt context="games" />}
         </section>
         <section className="game-list">
           <div className="flex items-center justify-between">

@@ -8,6 +8,7 @@ import { Notice } from "@/components/Flow";
 import { Rook } from "@/components/Rook";
 import { Status, useSocialAction } from "@/components/social/Controls";
 import { useApp } from "@/lib/store";
+import { v1Mode } from "@/lib/api/compat";
 import { consumeIntent, readIntent } from "@/lib/share-intent";
 import { unavailable } from "@/lib/challenges";
 import { GameAnalysis } from "@/components/GameAnalysis";
@@ -101,6 +102,7 @@ function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {
   const externalFirst = !hasPrivate || (!!intent && !destinations.some(d => destinationKey(d) === preset));
   const link = c.linkId ? location.origin + "/c/" + c.linkId : "";
   const resultsHref = "/responses/" + c.token;
+  const canTrack = !!(c.linkId || c.publicListed || c.tracking?.everShared || c.tracking?.destinations.length || c.replies.length);
 
   async function send() {
     if (inFlight.current || busy || !chosen.length || chosen.length > 25) return;
@@ -209,8 +211,13 @@ function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {
           </Button>
         </>}
       </div>
-      <ListingControl key={c.token} challenge={c} />
-      <Button variant="secondary" href={resultsHref}>Track results</Button>
+      {v1Mode && <details className="reveal-more">
+        <summary>{c.publicListed ? "Published publicly" : "Publish to Discover"}</summary>
+        <div className="reveal-more-body">
+          <ListingControl key={c.token} challenge={c} />
+        </div>
+      </details>}
+      {canTrack && <Button variant="secondary" href={resultsHref}>Track results</Button>}
     </section>
   );
 

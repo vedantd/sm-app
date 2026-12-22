@@ -30,14 +30,52 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a.getByRole("region",{name:"Next step"}).getByRole("link",{name:"Import a game"})).toBeVisible();
     await a.goto(origin+"/create/pgn");
     await a.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
+    await a.getByPlaceholder("Your chess username").fill("not-a-participant");
+    await a.getByRole("button",{name:"Import PGN"}).click();
+    await expect(a.getByRole("alert")).toBeVisible();
+    await expect(a).toHaveURL(/\/create\/import\?source=pgn$/);
     await a.getByPlaceholder("Your chess username").fill("alice");
-    await a.getByRole("button",{name:"Check PGN"}).click();
-    await a.getByRole("button",{name:"Pick a position"}).click();
+    const imported = a.waitForResponse(r=>r.url().endsWith("/api/v1/games/import") && r.request().method()==="POST");
+    await a.getByRole("button",{name:"Import PGN"}).click();
+    const importedGame = await (await imported).json();
+    await expect(a).toHaveURL(/\/create\/moment\//);
+    await expect(a.getByRole("button",{name:"Pick a position",exact:true})).toHaveCount(0);
+    // Exercise link mode deterministically without a live provider dependency.
+    const pickerUrl = a.url();
+    await a.goto(origin+"/create/link");
+    await a.getByPlaceholder("https://www.chess.com/game/…").fill("https://www.chess.com/game/live/123456789");
+    await a.getByPlaceholder("Your username",{exact:true}).fill("alice");
+    await a.route("**/api/v1/games/import", async route=>{
+      expect(route.request().postDataJSON()).toMatchObject({mode:"link",username:"alice"});
+      await route.fulfill({status:200,json:importedGame});
+    },{times:1});
+    await a.getByRole("button",{name:"Load game",exact:true}).click();
+    await expect(a).toHaveURL(pickerUrl);
     await a.getByRole("button",{name:"Use this position"}).click();
     await a.getByPlaceholder("What would you play?").fill("Browser smoke: What would you play?");
+    await expect(a.getByRole("button",{name:"Preview",exact:true})).toHaveCount(0);
+    await expect(a.getByRole("button",{name:"Edit position",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Continue to sharing",exact:false})).toBeEnabled();
+    const context = a.getByRole("region",{name:"Optional context"});
+    const contextToggle = context.getByRole("button",{name:/^(Add|Edit) context/});
+    const thought = context.getByPlaceholder("I wanted to trade queens, but missed the knight jump…");
+    if (await contextToggle.getAttribute("aria-expanded") === "false") {
+      await expect(thought).toBeHidden();
+      await contextToggle.click();
+    }
+    await thought.fill("I wanted to control the center.");
+    await contextToggle.click();
+    await expect(thought).toBeHidden();
+    await expect(contextToggle).toContainText("Note");
+    await contextToggle.click();
+    await expect(thought).toHaveValue("I wanted to control the center.");
+    await contextToggle.click();
+    await a.screenshot({path:test.info().outputPath("desktop-question-composer.png")});
     await a.getByRole("button",{name:"Continue"}).click();
     // Private sends never create a public link; the sender asks for one.
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
+    await expect(a.getByRole("link",{name:"Track results",exact:true})).toHaveCount(0);
+    await expect(a.getByRole("button",{name:"Publish to profile",exact:true})).toBeHidden();
     await expect(a.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
     await expect(a.getByRole("region",{name:"Private sharing"}).getByRole("link",{name:"Add a friend"})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-first-share.png")});
@@ -46,6 +84,12 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share=link.split("/").at(-1)!;
     await expect(a.getByRole("link",{name:"WhatsApp"})).toHaveAttribute("href",/https:\/\/wa.me/);
+    await expect(a.getByRole("link",{name:"Track results",exact:true})).toBeVisible();
+    await expect(a.getByRole("link",{name:"Telegram"})).toBeHidden();
+    await a.getByText("More sharing options",{exact:true}).click();
+    await expect(a.getByRole("link",{name:"Telegram"})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Share as image",exact:true})).toBeVisible();
+    await a.getByText("More sharing options",{exact:true}).click();
 
     // Link unfurlers get per-link Open Graph and X card tags in the first HTML.
     const unfurl=await (await visitor.request.get(link,{headers:{"user-agent":"facebookexternalhit/1.1"}})).text();
@@ -61,6 +105,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(visitor.locator(".position-invitation.bg-lime")).toBeVisible();
     await expect(visitor.getByRole("button",{name:"Lock in move"})).toBeDisabled();
     await expect(visitor).toHaveURL(link);
+    await expect(visitor.getByText("I wanted to control the center.",{exact:false})).toHaveCount(0);
     const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
     expect((await preview.json()).current.answerUci).toBe("");
     await visitor.getByRole("button",{name:"e2",exact:true}).click();
@@ -87,6 +132,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(b.getByText("You picked this before signing in.",{exact:false})).toBeVisible();
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
+    await expect(b.getByText("I wanted to control the center.",{exact:false})).toBeVisible();
     await expect(b.getByText(/You played d4/)).toBeVisible();
     const analysis = b.getByRole("region",{name:"Challenge analysis"});
     await expect(analysis).toBeVisible();
@@ -125,10 +171,12 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await b.getByRole("tab",{name:"PGN"}).click();
     await b.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
     await b.getByPlaceholder("Your chess username").fill("alice");
-    await b.getByRole("button",{name:"Check PGN"}).click();
-    await b.getByRole("button",{name:"Pick a position"}).click();
+    await b.getByRole("button",{name:"Import PGN"}).click();
+    await expect(b).toHaveURL(/\/create\/moment\//);
     await b.getByRole("button",{name:"Use this position"}).click();
     await b.getByPlaceholder("What would you play?").fill("Your turn to try mine");
+    await expect(b.getByRole("button",{name:"Continue to sharing",exact:false})).toBeInViewport();
+    await b.screenshot({path:test.info().outputPath("mobile-question-composer.png")});
     await b.getByRole("button",{name:"Continue"}).click();
     await expect(b.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
     await b.getByRole("button",{name:"Create a public link"}).click();
@@ -139,7 +187,11 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/home$/);
     const responses=a.getByRole("region",{name:"New responses"});
     await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
+    await expect(a.getByRole("region",{name:"Community puzzles"})).toHaveCount(0);
+    await expect(a.getByRole("region",{name:"Worth sharing"})).toHaveCount(0);
     const recap=a.getByRole("region",{name:"Your weekly recap"});
+    await expect(recap.getByText("Moves received")).toBeHidden();
+    await recap.getByRole("button",{name:/View recap/}).click();
     await expect(recap.getByText("Moves received")).toBeVisible();
     await expect(recap.locator(".home-recap-stat").first()).toContainText("1");
     await a.screenshot({path:test.info().outputPath("desktop-personal-home.png")});
@@ -157,10 +209,18 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(milestones.locator(".milestone-details").getByRole("progressbar",{name:"Position maker progress"})).toHaveAttribute("value","1");
     await a.screenshot({path:test.info().outputPath("desktop-private-milestones.png")});
     await a.goto(origin+"/responses");
-    await a.getByText("Browser smoke: What would you play?",{exact:true}).click();
+    const resultCard = a.getByRole("article").filter({hasText:"Browser smoke: What would you play?"});
+    await expect(resultCard.locator(".result-status")).toHaveCount(1);
+    await expect(resultCard.getByText("1 response",{exact:true})).toBeVisible();
+    await expect(resultCard.locator(".position-progress-track")).toHaveCount(0);
+    await a.screenshot({path:test.info().outputPath("desktop-compact-results.png")});
+    await resultCard.getByText("Browser smoke: What would you play?",{exact:true}).click();
     await expect(a).toHaveURL(/\/responses\//);
     await expect(a.getByText(new RegExp(data.recipientHandle)).first()).toBeVisible();
     await expect(a.getByText("d4",{exact:true}).first()).toBeVisible();
+    // Management is collapsed until the sender explicitly opens it.
+    await expect(a.getByLabel("Public link funnel")).toBeHidden();
+    await a.getByText("Manage position",{exact:true}).click();
     // The sender sees the funnel: two opens (one tagged WhatsApp), two sign-in starts, one play.
     await expect(a.getByLabel("Public link funnel")).toContainText("2 opened");
     await expect(a.getByLabel("Public link funnel")).toContainText("2 picked a move");
@@ -515,6 +575,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Follow",exact:true}).click();
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
+    await a.getByText("Publish to Discover",{exact:true}).click();
     await a.getByRole("button",{name:"Publish to profile"}).click();
     await a.getByRole("button",{name:"Confirm public publish"}).click();
     await expect(a.getByText("Published to your profile",{exact:true})).toBeVisible();
@@ -589,6 +650,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await a.getByRole("button",{name:"Close",exact:true}).click();
     await expect(a.getByText("1 played",{exact:true})).toBeVisible();
     await a.goto(origin+"/responses/"+challenge);
+    await a.getByText("Manage position",{exact:true}).click();
     await expect(a.getByText("Most opens from Discover.")).toBeVisible();
     await b.goto(origin+"/u/"+author.handle);
     await b.getByRole("button",{name:"Following · Unfollow"}).click();
@@ -597,6 +659,7 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Following",exact:true}).click();
     await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
+    await a.getByText("Published publicly",{exact:true}).click();
     await a.getByRole("button",{name:"Remove from profile"}).click();
     await expect(a.getByRole("button",{name:"Publish to profile"})).toBeVisible();
     await guest.goto(origin+"/u/"+author.handle);
@@ -738,15 +801,34 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await a.goto(origin+"/create/pgn");
     await a.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
     await a.getByPlaceholder("Your chess username").fill("alice");
-    await a.getByRole("button",{name:"Check PGN"}).click();
-    await a.getByRole("button",{name:"Pick a position"}).click();
+    await a.getByRole("button",{name:"Import PGN"}).click();
+    await expect(a).toHaveURL(/\/create\/moment\//);
     await a.getByRole("button",{name:"Use this position"}).click();
     await a.getByRole("button",{name:/Prove your idea/}).click();
     await a.getByPlaceholder("What would you play?").fill("Can you prove your idea?");
+    await a.setViewportSize({width:390,height:844});
+    const optional=a.getByRole("region",{name:"Optional context"});
+    const toggle=optional.getByRole("button",{name:/^(Add|Edit) context/});
+    if(await toggle.getAttribute("aria-expanded")==="false") await toggle.click();
     await a.getByRole("button",{name:"+ Record line"}).click();
+    await expect(a.getByRole("button",{name:"e2",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Done",exact:true})).toHaveCount(1);
+    await a.screenshot({path:test.info().outputPath("mobile-line-composer.png")});
+    await expect(a.getByRole("button",{name:"Done editing",exact:true})).toHaveCount(0);
+    await expect(a.getByRole("button",{name:"Continue",exact:false})).toBeEnabled();
     await a.getByRole("button",{name:"e2",exact:true}).click();
     await a.getByRole("button",{name:"e4",exact:true}).click();
+    await expect(a.getByRole("button",{name:"Clear",exact:true})).toHaveCount(1);
     await a.getByRole("button",{name:"Done",exact:true}).click();
+    await expect(a.getByRole("button",{name:"Edit line",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Clear",exact:true})).toHaveCount(1);
+    await toggle.click();
+    await expect(toggle).toContainText("Intended line");
+    await expect(a.getByRole("button",{name:"Edit line",exact:true})).toBeHidden();
+    await toggle.click();
+    await expect(a.getByRole("button",{name:"Edit line",exact:true})).toBeVisible();
+    await toggle.click();
+    await a.setViewportSize({width:1280,height:900});
     await a.getByRole("button",{name:"Continue"}).click();
     await a.getByRole("button",{name:"Create a public link"}).click();
     const link = await a.getByRole("textbox",{name:"Share link"}).inputValue();

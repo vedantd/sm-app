@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { v1Mode, importV1 } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
@@ -45,6 +45,12 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<Game | null>(null);
+  const live = useRef(true);
+  const loading = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
   const link = tab === "link" ? gameLink(text) : null;
   const isName = tab === "chesscom" || tab === "lichess";
   const source = isName ? tab : link?.source || "chesscom";
@@ -58,40 +64,52 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
     setTab(next);
   }
   async function lookup() {
+    if (loading.current) return;
+    loading.current = true;
     setError("");
     setBusy(true);
     try {
       if (tab === "pgn") {
-        if (v1Mode) setFound((await importV1("pgn", pgnName.trim(), { pgn: text }))[0]);
-        else setFound(parseGame(text, "pgn"));
+        if (v1Mode) {
+          const records = await importV1("pgn", pgnName.trim(), { pgn: text });
+          if (!live.current) return;
+          if (records.length !== 1) throw Error("Paste one finished game.");
+          pick(records[0]);
+        } else setFound(parseGame(text, "pgn"));
         return;
       }
       if (!isName && !link) throw Error("Paste a Chess.com or Lichess game link.");
       const name = normalizeName(names[source]);
       const records = await importGames(source, name, link || undefined, month);
+      if (!live.current) return;
       if (isName) {
         if (v1Mode) await refresh();
         else {
           if (!user?.[source]) await editProfile({ [source]: name });
           save({ games: [...records, ...games.filter((g) => g.source !== source)].slice(0, 30) });
         }
-        router.push(returnHref);
+        if (live.current) router.push(returnHref);
+      } else if (v1Mode) {
+        if (records.length !== 1) throw Error("This link did not identify a single game.");
+        pick(records[0]);
       } else setFound(records[0]);
     } catch (e) {
-      setError(errorMessage(e));
+      if (live.current) setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      loading.current = false;
+      if (live.current) setBusy(false);
     }
   }
   function pick(game: Game) {
     try {
       save({ games: [game, ...games.filter((g) => g.id !== game.id)].slice(0, v1Mode ? 100 : 30), ...(!v1Mode ? { draft: undefined } : {}) });
+      if (v1Mode) setFound(game);
       router.push("/create/moment/" + game.id);
     } catch (e) {
       setError(errorMessage(e));
     }
   }
-  const headers = found && readGame(found.pgn).headers;
+  const headers = !v1Mode && found && readGame(found.pgn).headers;
   return (
     <Flow back={returnHref}>
       <h1 className="title">
@@ -104,6 +122,7 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
             type="button"
             role="tab"
             aria-selected={tab === s}
+            disabled={busy || (v1Mode && !!found)}
             onClick={() => switchTab(s)}
           >
             {sourceName[s]}
@@ -118,7 +137,7 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
           if (!busy && !found) void lookup();
         }}
       >
-        <fieldset className="space-y-4" disabled={busy}>
+        <fieldset className="space-y-4" disabled={busy || (v1Mode && !!found)}>
           {tab === "link" && (
             <label className="block">
               <span className="eyebrow">Game link</span>
@@ -213,14 +232,13 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
             </details>
           )}
         </fieldset>
-        {found && headers && (
+        {!v1Mode && found && headers && (
           <section className="card card-info space-y-3">
             <p className="eyebrow">Game found · {headers.Result || "Finished"}</p>
             <h2 className="text-xl font-extrabold">
-              {v1Mode ? "You played " + found.side : "Which side did you play?"}
+              Which side did you play?
             </h2>
-            {!v1Mode &&
-              (["white", "black"] as const).map((side) => (
+            {(["white", "black"] as const).map((side) => (
                 <button
                   type="button"
                   className="chip w-full"
@@ -235,13 +253,13 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
         )}
         <Feedback error={error} />
         <div className="foot">
-          {found ? (
+          {found && !v1Mode ? (
             <Button onClick={() => pick(found)}>
               Pick a position <span aria-hidden>→</span>
             </Button>
           ) : (
-            <Button type="submit" disabled={busy}>
-              {busy ? "Looking up games…" : isName ? "Import games" : tab === "link" ? "Load game" : "Check PGN"}
+            <Button type="submit" disabled={busy || !!found}>
+              {found ? "Opening position picker…" : busy ? "Looking up games…" : isName ? "Import games" : tab === "link" ? "Load game" : v1Mode ? "Import PGN" : "Check PGN"}
             </Button>
           )}
         </div>

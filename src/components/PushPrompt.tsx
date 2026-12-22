@@ -65,7 +65,7 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
   if (!pushKey || !user || !ctx || hidden || !state) return null;
   if (state === "subscribed" || state === "unsupported" || state === "ios-too-old")
     return null;
-  if ((context !== "sent" || state === "denied" || state === "install") && promptSnoozed())
+  if (state !== "enabled" && promptSnoozed())
     return null;
   const later = (
     <button

@@ -28,9 +28,11 @@ function Home({owner,handle}:{owner:string;handle:string}) {
   const app=useApp();
   const {waiting,replies}=useMemo(()=>homeActions(app,app.sent),[app]);
   const [following,setFollowing]=useState<PublicPosition[]>();
+  const quiet=!waiting.length&&!replies.length;
   // A small public preview below your private actions. Same scoped public-feed
   // endpoint and cards as Discover; never fetch recipient details or solutions.
   useEffect(()=>{
+    if (!quiet) return; // private actions take precedence; Discover remains available
     let active=true, controller:AbortController|undefined;
     const load=async()=>{
       if(controller||document.hidden)return;
@@ -45,9 +47,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
     const timer=window.setInterval(load,60_000);
     window.addEventListener("focus",load);
     return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener("focus",load);};
-  },[owner]);
+  },[owner,quiet]);
   const next=firstShareStep(app.sent,app.games.length,app.deliveries.some(d=>d.played));
-  const quiet=!waiting.length&&!replies.length;
   const pendingIds=new Set(waiting.map(d=>d.challenge));
   const followPositions=following?.filter(p=>!p.own&&!p.played&&!pendingIds.has(p.id)&&!app.deliveries.some(d=>d.challenge===p.id&&d.played)).slice(0,2);
   return <PhoneShell className="wide">
@@ -83,18 +84,17 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
-          <PuzzleShelf dailyOnly/>
-          <MomentRecommendations limit={1}/>
-          {!app.user?.chesscom&&!app.user?.lichess&&(!quiet||next.kind==="caught-up")&&<Link href="/profile/edit" className="home-connect">
+          {quiet && <><PuzzleShelf dailyOnly/><MomentRecommendations limit={1}/></>}
+          {quiet&&!app.user?.chesscom&&!app.user?.lichess&&next.kind==="caught-up"&&<Link href="/profile/edit" className="home-connect">
             <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>
           </Link>}
-          {followPositions && followPositions.length>0&&<section className="home-section home-follow" aria-label="From players you follow">
+          {quiet && followPositions && followPositions.length>0&&<section className="home-section home-follow" aria-label="From players you follow">
             <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
           </section>}
         </div>
         <aside className="home-secondary">
-          <WeeklyRecap owner={owner} handle={handle}/>
+          <WeeklyRecap owner={owner} handle={handle} compact={!quiet}/>
         </aside>
       </div>
     </main>

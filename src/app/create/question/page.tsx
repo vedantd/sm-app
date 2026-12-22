@@ -1,11 +1,11 @@
 "use client";
-import { TAGLINE } from "@/lib/copy";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Feedback, Flow, Notice } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
+import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 import { lineFrom } from "@/lib/engine";
 import type { ChallengeMode } from "@/lib/mock-data";
 import { readGame } from "@/lib/chess-utils";
@@ -24,10 +24,16 @@ export default function QuestionPage() {
   const mode: ChallengeMode = engineReady ? chosenMode : "move";
   const [intended, setIntended] = useState<string[]>(draft?.intendedLine || []);
   const [editingLine, setEditingLine] = useState(false);
+  // Existing or suggested context is visible for review; empty optional fields
+  // are tucked away by default rather than competing with the question.
+  const [contextOpen, setContextOpen] = useState(!!(draft?.note?.trim() || draft?.intendedLine?.length || draft?.includeLink));
   const boardRef = useRef<HTMLDivElement>(null);
-  const [preview, setPreview] = useState(false),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  useEffect(() => {
+    if (editingLine && window.matchMedia("(max-width:819px)").matches)
+      boardRef.current?.scrollIntoView({block:"start", behavior:"smooth"});
+  }, [editingLine]);
   if (!draft)
     return (
       <Notice
@@ -39,6 +45,7 @@ export default function QuestionPage() {
   const m = readGame(draft.game.pgn).moves[draft.plyIndex];
   const next = { ...draft, question, note, includeLink, challengeMode: mode, intendedLine: intended };
   const line = lineFrom(m.before, intended, 12);
+  const contextSummary = [note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
   function edit() {
     try {
       save({ draft: next });
@@ -66,88 +73,87 @@ export default function QuestionPage() {
   return (
     <Flow
       board={
-        <div ref={boardRef} className={preview ? "" : "desktop-position"}>
-          <ChessBoard fen={editingLine && !preview ? line.moves.at(-1)?.after || m.before : m.before} orientation={m.color}
-            interactive={editingLine && !preview && intended.length < 12 && !line.end}
-            readOnly={!editingLine || preview || intended.length >= 12 || !!line.end}
+        <div ref={boardRef} className={editingLine ? undefined : "desktop-position"}>
+          <ChessBoard fen={editingLine ? line.moves.at(-1)?.after || m.before : m.before} orientation={m.color}
+            interactive={editingLine && intended.length < 12 && !line.end}
+            readOnly={!editingLine || intended.length >= 12 || !!line.end}
             onMoveSelect={move => setIntended(old => [...old, move.uci])} />
-          {editingLine && !preview ? <div className="card card-info mt-2 space-y-2">
+          {editingLine ? <div className="card card-info mt-2 space-y-2">
             <strong>Record your intended line</strong>
             <p className="sub">Play both sides. This stays hidden until friends submit.</p>
             <p className="font-mono text-sm break-words">{line.moves.map(x => x.san).join(" ") || "No moves yet"}</p>
-            <div className="flex gap-2"><button className="chip" disabled={!intended.length} onClick={() => setIntended(old => old.slice(0, -1))}>Undo</button><button className="chip" onClick={() => setEditingLine(false)}>Done</button></div>
+            <div className="flex flex-wrap gap-2">
+              <button className="chip" disabled={!intended.length} onClick={() => setIntended(old => old.slice(0, -1))}>Undo</button>
+              {intended.length > 0 && <button className="chip" onClick={() => setIntended([])}>Clear</button>}
+              <button className="chip" onClick={() => setEditingLine(false)}>Done</button>
+            </div>
           </div> : <MoveMeta sideToMove={m.color} moveNumber={m.number} />}
         </div>
       }
       heading={
-        preview ? (
-          <>
-            <p className="eyebrow">Friend’s view · Preview</p>
-            <h1 className="text-3xl font-extrabold leading-tight">
-              {question.trim() || "What would you play?"}
-            </h1>
-          </>
-        ) : (
-          <h1 className="title">
-            Ask <em>something.</em>
-          </h1>
-        )
+        <h1 className="title">
+          Ask <em>something.</em>
+        </h1>
       }
     >
-      {preview ? (
-        <p className="sub">{mode === "engine" ? "Find a move and continue against strong defense." : TAGLINE}</p>
-      ) : (
-        <>
-          <div className="card card-info flex items-center justify-between">
-            <div>
-              <p className="eyebrow">{draft.game.side} to move</p>
-              <strong>Before {m.label}</strong>
-            </div>
-            <button className="chip" onClick={edit}>
-              Edit position
+      <div className="question-position-row">
+        <div className="flex min-w-0 items-center gap-2">
+          {!editingLine && <div className="mobile-only question-mini"><PositionThumbnail fen={m.before} orientation={m.color}/></div>}
+          <span className="sub">Before <strong>{m.label}</strong>{!editingLine && <small className="mobile-only block">{m.color === "w" ? "White to move" : "Black to move"}</small>}</span>
+        </div>
+        <button className="chip" onClick={edit}>Edit position</button>
+      </div>
+      <label>
+        <span className="eyebrow">Question · {question.length}/80</span>
+        <textarea
+          className="field h-20 resize-none"
+          maxLength={80}
+          placeholder="What would you play?"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+      </label>
+      <details className="question-ideas">
+        <summary>Question ideas</summary>
+        <div className="prompts flex flex-wrap gap-2">
+          {[
+            ...new Set([
+              ...(draft.suggested ? [draft.suggested.question] : []),
+              "What did I miss?",
+              "Would you risk it?",
+              "Can you defend this?",
+              "What’s your plan?",
+            ]),
+          ].map((t) => (
+            <button
+              className="chip"
+              aria-pressed={question === t}
+              key={t}
+              onClick={() => setQuestion(t)}
+            >
+              {t}
             </button>
-          </div>
-          {v1Mode && <section className="space-y-2" aria-label="Challenge format">
-            <p className="eyebrow">How should friends respond?</p>
-            <button type="button" className={"card w-full text-left " + (mode === "move" ? "!bg-lime" : "")} aria-pressed={mode === "move"} onClick={() => setMode("move")}>
-              <strong>Find the move</strong><p className="sub">One move, then compare.</p>
-            </button>
-            {engineReady && <button type="button" className={"card w-full text-left " + (mode === "engine" ? "!bg-lime" : "")} aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>
-              <strong>Prove your idea</strong><p className="sub">Up to three moves against Stockfish’s defense. Stop early if you like.</p>
-            </button>}
-            {mode === "engine" && <p className="sub">No hints, engine scores or takebacks during the challenge.</p>}
-            {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
-          </section>}
-          <label>
-            <span className="eyebrow">Question · {question.length}/80</span>
-            <textarea
-              className="field h-20 resize-none"
-              maxLength={80}
-              placeholder="What would you play?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-            />
-          </label>
-          <div className="prompts flex flex-wrap gap-2">
-            {[
-              ...new Set([
-                ...(draft.suggested ? [draft.suggested.question] : []),
-                "What did I miss?",
-                "Would you risk it?",
-                "Can you defend this?",
-                "What’s your plan?",
-              ]),
-            ].map((t) => (
-              <button
-                className="chip"
-                aria-pressed={question === t}
-                key={t}
-                onClick={() => setQuestion(t)}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          ))}
+        </div>
+      </details>
+      {v1Mode && <section className="space-y-2" aria-label="Challenge format">
+        <p className="eyebrow">How should friends respond?</p>
+        <div className="question-format">
+          <button type="button" aria-pressed={mode === "move"} onClick={() => setMode("move")}>Find the move</button>
+          {engineReady && <button type="button" aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>Prove your idea</button>}
+        </div>
+        <p className="sub">{mode === "engine" ? "Up to three moves against Stockfish’s defense. No hints or takebacks; friends can stop early." : "One move, then compare."}</p>
+        {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
+      </section>}
+      <section className="reveal-more question-context" aria-label="Optional context">
+        <button type="button" className="question-context-toggle" aria-expanded={contextOpen} aria-controls="question-context-fields" onClick={() => setContextOpen(v => !v)}>
+          <span className="min-w-0">
+            <strong>{contextSummary ? "Edit context" : "Add context"}</strong>
+            <small>{contextSummary || "Optional · revealed after they play"}</small>
+          </span>
+          <span aria-hidden="true">{contextOpen ? "−" : "+"}</span>
+        </button>
+        <div id="question-context-fields" hidden={!contextOpen} className="question-context-fields">
           <label>
             <span className="eyebrow">What were you thinking? Shown after they play · optional</span>
             <textarea
@@ -166,10 +172,11 @@ export default function QuestionPage() {
               Suggested: “{draft.suggested.note}”
             </button>
           )}
-          {v1Mode && <div className="card space-y-2">
+          {v1Mode && !editingLine && <div className="card space-y-2">
             <strong>Your intended continuation <span className="sub">· optional</span></strong>
             {intended.length > 0 && <p className="font-mono text-sm">{line.moves.map(x => x.san).join(" ")}</p>}
-            <div className="flex gap-2 flex-wrap"><button className="chip" onClick={() => {setEditingLine(v => !v); if (!editingLine && window.matchMedia("(max-width:899px)").matches) boardRef.current?.scrollIntoView({block:"start",behavior:"smooth"});}}>{editingLine ? "Done editing" : intended.length ? "Edit line" : "+ Record line"}</button>
+            <div className="flex gap-2 flex-wrap">
+              <button className="chip" onClick={() => setEditingLine(true)}>{intended.length ? "Edit line" : "+ Record line"}</button>
               {intended.length > 0 && <button className="chip" onClick={() => setIntended([])}>Clear</button>}
             </div>
           </div>}
@@ -184,18 +191,14 @@ export default function QuestionPage() {
               Show the original game and player names after they play
             </label>
           )}
-        </>
-      )}
+        </div>
+      </section>
       <Feedback error={error} />
-      <div className="question-actions flex flex-col gap-4">
-        <Button variant="secondary" onClick={() => setPreview(!preview)}>
-          {preview ? "Edit question" : "Preview"}
-        </Button>
+      <div className={"question-actions" + (editingLine ? " is-recording" : "")}>
         <Button disabled={busy} onClick={create}>
-          {busy ? "Saving…" : <>Continue <span aria-hidden>→</span></>}
+          {busy ? "Saving…" : <>Continue to sharing <span aria-hidden>→</span></>}
         </Button>
       </div>
-      <p className="sub text-center">Next, choose friends or a group, or share a link.</p>
     </Flow>
   );
 }

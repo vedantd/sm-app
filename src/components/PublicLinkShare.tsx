@@ -90,32 +90,27 @@ export function PublicLinkShare({
   return (
     <div className="space-y-3">
       <CopyField label="Share link" value={link} copyValue={withSource(link, "copy")} />
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={() => void shareLink()}>
-          Share link
-        </Button>
-        <Button variant="secondary" disabled={preparing} onClick={() => void shareImage()}>
-          {preparing ? "Making image…" : "Share as image"}
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-2" aria-label="Share to an app">
-        <a className="chip" rel="noreferrer" target="_blank" href={targets.wa}>
-          WhatsApp
-        </a>
-        <a className="chip" href={targets.sms}>
-          Messages
-        </a>
-        <a className="chip" rel="noreferrer" target="_blank" href={targets.x}>
-          X
-        </a>
-        <a className="chip" rel="noreferrer" target="_blank" href={targets.tg}>
-          Telegram
-        </a>
-        <a className="chip" href={targets.mail}>
-          Email
-        </a>
-      </div>
-      <p className="sub text-xs">Instagram and Snapchat: use Share as image, then add the link with a Link sticker.</p>
+      <a className="chip public-whatsapp" rel="noreferrer" target="_blank" href={targets.wa}>
+        WhatsApp
+      </a>
+      <details className="reveal-more">
+        <summary>More sharing options</summary>
+        <div className="reveal-more-body">
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => void shareLink()}>Share link</Button>
+            <Button variant="secondary" disabled={preparing} onClick={() => void shareImage()}>
+              {preparing ? "Making image…" : "Share as image"}
+            </Button>
+          </div>
+          <div className="flex flex-wrap gap-2" aria-label="Share to an app">
+            <a className="chip" href={targets.sms}>Messages</a>
+            <a className="chip" rel="noreferrer" target="_blank" href={targets.x}>X</a>
+            <a className="chip" rel="noreferrer" target="_blank" href={targets.tg}>Telegram</a>
+            <a className="chip" href={targets.mail}>Email</a>
+          </div>
+          <p className="sub text-xs">Instagram and Snapchat: use Share as image, then add the link with a Link sticker.</p>
+        </div>
+      </details>
       {status && (
         <p className="sub" role="status">
           {status}

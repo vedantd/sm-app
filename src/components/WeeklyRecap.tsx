@@ -47,7 +47,8 @@ async function recapFile(r: Recap, handle: string): Promise<File> {
   return new File([blob],"samemove-weekly-recap.png",{type:"image/png"});
 }
 
-export function WeeklyRecap({ owner, handle }: { owner: string; handle: string }) {
+export function WeeklyRecap({ owner, handle, compact = false }: { owner: string; handle: string; compact?: boolean }) {
+  const [expanded,setExpanded]=useState(false);
   const [state,setState]=useState<{owner:string;recap:Recap}>();
   const [preview,setPreview]=useState(false);
   const [file,setFile]=useState<File>();
@@ -95,7 +96,13 @@ export function WeeklyRecap({ owner, handle }: { owner: string; handle: string }
       catch(e){if(!(e instanceof Error&&e.name==="AbortError"))setNotice("Sharing didn't open. You can save the image instead.");}
     }else download();
   }
+  if(compact && !expanded && !preview) return <section className="home-recap-compact" aria-label="Your weekly recap">
+    <button type="button" onClick={()=>setExpanded(true)}>
+      <strong>My week in chess</strong><span>View recap →</span>
+    </button>
+  </section>;
   return <section className="home-recap" aria-label="Your weekly recap">
+    {compact && !preview && <button className="text-sm font-bold underline self-end" onClick={()=>setExpanded(false)}>Hide recap</button>}
     <header className="home-recap-head"><div><h2>My week in chess</h2><p>Last 7 days · {range(displayed)}</p></div><span aria-hidden>♟</span></header>
     <div className="home-recap-stats">
       {recapMetrics(displayed).map((m,i)=><div className={"home-recap-stat stat-"+i} key={m.label}><strong>{m.value.toLocaleString()}</strong><span>{m.label}</span></div>)}

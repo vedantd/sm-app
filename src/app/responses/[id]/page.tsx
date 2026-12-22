@@ -341,64 +341,65 @@ function Results({
             </section>
           </div>
         </div>
-        {!sample && <div className="results-detail-grid followup-audience">
+        {!sample && (results.waiting.length > 0 || results.unavailablePlayers.length > 0) && (
           <WaitingList results={results} c={c}/>
-          <SharedWith results={results} linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined} stats={c.linkStats}/>
-        </div>}
+        )}
         {sample ? (
           <Button href="/games" className="!w-auto self-start">
             Pick your own game
           </Button>
-        ) : !results.closed ? (
-          <section className="result-management space-y-4">
-            <ListingControl key={c.token} challenge={c} />
-            {confirm ? (
-              <div className="card card-error space-y-3">
-                <h2 className="font-extrabold text-lg">
-                  {confirm === "close"
-                    ? "Close this position?"
-                    : "Disable the invitation link?"}
-                </h2>
-                <p className="sub">
-                  {confirm === "close"
-                    ? "No one new can play. Moves already played stay visible."
-                    : "The share link stops working. Friends and groups you sent it to can still play."}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    disabled={busy}
-                    className="!w-auto"
-                    onClick={() => void changeAvailability()}
-                  >
-                    {busy ? "Updating…" : "Confirm"}
-                  </Button>
-                  <button
-                    className="chip"
-                    onClick={() => setConfirm(null)}
-                    disabled={busy}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-3">
-                {results.openLink && (
-                  <button className="chip" onClick={() => setConfirm("revoke")}>
-                    Disable link
-                  </button>
-                )}
-                <button className="chip" onClick={() => setConfirm("close")}>
-                  Close position
-                </button>
-              </div>
-            )}
-          </section>
         ) : (
-          <p className="sub">
-            This position is closed to new attempts. Existing responses remain
-            available.
-          </p>
+          <details className="reveal-more result-management">
+            <summary>Manage position</summary>
+            <div className="reveal-more-body">
+              <SharedWith results={results} linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined} stats={c.linkStats}/>
+              {!results.closed && <>
+                <ListingControl key={c.token} challenge={c} />
+                {confirm ? (
+                  <div className="card card-error space-y-3">
+                    <h2 className="font-extrabold text-lg">
+                      {confirm === "close"
+                        ? "Close this position?"
+                        : "Disable the invitation link?"}
+                    </h2>
+                    <p className="sub">
+                      {confirm === "close"
+                        ? "No one new can play. Moves already played stay visible."
+                        : "The share link stops working. Friends and groups you sent it to can still play."}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={busy}
+                        className="!w-auto"
+                        onClick={() => void changeAvailability()}
+                      >
+                        {busy ? "Updating…" : "Confirm"}
+                      </Button>
+                      <button
+                        className="chip"
+                        onClick={() => setConfirm(null)}
+                        disabled={busy}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {results.openLink && (
+                      <button className="chip" onClick={() => setConfirm("revoke")}>
+                        Disable link
+                      </button>
+                    )}
+                    <button className="chip" onClick={() => setConfirm("close")}>
+                      Close position
+                    </button>
+                  </div>
+                )}
+              </>}
+              {results.closed && <p className="sub">This position is closed to new attempts. Existing responses remain available.</p>}
+            </div>
+          </details>
         )}
       </main>
       <BottomNav />

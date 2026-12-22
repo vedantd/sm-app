@@ -10,7 +10,6 @@ import { Feedback } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { v1Mode,v1Request } from "@/lib/api/compat";
 import type { ChallengeView } from "@/lib/social-types";
-import { groupResponses } from "@/lib/line-results";
 import { positionResults, resultStatus } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
 import { ResultStatusPill } from "@/components/ResultStatus";
@@ -104,7 +103,6 @@ export default function Responses() {
         {visible.length > 0 ? (
           <div className="results-grid">
             {visible.map(({ c, results: r }) => {
-              const known = r.responses.length + r.waiting.length;
               const destinationNames = r.destinations
                 .filter((d) => d.kind !== "link")
                 .map((d) => d.name);
@@ -112,78 +110,27 @@ export default function Responses() {
               return (
                 <article className="position-card" key={c.token}>
                   <Link className="position-card-details" href={"/responses/" + c.token}>
-                  <div className="position-card-top">
-                    <div className="flex flex-wrap gap-1">
-                      <ResultStatusPill status={status} label={status === "new" ? r.unread + " new" : status === "waiting" ? "Waiting" : undefined} />
-                      {status === "closed" && r.unread > 0 && <ResultStatusPill status="new" label={r.unread + " new"} />}
+                    <div className="position-card-top">
+                      <ResultStatusPill status={status} label={status === "new" ? r.unread + " new" : status === "waiting" ? r.waiting.length + " waiting" : undefined} />
+                      <time>{resultDate(r.lastShared || c.createdAt || 0)}</time>
                     </div>
-                    <time>{resultDate(r.lastShared || c.createdAt || 0)}</time>
-                  </div>
-                  <div className="position-card-main">
-                    <PositionThumbnail fen={c.fen} orientation={c.sideToMove} />
-                    <div className="min-w-0">
-                      <p className="position-meta">
-                        Move {c.moveNumber} ·{" "}
-                        {c.sideToMove === "w" ? "White" : "Black"}
-                      </p>
-                      <h2>{c.question}</h2>
-                      {c.challengeMode === "engine" && <p className="position-meta">Prove your idea · {groupResponses(c.replies,"moves").length} first moves</p>}
-                      <p className="position-meta">
-                        {r.closed
-                          ? "Closed"
-                          : destinationNames.join(", ") ||
-                            (r.openLink
-                              ? "Share link"
-                              : r.notShared
-                                ? "Ready to share"
-                                : "Sent")}
-                        {r.openLink && destinationNames.length ? " · Link" : ""}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="position-card-progress">
-                    <div>
-                      <strong>{r.responses.length}</strong>{" "}
-                      {c.challengeMode === "engine" ? (r.responses.length === 1 ? "response" : "responses") : (r.responses.length === 1 ? "move" : "moves")} received{" "}
-                      {r.waiting.length > 0 && (
-                        <span className="result-waiting-text">· {r.waiting.length} waiting</span>
-                      )}
-                    </div>
-                    {known > 0 && (
-                      <div
-                        className={"position-progress-track " + (r.closed ? "is-closed" : r.waiting.length ? "is-waiting" : "")}
-                        aria-label={
-                          r.responses.length +
-                          " of " +
-                          known +
-                          " friends played"
-                        }
-                      >
-                        <div
-                          style={{
-                            width: (100 * r.responses.length) / known + "%",
-                          }}
-                        />
+                    <div className="position-card-main">
+                      <PositionThumbnail fen={c.fen} orientation={c.sideToMove} />
+                      <div className="min-w-0 flex-1">
+                        <p className="position-meta">Move {c.moveNumber} · {c.sideToMove === "w" ? "White" : "Black"}{c.challengeMode === "engine" ? " · Line challenge" : ""}</p>
+                        <h2 className="break-words">{c.question}</h2>
+                        {(destinationNames.length > 0 || c.publicListed || r.openLink) && (
+                          <p className="position-meta truncate">
+                            {[...destinationNames, ...(c.publicListed ? ["Public profile"] : r.openLink ? ["Link"] : [])].join(" · ")}
+                          </p>
+                        )}
+                        <p className="position-card-count">
+                          <strong>{r.responses.length}</strong> {r.responses.length === 1 ? "response" : "responses"}
+                          {status !== "waiting" && !r.closed && r.waiting.length > 0 && <span className="result-waiting-text"> · {r.waiting.length} waiting</span>}
+                          {r.closed && r.unread > 0 && <span> · {r.unread} new</span>}
+                        </p>
                       </div>
-                    )}
-                    <div className="position-card-footer">
-                      <span>
-                        {r.responses.length
-                          ? r.matched +
-                            " same move · " +
-                            (r.responses.length - r.matched) +
-                            " different"
-                          : r.notShared
-                            ? "Not sent yet"
-                            : r.openLink && !known
-                              ? "Waiting for someone to open the link"
-                              : "No moves yet"}
-                      </span>
-                      <strong>
-                        {r.notShared ? "View position" : "See results"}
-                      </strong>
                     </div>
-                  </div>
                   </Link>
                   {!r.closed && <div className="position-card-actions">
                     <Link className="position-card-share h-10 w-10 justify-center !p-0" href={"/responses/" + c.token + "/share"} title={r.notShared ? "Share" : "Share again"} aria-label={(r.notShared ? "Share" : "Share again") + ": " + c.question}>

@@ -61,7 +61,6 @@ export function WaitingList({ results, c }: { results: Results; c?: ChallengeVie
           <ResultStatusPill status={p.status === "opened" ? "seen" : "waiting"} />
         </div>
       ))}
-      {!results.waiting.length && <p className="sub">No one waiting.</p>}
       {results.unavailablePlayers.length > 0 && (
         <details>
           <summary className="text-sm font-bold">
