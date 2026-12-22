@@ -382,6 +382,7 @@ async def edit_profile(body: ProfileBody, request: Request, db: AsyncSession = D
                 if record.username != value:
                     record.username = value
                     record.moment_sync_after = None
+                    record.moment_sync_version = None
             else:
                 db.add(ChessHandle(user_id=user.id, provider=provider, username=value))
     try:

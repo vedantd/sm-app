@@ -109,17 +109,79 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
         assert len((await a.get("/api/v1/games")).json()["games"]) == 1
         assert (await a.post("/api/v1/moments/dismiss",json={"gameId": gid, "index": 0})).status_code == 204
         assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": []}
+        # On a version upgrade, the old scan is hidden, but becomes a
+        # priority claim even with a normal six-hour sync scheduled.
+        version = moments.VERSION
+        monkeypatch.setattr(moments, "VERSION", version + 1)
+        assert (await a.get("/api/v1/moments")).json() == {"ready": False, "moments": []}
+        # A newly linked, due account must wait behind the stale scan.
+        assert (await b.patch("/api/v1/me", json={"lichess": "bob"})).status_code == 200
+        catchup = await moments.claim_handle(app.state.sessions)
+        assert catchup and catchup[0] == uid
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid)
+                             .values(moment_sync_after=now()+timedelta(days=1)))
+            await db.commit()
+        assert await moments.claim_handle(app.state.sessions) is None
+        await moments.refresh_handle(app.state.sessions, app.state.config, catchup, app.state.engine)
+        assert calls == ["w", "w"]
+        assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": []}
+        async with app.state.sessions() as db:
+            scan_row = await db.get(GameMomentScan, uuid.UUID(gid))
+            assert scan_row.version == version + 1
+            assert scan_row.suggestions[0]["dismissed"] is True
+
+        # A stale scan could remain outside the provider's three recent
+        # games. Catch-up must not cause repeated early claims.
+        async def empty_fetch(*args):
+            return [], [], None
+
+        monkeypatch.setattr(moments, "VERSION", version + 2)
+        monkeypatch.setattr(moments, "chesscom_import", empty_fetch)
+        # A near-future reservation may be an active lease: don't steal it.
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id == uid)
+                             .values(moment_sync_after=now()+moments.LEASE))
+            await db.commit()
+        assert await moments.claim_handle(app.state.sessions) is None
+        # An ordinary future sync should be claimed early exactly once.
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id == uid)
+                             .values(moment_sync_after=now()+moments.SYNC_INTERVAL))
+            await db.commit()
+        catchup = await moments.claim_handle(app.state.sessions)
+        assert catchup and catchup[0] == uid
+        await moments.refresh_handle(app.state.sessions, app.state.config, catchup, app.state.engine)
+        assert await moments.claim_handle(app.state.sessions) is None
+        # Due refresh can still process the old game and carry its dismissal.
+        monkeypatch.setattr(moments, "chesscom_import", fetch)
+        await moments.refresh_handle(app.state.sessions, app.state.config, await due(), app.state.engine)
+        assert calls == ["w", "w", "w"]
+        assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": []}
+
         # Hidden games never reappear as part of automatic sync.
         assert (await a.delete("/api/v1/games/" + gid)).status_code == 204
         await moments.refresh_handle(app.state.sessions, app.state.config, await due(), app.state.engine)
         assert (await a.get("/api/v1/games")).json()["games"] == []
-        assert calls == ["w"]
+        assert calls == ["w", "w", "w"]
         # Discard a result if a user unlinks or changes their handle during I/O.
         old = await due()
         assert (await a.patch("/api/v1/me",json={"chesscom": "another"})).status_code == 200
         await moments.refresh_handle(app.state.sessions, app.state.config, old, app.state.engine)
         assert (await a.get("/api/v1/moments")).json()["moments"] == []
         async with app.state.sessions() as db:
-            assert (await db.get(ChessHandle, (uid, "chesscom"))).moment_sync_after is None
+            handle = await db.get(ChessHandle, (uid, "chesscom"))
+            assert handle.moment_sync_after is None
+            assert handle.moment_sync_version is None
             assert (await db.get(GameMomentScan, uuid.UUID(gid))) is not None
             assert (await db.get(Game, uuid.UUID(gid))).hidden_at is not None
+
+
+def test_dismissal_survives_missing_and_returning_suggestions():
+    saved = [{"index": 2, "impact": 90, "dismissed": True}, {"index": 4, "impact": 80}]
+    absent = moments.carry_dismissals(saved, [{"index": 6, "impact": 99}])
+    assert moments.visible_suggestions(absent) == [{"index": 6, "impact": 99}]
+    returned = moments.carry_dismissals(absent, [{"index": 2, "impact": 95}, {"index": 4, "impact": 60}])
+    assert returned[0] == {"index": 2, "impact": 95, "dismissed": True}
+    assert moments.visible_suggestions(returned) == [{"index": 4, "impact": 60}]
+    assert moments.visible_suggestions(moments.carry_dismissals(saved, [])) == []

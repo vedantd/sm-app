@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, or_, select, text
+from sqlalchemy import and_, exists, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, now
@@ -29,19 +29,38 @@ async def claim_handle(sessions):
     async with sessions() as db:
         # Share the short write-lock ordering with authenticated API mutations.
         await db.execute(text("SELECT pg_advisory_xact_lock(72419701)"))
+        claimed_at = now()
+        stale = exists(select(GameMomentScan.game_id).join(Game, Game.id == GameMomentScan.game_id)
+                       .where(Game.owner_id == ChessHandle.user_id, Game.provider == ChessHandle.provider,
+                              Game.imported_for == ChessHandle.username, Game.hidden_at.is_(None),
+                              Game.source_verified.is_(True), GameMomentScan.version < VERSION)
+                       .correlate(ChessHandle))
+        # Give an account one immediate catch-up claim per scanner version.
+        # Even historical scans outside the provider's recent-game window
+        # won't trigger another early claim once this version was attempted.
+        catchup = and_(stale, or_(ChessHandle.moment_sync_version.is_(None),
+                                  ChessHandle.moment_sync_version < VERSION))
+        due = or_(ChessHandle.moment_sync_after.is_(None), ChessHandle.moment_sync_after <= claimed_at)
+        # The same timestamp is used for scheduling and the worker lease.
+        # Never preempt anything within the lease window; those accounts
+        # become eligible normally within ten minutes.
+        early = and_(catchup, ChessHandle.moment_sync_after > claimed_at + LEASE)
         handle = await db.scalar(
             select(ChessHandle).join(User, User.id == ChessHandle.user_id)
             .where(User.status == "active", User.handle.is_not(None),
-                   or_(ChessHandle.moment_sync_after.is_(None), ChessHandle.moment_sync_after <= now()),
+                   or_(due, early),
                    exists(select(Session.id).where(Session.user_id == User.id, Session.revoked_at.is_(None),
-                          Session.expires_at > now(), Session.last_seen_at > now() - timedelta(days=7))))
-            .order_by(ChessHandle.moment_sync_after.asc().nulls_first(), ChessHandle.user_id, ChessHandle.provider)
+                          Session.expires_at > claimed_at, Session.last_seen_at > claimed_at - timedelta(days=7))))
+            .order_by(catchup.desc(), ChessHandle.moment_sync_after.asc().nulls_first(),
+                      ChessHandle.user_id, ChessHandle.provider)
             .limit(1).with_for_update(of=ChessHandle, skip_locked=True)
         )
         if not handle:
             return None
         lease = now() + LEASE
         handle.moment_sync_after = lease
+        if handle.moment_sync_version is None or handle.moment_sync_version < VERSION:
+            handle.moment_sync_version = VERSION
         claim = (handle.user_id, handle.provider, handle.username, lease)
         await db.commit()
         return claim
@@ -120,9 +139,10 @@ async def refresh_handle(sessions, config, claim, health):
                 if not existing:
                     db.add(GameMomentScan(game_id=gid, version=VERSION, scanned_at=now(), suggestions=suggestions))
                 elif existing.version != VERSION:
+                    suggestions = carry_dismissals(existing.suggestions, suggestions)
                     existing.version, existing.scanned_at, existing.suggestions = VERSION, now(), suggestions
                 await db.commit()
-                if suggestions:
+                if visible_suggestions(suggestions):
                     alert_games.append(gid)
         if alert_games:
             await send_moment_alert(sessions, config, claim, alert_games)
@@ -161,7 +181,7 @@ async def send_moment_alert(sessions, config, claim, game_ids):
         published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
             .where(Challenge.owner_id == uid, Challenge.game_id.in_(game_ids)))).all())
         if not any((game.id, item["index"]) not in published
-                   for game, scan in rows for item in scan.suggestions):
+                   for game, scan in rows for item in visible_suggestions(scan.suggestions)):
             return False
         subs = (await db.scalars(select(PushSubscription).where(PushSubscription.user_id == uid))).all()
         if not subs:
@@ -193,6 +213,20 @@ async def run_refresher(sessions, config, health):
         await asyncio.sleep(20)
 
 
+def visible_suggestions(suggestions):
+    return [item for item in suggestions if not item.get("dismissed")]
+
+
+def carry_dismissals(previous, fresh):
+    """Keep dismissed ply indices even through versions that don't select them."""
+    dismissed = {item["index"]: item for item in previous if item.get("dismissed")}
+    seen = {item["index"] for item in fresh}
+    return [
+        {**item, "dismissed": True} if item["index"] in dismissed else item
+        for item in fresh
+    ] + [item for index, item in dismissed.items() if index not in seen]
+
+
 def owner_games(uid):
     return (
         select(Game, GameMomentScan).select_from(Game)
@@ -220,7 +254,7 @@ async def list_moments(request: Request, gameId: UUID | None = None, db: AsyncSe
                            .where(Challenge.owner_id == user.id, Challenge.game_id.in_([g.id for g, _ in rows])))).all())
     items = []
     for game, scan in rows:
-        for item in scan.suggestions:
+        for item in visible_suggestions(scan.suggestions):
             if (game.id, item["index"]) in published:
                 continue
             opponent = game.black_name if game.selected_side == "w" else game.white_name
@@ -243,6 +277,9 @@ async def dismiss_moment(body: DismissBody, request: Request, db: AsyncSession =
     if not row:
         fail(404, "NOT_FOUND")
     _, scan = row
-    scan.suggestions = [item for item in scan.suggestions if item["index"] != body.index]
+    scan.suggestions = [
+        {**item, "dismissed": True} if item["index"] == body.index else item
+        for item in scan.suggestions
+    ]
     await db.commit()
     return Response(status_code=204)

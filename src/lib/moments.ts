@@ -118,16 +118,21 @@ export function suggestMoments(
     // Prefer same-position scores when the played move is in the MultiPV.
     const playedLine = top.find(x => x.uci === m.uci);
     const playedScore = playedLine ? scoreOf(playedLine) : after;
+    // A post-move mate score is White-relative and excludes the move just
+    // played. Translate it back to the root; a delivered mate is mate in one.
+    const afterMate = sign * (evals[m.index + 1].mate ?? 0);
+    const playedMate = playedLine ? playedLine.mate :
+      m.san.endsWith("#") ? 1 : afterMate > 0 ? afterMate + 1 : undefined;
     const drop = Math.max(0, winChance(best) - winChance(playedScore));
     const engineMove = top[0]?.uci === m.uci;
     const playedBest = engineMove || (!!top[0] && drop < 2);
     const gap = top[1] ? winChance(best) - winChance(scoreOf(top[1])) : 0;
     let tag: MomentTag | undefined,
       impact = 0;
-    if (top[0]?.mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedScore < 9000) {
+    if (top[0]?.mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && !(playedMate !== undefined && playedMate > 0)) {
       tag = "missedMate";
       impact = 90 + drop;
-    } else if (top[0].mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedScore >= 9000) {
+    } else if (top[0].mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedMate !== undefined && playedMate > 0 && playedMate <= 3) {
       tag = "foundMate";
       impact = 80 + top[0].mate;
     } else if (!engineMove && drop >= 25 && best >= -50 && playedScore < 250) {

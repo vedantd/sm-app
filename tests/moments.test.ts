@@ -162,3 +162,31 @@ test("quiet solution with a tempting losing material grab is a plausible decisio
   assert.equal(s.tag,"onlyMove");
   assert.equal(confirmMoment("onlyMove",moves[0],{engine:"test",depth:12,best:"e1e2",moves:top}),true);
 });
+
+
+test("found mate requires the played move to mate within three, even when not in MultiPV", () => {
+  // Mock shallow engine scores for the same non-mating move in both colors.
+  const fen = "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1";
+  for (const side of ["w", "b"] as const) {
+    const moves = lineMoments(side === "w" ? fen : "8/8/8/8/8/6k1/5q2/7K b - - 0 1",
+      [side === "w" ? "f7e7" : "f2e2"]);
+    const m = moves[0];
+    const best = {uci: side === "w" ? "f7f8" : "f2f1", san: "Qf8#", mate: 1};
+    const sign = side === "w" ? 1 : -1;
+    const testScore = (distance: number, inTop: boolean) => suggestMoments(
+      moves, side, [{mate: sign}, {mate: sign * (distance - 1)}],
+      new Map([[0, inTop ? [best, {uci: m.uci, san: m.san, mate: distance}] : [best]]]),
+    );
+    for (const inTop of [true, false]) {
+      assert.equal(testScore(3, inTop)[0]?.tag, "foundMate");
+      assert.deepEqual(testScore(4, inTop), []);
+      assert.deepEqual(testScore(5, inTop), []);
+    }
+    const confirmed = (distance: number) => confirmMoment("foundMate", m, {
+      engine: "test", depth: 12, best: best.uci,
+      moves: [best, {uci: m.uci, san: m.san, mate: distance}],
+    });
+    assert.equal(confirmed(3), true);
+    assert.equal(confirmed(4), false);
+  }
+});
