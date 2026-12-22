@@ -120,6 +120,12 @@ body {
   .share-option { @apply flex flex-col gap-3 rounded-2xl border-[2.5px] border-ink bg-white p-4 shadow-hard-sm; }
   .share-option.is-public { @apply bg-cream-soft; }
   .share-option-kicker { @apply mb-1 font-mono text-[11px] font-bold uppercase tracking-[.12em] text-ink/70; }
+  .share-recipient-list { @apply flex max-h-[21rem] min-w-0 flex-col gap-1 overflow-y-auto p-0.5; }
+  .share-recipient { @apply flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border-2 border-transparent px-2 py-2 transition hover:bg-cream; }
+  .share-recipient.is-selected { @apply border-ink bg-lime/40; }
+  .share-recipient:focus-within { @apply ring-2 ring-ink/50; }
+  .share-receipt { @apply w-full max-w-xl bg-lime/20; }
+  .share-receipt-check { @apply grid size-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-lime text-xl font-black; }
   .share-chosen { @apply flex min-w-0 flex-wrap items-center gap-2; }
   .share-chosen-chip { @apply inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border-2 border-ink bg-lime py-1 pl-3 pr-1.5 text-sm font-bold; }
   .share-chosen-chip button { @apply grid size-6 shrink-0 place-items-center rounded-full text-xs hover:bg-ink/10; }

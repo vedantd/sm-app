@@ -231,7 +231,50 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     const position={gameId:games[0].id,plyIndex:0,question:"Group puzzle",note:""};
     const draft=await api(0,"/draft",{...position,expectedRevision:0},"PUT");
     const {id:challenge}=await api(0,"/challenges",{...position,draftRevision:draft.revision},"POST","browser-group-"+gid);
-    await api(0,"/challenges/"+challenge+"/shares",{targetUserIds:[member.id],groupIds:[gid]});
+    // Recent destinations are suggestions, not a hidden preselection.
+    await a.evaluate(({ownerId, memberId, gid}) => localStorage.setItem(
+      "samemove-last-destination:"+ownerId, JSON.stringify({people:[memberId],groups:[gid]})
+    ), {ownerId:owner.id, memberId:member.id, gid});
+    await a.goto(origin+"/create/share?token="+challenge);
+    const picker=a.getByRole("region",{name:"Private sharing"});
+    const person=picker.getByRole("checkbox",{name:"@"+member.handle,exact:true});
+    const group=picker.getByRole("checkbox",{name:"Browser chess group (group)",exact:true});
+    await expect(person).not.toBeChecked();
+    await expect(group).not.toBeChecked();
+    await expect(picker.locator(".share-recipient")).toHaveCount(2);
+    await expect(picker.getByRole("button",{name:"Send position",exact:true})).toBeDisabled();
+    await expect(picker.getByText("Friend · Recent")).toBeVisible();
+    await person.check();
+    await picker.getByRole("searchbox").fill("chess group");
+    await expect(person).toHaveCount(0);
+    await group.check();
+    await picker.getByRole("searchbox").fill("no matching destinations");
+    await expect(picker.getByText("No matching friends or groups.")).toBeVisible();
+    await expect(picker.getByLabel("Selected recipients")).toContainText("2 selected");
+    await picker.getByRole("searchbox").fill("");
+    await a.screenshot({path:test.info().outputPath("desktop-unified-send-picker.png")});
+    // A rejected write preserves the selected recipients for an explicit retry.
+    const sendPath="**/api/v1/challenges/"+challenge+"/shares";
+    await a.route(sendPath, route=>route.fulfill({status:422,json:{detail:{code:"TOO_MANY_RECIPIENTS"}}}),{times:1});
+    await picker.getByRole("button",{name:"Send to 2 chats",exact:true}).click();
+    await expect(picker.getByText("Send to at most 100 people at once.")).toBeVisible();
+    await expect(person).toBeChecked();
+    await expect(group).toBeChecked();
+    await picker.getByRole("button",{name:"Send to 2 chats",exact:true}).click();
+    const receipt=a.getByRole("region",{name:"Send confirmation"});
+    await expect(receipt.getByRole("heading",{name:"Sent to 2 chats"})).toBeVisible();
+    await expect(receipt.getByText("@"+member.handle,{exact:true})).toBeVisible();
+    await expect(receipt.getByText("Browser chess group",{exact:true})).toBeVisible();
+    await expect(picker).toHaveCount(0);
+    await a.screenshot({path:test.info().outputPath("desktop-send-confirmation.png")});
+    await receipt.getByRole("button",{name:"Share again",exact:true}).click();
+    await expect(person).not.toBeChecked();
+    await expect(group).not.toBeChecked();
+    await expect(picker.getByText("Friend · Already shared")).toBeVisible();
+    await expect(picker.getByText("Group · Already shared")).toBeVisible();
+    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
+    await a.getByRole("link",{name:"Track results",exact:true}).click();
+    await expect(a).toHaveURL(origin+"/responses/"+challenge);
     await b.goto(origin+"/inbox");
     const list=b.getByRole("region",{name:"Inbox conversations"});
     await expect(list.getByRole("link",{name:/Browser chess group/})).toBeVisible();
@@ -346,8 +389,26 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const position={gameId:games[0].id,plyIndex:0,question:"Direct puzzle",note:""};
     const draft=await api(0,"/draft",{...position,expectedRevision:0},"PUT");
     const {id:challenge}=await api(0,"/challenges",{...position,draftRevision:draft.revision},"POST","browser-direct-"+friend.id);
-    const sent=await api(0,"/challenges/"+challenge+"/shares",{targetUserIds:[friend.id]});
-    expect(sent.alreadyPlayed).toEqual([]);
+    // A deliberate chat destination remains selected, but confirmation is
+    // still required. Use the mobile viewport for the sender too.
+    const sendPage=await contexts[0].newPage();
+    await sendPage.setViewportSize({width:390,height:844});
+    await sendPage.goto(origin+"/games?friend="+friend.id);
+    await expect(sendPage.getByText("Pick a moment to send to @"+friend.handle+".",{exact:false})).toBeVisible();
+    await expect.poll(()=>sendPage.evaluate(()=>sessionStorage.getItem("samemove-share-target"))).toContain(friend.id);
+    await sendPage.goto(origin+"/create/share?token="+challenge);
+    const target=sendPage.getByRole("checkbox",{name:"@"+friend.handle,exact:true});
+    await expect(target).toBeChecked();
+    await sendPage.screenshot({path:test.info().outputPath("mobile-unified-send-picker.png")});
+    expect(await sendPage.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await sendPage.getByRole("button",{name:"Send to @"+friend.handle,exact:true}).click();
+    const receipt=sendPage.getByRole("region",{name:"Send confirmation"});
+    await expect(receipt.getByRole("heading",{name:"Sent to @"+friend.handle,exact:true})).toBeVisible();
+    await expect(sendPage.getByRole("checkbox",{name:"@"+friend.handle,exact:true})).toHaveCount(0);
+    await sendPage.screenshot({path:test.info().outputPath("mobile-send-confirmation.png")});
+    await receipt.getByRole("link",{name:"Track results",exact:true}).click();
+    await expect(sendPage).toHaveURL(origin+"/responses/"+challenge);
+    await sendPage.close();
     const b=await contexts[1].newPage();
     await b.goto(origin+"/people");
     await b.getByRole("link",{name:"@"+sender.handle,exact:true}).click();
