@@ -14,7 +14,7 @@ import { confirmMoment, neutralPrompt, tagStyle, whyShare } from "@/lib/moments"
 import { useRecommendedMoments } from "@/lib/use-recommended-moments";
 import { useMoments } from "@/lib/use-moments";
 import { analyzePosition } from "@/lib/engine";
-import { formatScore } from "@/lib/grading";
+import { formatScore, whiteScore } from "@/lib/grading";
 import type { PositionEval } from "@/lib/mock-data";
 
 type Check = "checking" | "yes" | "no" | "failed";
@@ -224,8 +224,8 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
                 </span>
                 {!downgraded && <span className="block mb-1">{whyShare(s)}</span>}
                 {s.bestSan && s.bestSan !== moves[s.index].san
-                  ? `${s.bestSan} ${formatScore(s.best)} was available · ${moves[s.index].san} ${formatScore(s.played)}`
-                  : `${moves[s.index].san} keeps ${formatScore(s.played)}`}
+                  ? `${s.bestSan} ${formatScore(whiteScore(s.best, moves[s.index].color))} was available · ${moves[s.index].san} ${formatScore(whiteScore(s.played, moves[s.index].color))}`
+                  : `${moves[s.index].san} keeps ${formatScore(whiteScore(s.played, moves[s.index].color))}`}
                 <span className="text-ink/50">
                   {" · "}
                   {check === "yes"

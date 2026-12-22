@@ -19,7 +19,7 @@ export function Logo({
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-1.5 font-sans font-extrabold tracking-tight text-ink"
+      className="inline-flex items-center gap-1.5 font-brand font-extrabold tracking-tight text-ink"
     >
       <TwinRooks size={rook} />
       <span className={text}>SameMove</span>

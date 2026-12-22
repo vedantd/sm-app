@@ -1,4 +1,6 @@
 "use client";
+
+import { UiIcon } from "./UiIcon";
 /**
  * The one analysis board: a start position plus a linear move list with a
  * cursor, a live eval bar and the engine's top lines. Presets ("Your move",
@@ -256,11 +258,11 @@ export function AnalysisBoard({
             setPlayTo(target);
           }}
         >
-          {playing ? "❚❚ Pause" : "▶ Play"}
+          <UiIcon name={playing ? "pause" : "play"}/> {playing ? "Pause" : "Play"}
         </button>
         <button className="chip" aria-label="Next move" aria-keyshortcuts="ArrowRight" disabled={at >= last} onClick={() => go(at + 1)}>→</button>
         {!compact && <button className="chip" aria-label="Last move" disabled={at >= last} onClick={() => go(last)}>»</button>}
-        <button className="chip" aria-label="Flip board" onClick={() => setFlip((f) => !f)}>↕</button>
+        <button className="chip" aria-label="Flip board" onClick={() => setFlip((f) => !f)}><UiIcon name="flip"/></button>
         {!guided && <button className="chip" aria-pressed={engine} onClick={() => setEngine((e) => !e)}>{compact ? engine ? "Engine on" : "Engine off" : "Engine"}</button>}
         {menu}
       </div>
@@ -304,7 +306,7 @@ export function AnalysisBoard({
             </button>
           ))}
           <p className="analysis-status py-1">
-            <span>Stockfish · depth {live?.depth}</span>
+            <span>Depth {live?.depth} · + White / − Black</span>
             {!live?.done && <span className="animate-pulse">thinking…</span>}
           </p>
         </div>

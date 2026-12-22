@@ -853,6 +853,8 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await expect(b).toHaveURL(/\/reveal\//);
     const result = b.getByRole("region",{name:"Challenge analysis"});
     await expect(result.locator("[data-square]")).toHaveCount(64);
+    expect(await result.locator(".analysis-presets").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+    expect(await result.locator(".analysis-presets .chip").evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1))).toBeTruthy();
     const recs = b.getByRole("region",{name:"Recommended continuations"});
     await expect(recs.getByText(/^Depth /)).toBeVisible({timeout:25000});
     const stable = await recs.locator(".review-continuation").allTextContents();
@@ -910,6 +912,12 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await a.getByRole("button",{name:"Lines",exact:true}).click();
     await expect(a.getByText("e4 · Move only",{exact:true})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-track-lines.png")});
+    await a.setViewportSize({width:390,height:844});
+    await a.getByRole("button",{name:"People",exact:true}).click();
+    const row=a.locator(".result-person-row").first();
+    await expect(row.locator(".result-person-handle")).toContainText("@");
+    expect(await row.locator(".result-person-handle").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+    await a.screenshot({path:test.info().outputPath("mobile-track-people.png"),fullPage:true});
   } finally { for (const ctx of contexts) await ctx.close(); }
 });
 
@@ -976,4 +984,36 @@ test("named external circles, independent public publishing and scoped outcome",
     const publicPreview=await c.request.get(origin+"/api/v1/bootstrap?token="+pub.split("/").at(-1));
     expect(publicPreview.ok()).toBeTruthy();
   }finally{for(const context of contexts)await context.close().catch(()=>{});}
+});
+
+test("phase 1: responsive import tabs, active own-profile navigation and desktop home", async ({browser}) => {
+  const data = JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!, "utf8")) as {accounts:{token:string;handle:string}[]};
+  const account = data.accounts[10];
+  const ctx = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try {
+    await ctx.addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    const p = await ctx.newPage();
+    for (const width of [320,390,430]) {
+      await p.setViewportSize({width,height:844});
+      await p.goto(origin+"/create/import?source=pgn");
+      const tabs=p.getByRole("tablist",{name:"Import from"});
+      await expect(tabs.getByRole("tab",{name:"PGN"})).toBeVisible();
+      expect(await tabs.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBeTruthy();
+      expect(await tabs.getByRole("tab").evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1))).toBeTruthy();
+      expect(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+    }
+    await p.goto(origin+"/u/"+account.handle);
+    await expect(p.getByRole("heading",{name:"@"+account.handle})).toBeVisible();
+    await expect(p.getByRole("navigation",{name:"Main"}).getByRole("link",{name:"Profile"})).toHaveAttribute("aria-current","page");
+    await p.screenshot({path:test.info().outputPath("mobile-own-profile.png")});
+    await p.setViewportSize({width:1440,height:900});
+    await p.goto(origin+"/home");
+    await expect(p.getByRole("region",{name:"Community puzzles"})).toBeVisible();
+    expect(await p.locator(".personal-home-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(2);
+    await p.screenshot({path:test.info().outputPath("desktop-home.png")});
+    await p.goto(origin+"/u/"+account.handle);
+    await expect(p.getByRole("heading",{name:"@"+account.handle})).toBeVisible();
+    await expect(p.getByRole("navigation",{name:"Main"}).getByRole("link",{name:"Profile"})).toHaveAttribute("aria-current","page");
+    await p.screenshot({path:test.info().outputPath("desktop-own-profile.png")});
+  } finally { await ctx.close(); }
 });

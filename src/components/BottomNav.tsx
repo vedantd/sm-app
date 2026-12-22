@@ -22,7 +22,12 @@ export const navTabs = v1Mode ? challengeTabs : legacyTabs.filter(tab=>tab.href!
 type Href = (typeof legacyTabs | typeof challengeTabs)[number]["href"];
 
 /** Which tab a path belongs to; shared by the mobile and desktop navs. */
-export function activeTab(path: string): Href | undefined {
+export function activeTab(path: string, ownHandle?: string): Href | undefined {
+  if (v1Mode && ownHandle && path.startsWith("/u/")) {
+    try {
+      if (decodeURIComponent(path.split("/")[2]).toLowerCase() === ownHandle.toLowerCase()) return "/profile";
+    } catch { /* malformed path is not the current user's profile */ }
+  }
   if (/^\/(inbox|chat|talk|circles)/.test(path)) return v1Mode ? "/home" : "/inbox";
   if (/^\/(games|create)/.test(path)) return "/games";
   if (path.startsWith("/responses")) return "/responses";
@@ -85,7 +90,7 @@ const icons: Record<Href, React.ReactNode> = {
 
 export function BottomNav() {
   const badges = useNavBadges();
-  const active = activeTab(usePathname());
+  const active = activeTab(usePathname(), useApp().user?.handle);
   return (
     <nav className="mobile-only bottom-nav" aria-label="Main" style={{ gridTemplateColumns: `repeat(${navTabs.length}, minmax(0,1fr))` }}>
       {navTabs.map((tab) => {

@@ -18,7 +18,7 @@ export function EvalBar({
   done?: boolean;
 }) {
   const white = score === undefined ? 50 : Math.max(2, Math.min(98, winChance(score)));
-  const label = score === undefined ? "" : formatScore(Math.abs(score)).replace("+", "");
+  const label = score === undefined ? "" : formatScore(score);
   const whiteAhead = (score ?? 0) >= 0;
   const bottom = orientation === "w";
   const spoken =
@@ -26,7 +26,7 @@ export function EvalBar({
       ? "Evaluating"
       : Math.abs(score) < 30
         ? "Roughly equal"
-        : (whiteAhead ? "White" : "Black") + " is better, " + formatScore(Math.abs(score));
+        : (whiteAhead ? "White" : "Black") + " is better, " + formatScore(score);
   return (
     <>
       <div
