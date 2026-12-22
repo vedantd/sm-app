@@ -27,9 +27,8 @@ export default function QuestionPage() {
   const mode: ChallengeMode = engineReady ? chosenMode : "move";
   const [intended, setIntended] = useState<string[]>(draft?.intendedLine || []);
   const [editingLine, setEditingLine] = useState(false);
-  // Anything beyond the question is an advanced option. Existing choices stay
-  // visible for review; defaults are tucked away rather than competing with it.
-  const [contextOpen, setContextOpen] = useState(!!(draft?.note?.trim() || draft?.intendedLine?.length || draft?.includeLink || draft?.challengeMode === "engine"));
+  // Anything beyond the question starts collapsed; the toggle summarises what is set.
+  const [contextOpen, setContextOpen] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
