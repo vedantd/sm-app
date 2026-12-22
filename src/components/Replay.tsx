@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
+import { groupResponses } from "@/lib/line-results";
 import { Chess } from "chess.js";
 import { readGame } from "@/lib/chess-utils";
 import type { Challenge } from "@/lib/mock-data";
@@ -91,22 +92,13 @@ export function Replay({
         >
           Original · {c.answerSan}
         </button>
-        {c.replies.map((r) => (
-          <button
-            key={r.playerId}
-            className="chip"
-            aria-pressed={reply === r}
-            onClick={() => setPlayer(r.playerId)}
-          >
-            {r.playerId === viewer ? "You" : r.handle} · {r.san}
-          </button>
-        ))}
+        {groupResponses(c.replies,"moves").map(g => <button key={g.key} className="chip" aria-pressed={reply?.uci === g.key} onClick={()=>setPlayer(g.replies.find(r=>r.playerId===viewer)?.playerId ?? g.replies[0].playerId)}>{g.label} · {g.replies.length}</button>)}
       </div>
       {start ? (
         <p className="sub">Choose a move to compare positions.</p>
       ) : reply ? (
         <p className="sub">
-          This is one friend’s line. Choose Original to replay the real game.
+          Played by {groupResponses(c.replies,"moves").find(g=>g.key===reply.uci)?.replies.map(r=>r.playerId===viewer?"you":"@"+r.handle).join(", ")}. Choose Original to replay the real game.
         </p>
       ) : (
         <Timeline current={index} moves={line} onChange={setIndex} />

@@ -138,13 +138,15 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const analysis = b.getByRole("region",{name:"Challenge analysis"});
     await expect(analysis).toBeVisible();
     await expect(analysis.locator("[data-square]")).toHaveCount(64);
-    await expect(analysis.getByRole("button",{name:"Best line",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(analysis.getByRole("button",{name:"Their game",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(b.getByRole("heading",{name:"Different moves!"})).toBeVisible();
+    await expect(b.getByRole("region",{name:"Recommended continuations"})).toBeHidden();
+    await b.getByText("Engine analysis · Stockfish",{exact:true}).click();
     const recommendations=b.getByRole("region",{name:"Recommended continuations"});
     await expect(recommendations.getByText(/^Depth /)).toBeVisible({timeout:25000});
     const recommended=await recommendations.locator(".review-continuation").allTextContents();
     expect(recommended.length).toBeGreaterThan(0);
     // UCI recommendations must be visibly drawn, not just render a marker head.
-    await expect(analysis.locator(".board-arrow").first()).toHaveAttribute("stroke", "#3f9a2c");
     expect(await b.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await expect(b.getByRole("region",{name:"First move comparison"}).locator(".review-score")).toHaveCount(2,{timeout:25000});
     await b.screenshot({path:test.info().outputPath("mobile-review-default.png")});
@@ -156,6 +158,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await recommendations.getByRole("button",{name:/Review .* continuation/}).first().click();
     await expect(analysis.getByRole("button",{name:"Best line",exact:true})).toHaveAttribute("aria-pressed","true");
     await expect(analysis.getByRole("list",{name:"Moves"})).toBeVisible();
+    await expect(analysis.locator(".board-arrow").first()).toHaveAttribute("stroke", "#3f9a2c");
     await expect(b.locator(".move-comparison")).toHaveCount(0);
     await b.screenshot({path:test.info().outputPath("mobile-reveal-comparison.png")});
     await b.getByRole("link",{name:"See how the game ended"}).click();
@@ -222,6 +225,11 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await a.getByText("Share the outcome",{exact:true}).click();
     const outcome=a.getByLabel("Spoiler-free outcome");
     await expect(outcome).toContainText("Attempts");
+    await expect(outcome).toContainText("0 of 1 matched the creator");
+    await expect(outcome.locator(".position-thumbnail")).toBeVisible();
+    const outcomeDownload=a.waitForEvent("download");
+    await a.getByRole("button",{name:"Save image"}).click();
+    expect((await outcomeDownload).suggestedFilename()).toBe("samemove-results.png");
     await expect(outcome.getByText("d4",{exact:true})).toHaveCount(0);
     await a.screenshot({path:test.info().outputPath("desktop-outcome.png")});
     await a.getByText("Share the outcome",{exact:true}).click();
@@ -366,6 +374,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(b).toHaveURL(origin+"/inbox/position/"+privateId);
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b.getByText(/You played d4/)).toBeVisible();
+    await b.getByText("Engine analysis · Stockfish",{exact:true}).click();
     await expect(b.getByRole("region",{name:"Recommended continuations"}).getByText(/^Depth /)).toBeVisible({timeout:25000});
     await b.screenshot({path:test.info().outputPath("desktop-review.png"),fullPage:true});
     await b.getByText("Discuss this position",{exact:false}).click();
@@ -397,6 +406,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(c.getByRole("textbox",{name:"Reply to position"})).toHaveCount(0);
     await api(2,"/shares/"+delivery.share+"/attempts",{uci:"f2f3"});
     await c.goto(origin+"/reveal/"+delivery.share);
+    await c.getByText("Engine analysis · Stockfish",{exact:true}).click();
     const comparison=c.getByRole("region",{name:"First move comparison"});
     await expect(comparison.getByText("f3",{exact:true})).toBeVisible();
     await expect(comparison.getByText(/Focused Stockfish comparison/)).toBeVisible({timeout:30000});
@@ -761,6 +771,8 @@ test("daily community puzzle: green board, real player distribution, persistent 
     const puzzleAnalysis = a.getByRole("region",{name:"Challenge analysis"});
     await expect(puzzleAnalysis.locator("[data-square]")).toHaveCount(64);
     await expect(puzzleAnalysis.getByRole("button",{name:"Puzzle line",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(a.getByRole("region",{name:"Recommended continuations"})).toBeHidden();
+    await a.getByText("Engine analysis · Stockfish",{exact:true}).click();
     await expect(a.getByRole("region",{name:"Recommended continuations"}).getByText(/^Depth /)).toBeVisible({timeout:25000});
     await puzzleAnalysis.getByRole("button",{name:"Your move",exact:true}).click();
     await expect(puzzleAnalysis.getByRole("list",{name:"Moves"})).toContainText(moves[0].san);
@@ -832,7 +844,12 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await expect.poll(async()=> (await b.request.get(lineUrl)).status()).toBe(200);
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
-    await expect(b.getByRole("button",{name:"Play d4",exact:true})).toHaveCount(0);
+    await expect(b.getByText("0/3 moves",{exact:true})).toBeVisible();
+    await expect(b.getByRole("button",{name:"Change",exact:true})).toBeEnabled();
+    await b.getByRole("button",{name:"Change",exact:true}).click();
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Play d4",exact:true}).click();
     await expect(b.getByText("1/3 moves",{exact:true})).toBeVisible();
     await b.reload();
     await expect(b.getByText("1/3 moves",{exact:true})).toBeVisible();
@@ -842,7 +859,7 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
       const move=new Chess(state.fen).moves({verbose:true}).find(m=>!m.promotion)!;
       await b.getByRole("button",{name:move.from,exact:true}).click();
       await b.getByRole("button",{name:move.to,exact:true}).click();
-      await expect(b.getByRole("button",{name:"Play "+move.san.replace(/[+#]$/,""),exact:true})).toHaveCount(0);
+      await b.getByRole("button",{name:"Play "+move.san,exact:true}).click();
       await expect(b.getByText(step+"/3 moves",{exact:true})).toBeVisible();
     }
     const committed = await (await b.request.get(lineUrl)).json();
@@ -855,6 +872,8 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await expect(result.locator("[data-square]")).toHaveCount(64);
     expect(await result.locator(".analysis-presets").evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
     expect(await result.locator(".analysis-presets .chip").evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1))).toBeTruthy();
+    await expect(b.getByRole("region",{name:"Recommended continuations"})).toBeHidden();
+    await b.getByText("Engine analysis · Stockfish",{exact:true}).click();
     const recs = b.getByRole("region",{name:"Recommended continuations"});
     await expect(recs.getByText(/^Depth /)).toBeVisible({timeout:25000});
     const stable = await recs.locator(".review-continuation").allTextContents();
@@ -895,8 +914,9 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     });
     await c.getByRole("button",{name:"e2",exact:true}).click();
     await c.getByRole("button",{name:"e4",exact:true}).click();
+    await c.getByRole("button",{name:"Play e4",exact:true}).click();
     await expect(c.getByRole("button",{name:"Retry submission"})).toBeVisible();
-    await expect(c.getByRole("button",{name:"Change",exact:true})).toHaveCount(0);
+    await expect(c.getByRole("button",{name:"Change",exact:true})).toBeDisabled();
     await c.getByRole("button",{name:"Retry submission"}).click();
     await expect(c.getByText("1/3 moves",{exact:true})).toBeVisible();
     await c.getByRole("button",{name:"Submit first move only"}).click();

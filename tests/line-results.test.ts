@@ -79,7 +79,7 @@ test("turning point is the actual weaker player ply; missing grades and short li
   assert.equal(differentContinuation(r,{...r,line:r.line!.slice(0,2)}),false);
 });
 
-import { linkReplies, outcomeSummary } from "../src/lib/outcomes";
+import { linkReplies, outcomeSummary, matchingReplies } from "../src/lib/outcomes";
 import type { ChallengeView, PositionDestination } from "../src/lib/social-types";
 
 test("shared outcome counts are scoped to the selected link without private or move details",()=>{
@@ -96,4 +96,6 @@ test("shared outcome counts are scoped to the selected link without private or m
   assert.deepEqual(linkReplies(c,{...d,linkScope:"public"}).map(x=>x.playerId),["public"]);
   assert.deepEqual(outcomeSummary(linkReplies(c,d),true).map(m=>m.value),[2,1,1,1]);
   assert.deepEqual(outcomeSummary(linkReplies(c,d),false).map(m=>m.value),[2,1]);
+  assert.equal(matchingReplies(linkReplies(c,d),linkReplies(c,d)[0].uci),2);
+  assert.equal(matchingReplies(linkReplies(c,d),"a2a3"),0);
 });

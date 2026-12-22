@@ -20,3 +20,8 @@ export function outcomeSummary(replies:Reply[],engine:boolean){
   }
   return metrics;
 }
+
+/** Counts only replies already scoped to the chosen destination. Never includes the move itself. */
+export function matchingReplies(replies: Reply[], answerUci: string) {
+  return replies.filter(r => r.uci === answerUci).length;
+}
