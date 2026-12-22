@@ -39,6 +39,7 @@ const routes: [RegExp, string[]][] = [
   [new RegExp(`^challenges/${UUID}$`), ["GET"]],
   [new RegExp(`^challenges/${UUID}/shares$`), ["POST"]],
   [new RegExp(`^challenges/${UUID}/shares/link$`), ["POST", "DELETE"]],
+  [new RegExp(`^challenges/${UUID}/shares/link/${UUID}$`), ["DELETE"]],
   [new RegExp(`^challenges/${UUID}/close$`), ["POST"]],
   [new RegExp(`^shares/${UUID}$`), ["GET"]],
   [new RegExp(`^shares/${UUID}/(accept|attempts)$`), ["POST"]],

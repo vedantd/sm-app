@@ -7,7 +7,6 @@ import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
 import { providerName } from "@/lib/imports";
 import { ProfileVisibility } from "@/components/public-social/ProfileVisibility";
-import { CopyField } from "@/components/social/Controls";
 import { PersonalMilestones } from "@/components/Milestones";
 
 export default function Profile() {
@@ -48,7 +47,7 @@ export default function Profile() {
           <p className="sub">Public usernames only. No password needed.</p>
         </section>
         <section className="account-section">
-          <details className="profile-copy-link"><summary>Friend invitation link</summary><CopyField label="Your friend invitation link" value={location.origin + "/people/" + user!.id} /></details>
+          <details className="profile-copy-link"><summary>Older conversations</summary><p className="sub mt-2">Challenges and discussions from the earlier beta.</p><Link className="chip mt-2" href="/inbox?legacy=1">View previous chats</Link></details>
           <div className="account-list">
             <Link href="/profile/settings" className="account-row">
               <strong>Settings</strong>

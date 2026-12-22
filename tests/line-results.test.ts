@@ -78,3 +78,22 @@ test("turning point is the actual weaker player ply; missing grades and short li
   assert.equal(differentContinuation(r,different),true);
   assert.equal(differentContinuation(r,{...r,line:r.line!.slice(0,2)}),false);
 });
+
+import { linkReplies, outcomeSummary } from "../src/lib/outcomes";
+import type { ChallengeView, PositionDestination } from "../src/lib/social-types";
+
+test("shared outcome counts are scoped to the selected link without private or move details",()=>{
+  const secret={...r,playerId:"secret",publicAttempt:false};
+  const community={...r,playerId:"public",uci:"d2d4",san:"d4",publicAttempt:true};
+  const partial={...r,playerId:"partial",publicAttempt:false,lineComplete:false};
+  const c={replies:[secret,community,partial]} as ChallengeView;
+  const d:PositionDestination={id:"x",kind:"link",name:"Friends",linkScope:"named",at:0,open:true,recipients:[
+    {person:{id:"secret",handle:"secret"},status:"responded",at:0},
+    {person:{id:"partial",handle:"partial"},status:"responded",at:0},
+    {person:{id:"public",handle:"public"},status:"opened",at:0}
+  ]};
+  assert.deepEqual(linkReplies(c,d).map(x=>x.playerId),["secret","partial"]);
+  assert.deepEqual(linkReplies(c,{...d,linkScope:"public"}).map(x=>x.playerId),["public"]);
+  assert.deepEqual(outcomeSummary(linkReplies(c,d),true).map(m=>m.value),[2,1,1,1]);
+  assert.deepEqual(outcomeSummary(linkReplies(c,d),false).map(m=>m.value),[2,1]);
+});

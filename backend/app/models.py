@@ -147,6 +147,7 @@ class Challenge(Base, Timestamped):
     include_source_link: Mapped[bool] = mapped_column(Boolean)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    public_collection: Mapped[str | None] = mapped_column(String(48))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (ForeignKeyConstraint(["game_id", "owner_id"], ["imported_games.id", "imported_games.owner_id"], ondelete="CASCADE"),
                       Index("listed_challenges_recent", "listed_at", "id", postgresql_where=text("listed_at IS NOT NULL")),
@@ -161,12 +162,14 @@ class Share(Base, Timestamped):
     target_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     group_id: Mapped[UUID | None] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    link_key: Mapped[str] = mapped_column(String(100), default="default", server_default="default")
+    link_label: Mapped[str | None] = mapped_column(String(40))
     __table_args__ = (
         UniqueConstraint("id", "challenge_id"),
         CheckConstraint("(kind = 'link' AND target_user_id IS NULL AND group_id IS NULL) OR (kind = 'direct' AND target_user_id IS NOT NULL AND group_id IS NULL) OR (kind = 'group' AND target_user_id IS NULL AND group_id IS NOT NULL)", name="share_audience"),
         Index("active_direct_share", "challenge_id", "target_user_id", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'direct'")),
         Index("active_group_share", "challenge_id", "group_id", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'group'")),
-        Index("active_public_link", "challenge_id", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'link'")),
+        Index("active_challenge_link", "challenge_id", "link_key", unique=True, postgresql_where=text("revoked_at IS NULL AND kind = 'link'")),
     )
 
 

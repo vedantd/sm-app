@@ -9,12 +9,13 @@ import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 import { lineFrom } from "@/lib/engine";
 import type { ChallengeMode } from "@/lib/mock-data";
 import { readGame } from "@/lib/chess-utils";
+import { readIntent } from "@/lib/share-intent";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 import { analyzePosition } from "@/lib/engine";
 
 export default function QuestionPage() {
-  const { draft, save, publish, act, features } = useApp(),
+  const { draft, save, publish, act, features, user } = useApp(),
     router = useRouter();
   const engineReady = features?.engineChallenges !== false;
   const [question, setQuestion] = useState(draft?.question || "");
@@ -61,7 +62,7 @@ export default function QuestionPage() {
       save({ draft: next });
       // Real games may take time to analyze. Do not block the social loop.
       const token = await publish(next);
-      router.replace("/create/share?token=" + token);
+      router.replace("/create/share?token=" + token + (user && readIntent(user.id)?.target ? "&legacy=1" : ""));
       if (!v1Mode) void analyzePosition(m.before)
         .then((positionEval) => act("attachEval", { challenge: token, positionEval }))
         .catch(() => {}); // Classic reveal still works if the engine is unavailable.

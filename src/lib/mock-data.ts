@@ -34,6 +34,7 @@ export type ChallengeLineMove = {
   preferred?: boolean;
 };
 export type Reply = {
+  publicAttempt?: boolean;
   line?: ChallengeLineMove[];
   lineComplete?: boolean;
   reasoning?: string;

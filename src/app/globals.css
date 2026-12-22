@@ -1277,3 +1277,20 @@ button.results-search { margin:0; width:min(100%,290px); }
 .home-recap-compact { border:1.5px solid var(--ink); border-radius:14px; background:#fffdf7; }
 .home-recap-compact button { display:flex; align-items:center; justify-content:space-between; width:100%; text-align:left; gap:12px; padding:14px; }
 .home-recap-compact button span { font-size:13px; font-weight:700; flex-shrink:0; color:var(--ink-muted); }
+
+/* Challenge-first sharing and outcome cards. Keep the position, not a recipient
+   directory, at the center of the creation flow. */
+.challenge-share-main { width:min(100%,640px); margin-inline:auto; }
+.challenge-share-question { display:flex; gap:14px; align-items:center; }
+.challenge-share-question .position-thumbnail { flex:none; width:76px; }
+.challenge-share-main .share-option { display:flex; flex-direction:column; gap:12px; }
+.challenge-share-main .share-option .reveal-more { box-shadow:none; }
+.outcome-share { margin-block:4px 8px; }
+.outcome-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.outcome-metrics > div { background:#fffdf7; border:1.5px solid var(--ink); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:3px; }
+.outcome-metrics strong { font-size:26px; font-weight:900; line-height:1; }
+.outcome-metrics small { font-size:12px; font-weight:700; }
+@media (max-width:819px) { .challenge-share-main { width:100%; } .home-title-row > .desktop-activity { display:none; } }
+.result-link-controls { min-width:0; max-width:100%; }
+.result-destination:has(.result-link-controls[open]) { flex-wrap:wrap; }
+.result-link-controls[open] { width:100%; }

@@ -57,7 +57,7 @@ function SignedInLinks({ path }: { path: string }) {
           </Link>
         );
       })}
-      <ProfileAvatar className="ml-1" />
+      {!v1Mode && <ProfileAvatar className="ml-1" />}
     </>
   );
 }

@@ -33,6 +33,8 @@ test("errors offer the right next step", () => {
   assert.equal(errorAction(errorText("PROVIDER_TIMEOUT")), "pgn");
   assert.equal(errorAction(errorText("BUSY")), "retry");
   assert.equal(errorAction(errorText("HANDLE_TAKEN")), undefined);
+  assert.match(errorText("LINK_AUDIENCE_LIMIT"), /Disable an unused link/);
+  assert.match(errorText("INVALID_LINK_LABEL"), /shorter link name/);
 });
 
 test("network failures and code bugs read differently", () => {

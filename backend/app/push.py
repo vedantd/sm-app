@@ -137,6 +137,9 @@ async def copy(db, n):
             Message.author_id == n.actor_id, Message.thread_id.is_(None)).order_by(Message.created_at.desc()).limit(1))
         title = f"{group.name} · {who}" if group else who
         return {"title": title, "body": clip(text) or "Sent you a message", "url": url, "tag": f"chat-{chat}"}
+    if n.thread_id and challenge and n.share_id:
+        url = (f"/responses/{challenge.id}?player={n.actor_id}" if challenge.owner_id == recipient
+               else f"/reveal/{n.share_id}")
     if n.kind == "comment":
         text = await db.scalar(select(Message.body).where(Message.thread_id == n.thread_id,
             Message.author_id == n.actor_id).order_by(Message.created_at.desc()).limit(1))

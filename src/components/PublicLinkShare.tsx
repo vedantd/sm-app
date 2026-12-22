@@ -12,11 +12,13 @@ export function PublicLinkShare({
   link,
   creator,
   question,
+  label = "Share link",
 }: {
   linkId: string;
   link: string;
   creator?: string;
   question: string;
+  label?: string;
 }) {
   const text = shareText(creator, question);
   const ios = typeof navigator !== "undefined" && isIOS(navigator.userAgent);
@@ -89,15 +91,14 @@ export function PublicLinkShare({
 
   return (
     <div className="space-y-3">
-      <CopyField label="Share link" value={link} copyValue={withSource(link, "copy")} />
-      <a className="chip public-whatsapp" rel="noreferrer" target="_blank" href={targets.wa}>
+      <CopyField label={label} value={link} copyValue={withSource(link, "copy")} />
+      <div className="flex gap-2"><a className="chip public-whatsapp" rel="noreferrer" target="_blank" href={targets.wa}>
         WhatsApp
-      </a>
+      </a><button className="chip flex-1 whitespace-nowrap" onClick={()=>void shareLink()}>Share…</button></div>
       <details className="reveal-more">
         <summary>More sharing options</summary>
         <div className="reveal-more-body">
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => void shareLink()}>Share link</Button>
+          <div className="grid gap-2">
             <Button variant="secondary" disabled={preparing} onClick={() => void shareImage()}>
               {preparing ? "Making image…" : "Share as image"}
             </Button>

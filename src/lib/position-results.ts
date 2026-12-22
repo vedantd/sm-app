@@ -98,7 +98,7 @@ export function positionResults(c: ChallengeView) {
   };
 }
 export function audienceLabel(d: PositionDestination) {
-  return d.kind === "direct" ? "Direct" : d.kind === "circle" ? d.name : "Link";
+  return d.kind === "direct" ? "Direct" : d.kind === "circle" ? d.name : d.linkScope ? d.name : "Link";
 }
 /** Use a consistent lifecycle status independently of unread response count. */
 export type ResultStatus = "new" | "waiting" | "seen" | "played" | "link" | "unshared" | "inactive" | "closed";

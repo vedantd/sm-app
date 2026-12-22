@@ -28,6 +28,11 @@ class PublishBody(PositionInput):
     draftRevision: int | None = Field(default=None, ge=0)
 
 
+class LinkBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(default="", max_length=40)
+
+
 class MoveBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     uci: str = Field(pattern=r"^[a-h][1-8][a-h][1-8][qrbn]?$")
@@ -151,21 +156,54 @@ async def get_challenge(cid: UUID, request: Request, db: AsyncSession = Depends(
     return await view_owner(db, await own_challenge(db, user.id, cid))
 
 
+async def ensure_link(db, challenge, key="default", label=None):
+    share = await db.scalar(select(Share).where(Share.challenge_id == challenge.id,
+        Share.kind == "link", Share.link_key == key, Share.revoked_at.is_(None)))
+    if share:
+        return share
+    count = await db.scalar(select(func.count()).select_from(Share).where(
+        Share.challenge_id == challenge.id, Share.kind == "link"))
+    if count >= 50:
+        fail(409, "LINK_ROTATION_LIMIT")
+    active = await db.scalar(select(func.count()).select_from(Share).where(
+        Share.challenge_id == challenge.id, Share.kind == "link", Share.revoked_at.is_(None)))
+    if active >= 12:
+        fail(409, "LINK_AUDIENCE_LIMIT", "Disable unused links before adding more.")
+    share = Share(challenge_id=challenge.id, kind="link", link_key=key, link_label=label)
+    db.add(share)
+    await db.flush()
+    return share
+
+
 @router.post("/challenges/{cid}/shares/link")
-async def create_link(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+async def create_link(cid: UUID, request: Request, body: LinkBody | None = None, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
     challenge = await own_challenge(db, user.id, cid, True)
     if closed(challenge):
         fail(409, "CHALLENGE_CLOSED")
-    share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)))
-    if not share:
-        count=await db.scalar(select(func.count()).select_from(Share).where(Share.challenge_id==cid,Share.kind=="link"))
-        if count>=50:fail(409,"LINK_ROTATION_LIMIT")
-        share = Share(challenge_id=cid)
-        db.add(share)
-        await db.flush()
+    label = " ".join(body.label.split()) if body else ""
+    if label and (any(not ch.isprintable() for ch in label) or len(label.casefold()) > 90):
+        fail(422, "INVALID_LINK_LABEL")
+    share = await ensure_link(db, challenge, "named:" + label.casefold() if label else "default", label or None)
     await db.commit()
     return {"shareId": share.id, "url": request.app.state.config.public_origin + "/c/" + str(share.id)}
+
+
+@router.delete("/challenges/{cid}/shares/link/{sid}", status_code=204)
+async def revoke_one_link(cid: UUID, sid: UUID, request: Request, db: AsyncSession = Depends(database)):
+    _, user = await actor(request, db)
+    challenge = await own_challenge(db, user.id, cid, True)
+    share = await db.scalar(select(Share).where(Share.id == sid, Share.challenge_id == cid, Share.kind == "link"))
+    if not share:
+        fail(404, "NOT_FOUND")
+    # Idempotent retries of an older revoked public link must not unlist a
+    # replacement public link published since the initial request.
+    if share.revoked_at is None:
+        share.revoked_at = now()
+        if share.link_key == "public":
+            challenge.listed_at = None
+    await db.commit()
+    return Response(status_code=204)
 
 
 @router.delete("/challenges/{cid}/shares/link", status_code=204)
@@ -314,7 +352,7 @@ async def submit(sid: UUID, body: MoveBody, request: Request, db: AsyncSession =
     # Only a new submission through an explicitly listed public link is public engagement.
     # A previously submitted private move is never reclassified by opening a public link.
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=uci, san=san,
-                      public_attempt=bool(share.kind == "link" and challenge.listed_at is not None))
+                      public_attempt=bool(share.kind == "link" and share.link_key == "public" and challenge.listed_at is not None))
     return await finalize_attempt(db, challenge, share, owner, user, delivery, attempt)
 
 
@@ -445,7 +483,7 @@ async def finish_line(sid: UUID, body: FinishBody, request: Request, db: AsyncSe
     attempt = Attempt(challenge_id=challenge.id, respondent_id=user.id, uci=first["uci"], san=first["san"],
                       played_line=moves, line_complete=complete(challenge.fen, moves),
                       reasoning=body.reasoning.strip(), engine_profile_id=line_profile(moves),
-                      public_attempt=bool(share.kind == "link" and challenge.listed_at is not None))
+                      public_attempt=bool(share.kind == "link" and share.link_key == "public" and challenge.listed_at is not None))
     await db.delete(progress)
     return await finalize_attempt(db, challenge, share, owner, user, delivery, attempt)
 

@@ -1,21 +1,20 @@
 """Public profiles and explicitly listed positions. Never serialize private game or attempt data.
 
-The existing link token remains the play destination. Listing/unlisting does not
-change the one-attempt or friend/group permission model. Public engagement is
+A dedicated public link is the discovery destination. Unlisted links remain separate. Public engagement is
 attributed on first submission, not by retroactively reclassifying attempts.
 """
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, exists, func, or_, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from .auth import actor, now
 from .achievements import public_achievements
-from .challenges import closed, own_challenge
+from .challenges import closed, own_challenge, ensure_link
 from .db import database
 from .errors import fail
 from .models import Attempt, Block, Challenge, Follow, Share, User
@@ -28,6 +27,11 @@ PAGE_SIZE = 24
 class VisibilityBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool
+
+
+class ListingBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    collection: str = Field(default="", max_length=48)
 
 
 def visible_to(uid, owner):
@@ -44,7 +48,7 @@ def public_conditions():
     return (
         Challenge.listed_at.is_not(None), Challenge.closed_at.is_(None),
         or_(Challenge.expires_at.is_(None), Challenge.expires_at > now()),
-        Share.kind == "link", Share.revoked_at.is_(None),
+        Share.kind == "link", Share.link_key == "public", Share.revoked_at.is_(None),
         User.status == "active", User.handle.is_not(None),
     )
 
@@ -63,14 +67,16 @@ def played_count():
                    respondent.status == "active").correlate(Challenge).scalar_subquery())
 
 
-async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
+async def public_positions(db, uid, *, owner=None, order="recent", offset=0, collection=None):
     count = played_count()
     # Deliberate projection: no actual move, note, PGN, source link, player IDs of responders or private totals.
     query = public_rows(Challenge.id, Share.id, User.handle, Challenge.question, Challenge.fen,
                         Challenge.side_to_move, Challenge.move_number, Challenge.listed_at,
-                        count.label("plays"), Challenge.owner_id, Challenge.challenge_mode).where(visible_to(uid, Challenge.owner_id))
+                        count.label("plays"), Challenge.owner_id, Challenge.challenge_mode, Challenge.public_collection).where(visible_to(uid, Challenge.owner_id))
     if owner is not None:
         query = query.where(Challenge.owner_id == owner)
+    if collection is not None:
+        query = query.where(Challenge.public_collection == collection)
     if order == "following":
         query = query.where(exists(select(1).select_from(Follow).where(
             Follow.follower_id == uid, Follow.followed_id == Challenge.owner_id)))
@@ -94,8 +100,9 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0):
                    "fen": fen, "sideToMove": side, "moveNumber": move,
                    "publishedAt": int(listed.timestamp() * 1000), "plays": n,
                    "played": cid in played, "own": uid == owner_id,
-                   **({"challengeMode": "engine"} if mode == "engine" else {})}
-                  for cid, sid, handle, question, fen, side, move, listed, n, owner_id, mode in rows[:PAGE_SIZE]],
+                   **({"challengeMode": "engine"} if mode == "engine" else {}),
+                   **({"collection": series} if series else {})}
+                  for cid, sid, handle, question, fen, side, move, listed, n, owner_id, mode, series in rows[:PAGE_SIZE]],
         "nextOffset": offset + PAGE_SIZE if len(rows) > PAGE_SIZE and offset + PAGE_SIZE <= 1000 else None,
     }
 
@@ -117,7 +124,8 @@ async def follow_count(db, owner, *, incoming):
 
 @router.get("/public/profiles/{handle}")
 async def profile(handle: str, request: Request, db: AsyncSession = Depends(database),
-                  order: Literal["recent", "popular"] = "recent", offset: int = Query(0, ge=0, le=1000)):
+                  order: Literal["recent", "popular"] = "recent", offset: int = Query(0, ge=0, le=1000),
+                  collection: str | None = Query(None, max_length=48)):
     await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     _, viewer = await actor(request, db, required=False, named=False)
     uid = viewer.id if viewer else None
@@ -134,14 +142,18 @@ async def profile(handle: str, request: Request, db: AsyncSession = Depends(data
                               .where(Attempt.public_attempt.is_(True), User.status == "active"))).one()
     # Public badges use exactly the public response population (not the owner's
     # private progress). Counts are evaluated in the same read snapshot.
-    return {"id": owner.id, "handle": owner.handle, "enabled": True, "own": uid == owner.id,
+    collections = (await db.execute(public_rows(Challenge.public_collection, func.count(Challenge.id))
+        .where(Challenge.owner_id == owner.id, Challenge.public_collection.is_not(None))
+        .group_by(Challenge.public_collection).order_by(Challenge.public_collection).limit(100))).all()
+    return {"id": owner.id, "handle": owner.handle,
+            "collections": [{"name": label, "positions": count} for label, count in collections], "enabled": True, "own": uid == owner.id,
             "isFollowing": bool(uid and await db.get(Follow, (uid, owner.id))),
             "canFollow": bool(viewer and viewer.handle and uid != owner.id),
             "achievements": public_achievements(totals[2], totals[1]),
             "stats": {"positions": positions, "movesReceived": totals[0], "playersReached": totals[1],
                       "followers": await follow_count(db, owner.id, incoming=True),
                       "following": await follow_count(db, owner.id, incoming=False)},
-            **await public_positions(db, uid, owner=owner.id, order=order, offset=offset)}
+            **await public_positions(db, uid, owner=owner.id, order=order, offset=offset, collection=collection)}
 
 
 @router.get("/public/profiles/{handle}/{direction}")
@@ -204,19 +216,14 @@ async def set_visibility(body: VisibilityBody, request: Request, db: AsyncSessio
 
 
 @router.put("/challenges/{cid}/listing")
-async def list_position(cid: UUID, request: Request, db: AsyncSession = Depends(database)):
+async def list_position(cid: UUID, request: Request, body: ListingBody | None = None, db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
     c = await own_challenge(db, user.id, cid, True)
     if closed(c):
         fail(409, "CHALLENGE_CLOSED")
-    share = await db.scalar(select(Share).where(Share.challenge_id == cid, Share.kind == "link", Share.revoked_at.is_(None)))
-    if not share:
-        count = await db.scalar(select(func.count()).select_from(Share).where(Share.challenge_id == cid, Share.kind == "link"))
-        if count >= 50:
-            fail(409, "LINK_ROTATION_LIMIT")
-        share = Share(challenge_id=cid)
-        db.add(share)
-        await db.flush()
+    share = await ensure_link(db, c, "public")
+    if body is not None:
+        c.public_collection = " ".join(body.collection.split()) or None
     c.listed_at = c.listed_at or now()
     await db.commit()
     return {"listed": True, "shareId": share.id}

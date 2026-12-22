@@ -8,7 +8,7 @@ import { Feedback, Notice } from "@/components/Flow";
 import { Logo } from "@/components/Logo";
 import { PhoneShell, TopBar, IconButton } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
-import { CopyField, FriendButton, ReportButton, Status, useSocialAction } from "@/components/social/Controls";
+import { CopyField, ReportButton, Status, useSocialAction } from "@/components/social/Controls";
 import { PublicPositionCard } from "./PositionCard";
 import { PublicAchievements } from "@/components/Milestones";
 import { ApiError, v1Mode } from "@/lib/api/compat";
@@ -16,8 +16,6 @@ import { errorMessage } from "@/lib/errors";
 import { changeFollow, networkPeople, publicProfile, publicProfileHref, type PublicProfile as Profile, type Page, type PublicPerson, type NetworkOrder } from "@/lib/public-social";
 import { signInHref } from "@/lib/navigation";
 import { useApp } from "@/lib/store";
-import { relationship } from "@/lib/social-types";
-import { buildConversations, chatUrl, personChat, threadChatHref } from "@/lib/conversations";
 
 export function PublicProfile({ handle, backHref = "/discover" }: { handle: string; backHref?: string }) {
   const app = useApp();
@@ -30,6 +28,8 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
   const [profile, setProfile] = useState<Profile>();
   const [order, setOrder] = useState<"recent" | "popular">("recent");
   const [loadedOrder, setLoadedOrder] = useState<"recent" | "popular">();
+  const [collection,setCollection]=useState("");
+  const [loadedCollection,setLoadedCollection]=useState<string>();
   const [network, setNetwork] = useState<NetworkOrder>();
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
@@ -38,16 +38,16 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
   useEffect(() => {
     if (!v1Mode) return;
     const controller = new AbortController();
-    publicProfile(handle, order, 0, controller.signal).then(p => {
+    publicProfile(handle, order, 0, controller.signal,collection).then(p => {
       if (controller.signal.aborted) return;
-      setProfile(p); setLoadedOrder(order); setError(""); setMissing(false);
+      setProfile(p); setLoadedOrder(order); setLoadedCollection(collection); setError(""); setMissing(false);
     }).catch(e => {
       if (controller.signal.aborted) return;
       const notFound=e instanceof ApiError && e.status === 404;
       setMissing(notFound); setError(errorMessage(e)); if(notFound)setProfile(undefined);
     });
     return () => controller.abort();
-  }, [handle, order, revision]);
+  }, [handle, order, revision,collection]);
   async function follow() {
     if (!profile || busy) return;
     setBusy(true); setError("");
@@ -60,10 +60,10 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
     finally { setBusy(false); }
   }
   async function more() {
-    if (!profile || loadedOrder !== order || profile.nextOffset === null || busy) return;
+    if (!profile || loadedOrder !== order || loadedCollection !== collection || profile.nextOffset === null || busy) return;
     setBusy(true); setError("");
     try {
-      const page = await publicProfile(handle, order, profile.nextOffset);
+      const page = await publicProfile(handle, order, profile.nextOffset,undefined,collection);
       setProfile(p => p ? { ...page, items: [...p.items, ...page.items.filter(i => !p.items.some(old => old.id === i.id))] } : p);
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
@@ -85,7 +85,7 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
               </div>
             </div>
             <div className="public-stats" aria-label="Public profile statistics">
-              <div className="public-primary-stat"><strong>{profile.stats.movesReceived.toLocaleString()}</strong><span>Moves received</span></div>
+              <div className="public-primary-stat"><strong>{profile.stats.movesReceived.toLocaleString()}</strong><span>Attempts received</span></div>
               <div className="public-secondary-stats">
                 <div><strong>{profile.stats.positions.toLocaleString()}</strong><span>Positions</span></div>
                 <button type="button" onClick={() => setNetwork(v => v === "followers" ? undefined : "followers")} aria-pressed={network === "followers"}><strong>{profile.stats.followers.toLocaleString()}</strong><span>Followers</span></button>
@@ -108,7 +108,8 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
                 {(["recent", "popular"] as const).map(o => <button key={o} className="chip" disabled={busy} aria-pressed={order === o} onClick={() => { setOrder(o); }}>{o === "recent" ? "Recent" : "Popular"}</button>)}
               </div>
             </div>
-            {loadedOrder !== order ? <div className="feed-loading" role="status"><div className="route-loading-skeleton" aria-hidden="true"><span/><span/><span/></div><span className="sub">{error ? "Could not load this order. Try again." : "Finding positions…"}</span>{error && <button className="chip" onClick={()=>setRevision(n=>n+1)}>Retry</button>}</div> : !profile.items.length ? <div className="panel space-y-3"><p className="font-bold">No public positions yet.</p><p className="sub">{profile.own ? "Publish a position from a finished game to start your public collection." : "Follow to find their next public position."}</p>{profile.own && <Button href="/games">Find a position</Button>}</div> : <div className="public-position-grid">{profile.items.map(p => <PublicPositionCard key={p.id} position={p} showCreator={false} />)}</div>}
+            {!!profile.collections?.length && <label className="block"><span className="eyebrow">Collections</span><select className="field" aria-label="Filter public positions by collection" value={collection} onChange={e=>setCollection(e.target.value)}><option value="">All positions</option>{profile.collections.map(c=><option key={c.name} value={c.name}>{c.name} ({c.positions})</option>)}</select></label>}
+            {loadedOrder !== order || loadedCollection!==collection ? <div className="feed-loading" role="status"><div className="route-loading-skeleton" aria-hidden="true"><span/><span/><span/></div><span className="sub">{error ? "Could not load this order. Try again." : "Finding positions…"}</span>{error && <button className="chip" onClick={()=>setRevision(n=>n+1)}>Retry</button>}</div> : !profile.items.length ? <div className="panel space-y-3"><p className="font-bold">No public positions yet.</p><p className="sub">{profile.own ? "Publish a position from a finished game to start your public collection." : "Follow to find their next public position."}</p>{profile.own && <Button href="/games">Find a position</Button>}</div> : <div className="public-position-grid">{profile.items.map(p => <PublicPositionCard key={p.id} position={p} showCreator={false} />)}</div>}
             {loadedOrder === order && profile.nextOffset !== null && <Button variant="secondary" disabled={busy} onClick={() => void more()}>Load more</Button>}
           </section>}
         </>}
@@ -120,47 +121,24 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
 
 /** Relationship actions remain private to the signed-in viewer. Following never grants chat access. */
 function RelationshipActions({ person }: { person: PublicPerson }) {
-  const app = useApp();
+  const {user} = useApp();
   const router = useRouter();
-  const { run, busy, error, notice } = useSocialAction();
-  const [confirm, setConfirm] = useState<"remove" | "block" | null>(null);
-  const user = app.user;
-  if (!user || user.id === person.id) return null;
-  const friends = relationship(app.friends, user.id, person.id)?.status === "accepted";
-  const shared = app.threads.filter(t => t.members.some(m => m.id === person.id) && t.members.some(m => m.id === user.id));
-  const chats = buildConversations(app);
-  return <div className="space-y-3">
-    <div className="public-profile-actions">
-      <FriendButton person={person} />
-      {friends && <>
-        <Link className="chip" href={"/games?friend=" + person.id}>Send a position</Link>
-        <Link className="chip" href={chatUrl(personChat(person.id))}>Open chat</Link>
-      </>}
-      <details className="profile-more">
-        <summary>More</summary>
-        <div>
-          {friends && <button className="text-sm font-bold underline" onClick={() => setConfirm("remove")}>Remove friend</button>}
-          <button className="text-sm font-bold underline" onClick={() => setConfirm("block")}>Block player</button>
-          <ReportButton subject={"player:" + person.id} />
-        </div>
-      </details>
+  const {run,busy,error,notice}=useSocialAction();
+  const [confirm,setConfirm]=useState(false);
+  if (!user || user.id===person.id) return null;
+  return <details className="profile-more">
+    <summary>More</summary>
+    <div className="space-y-2">
+      <button className="text-sm font-bold underline" onClick={()=>setConfirm(true)}>Block player</button>
+      <ReportButton subject={"player:"+person.id}/>
+      {confirm && <div className="panel space-y-2">
+        <p className="sub">Block @{person.handle}? You will no longer see each other in discovery or be able to share positions.</p>
+        <Button disabled={busy} onClick={async()=>{if(await run("block",{target:person.id},"Player blocked.")!==undefined)router.replace("/discover");}}>Confirm block</Button>
+        <Button variant="ghost" disabled={busy} onClick={()=>setConfirm(false)}>Cancel</Button>
+      </div>}
+      <Status error={error} notice={notice}/>
     </div>
-    {confirm && <div className="panel space-y-2">
-      <p className="sub">{confirm === "remove" ? "Remove @" + person.handle + " from your friends? Positions already shared stay available." : "Block @" + person.handle + "? You will no longer see each other in discovery or be able to follow or share positions."}</p>
-      <Button disabled={busy} onClick={async () => {
-        if (await run(confirm === "remove" ? "friendRemove" : "block", { target: person.id }, confirm === "remove" ? "Friend removed." : "Player blocked.")) {
-          if (confirm === "block") router.replace("/people");
-          setConfirm(null);
-        }
-      }}>{confirm === "remove" ? "Confirm remove friend" : "Confirm block"}</Button>
-      <Button variant="ghost" disabled={busy} onClick={() => setConfirm(null)}>Cancel</Button>
-    </div>}
-    <Status error={error} notice={notice} />
-    {!!shared.length && <details className="profile-copy-link">
-      <summary>Positions shared with you</summary>
-      <div className="space-y-2 mt-2">{shared.map(t => <Link className="account-row" href={threadChatHref(chats, t.id) ?? "/inbox"} key={t.id}><strong>{t.title}</strong><span aria-hidden>›</span></Link>)}</div>
-    </details>}
-  </div>;
+  </details>;
 }
 
 function ShareProfile({ handle }: { handle: string }) {

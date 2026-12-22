@@ -77,9 +77,10 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a.getByRole("link",{name:"Track results",exact:true})).toHaveCount(0);
     await expect(a.getByRole("button",{name:"Publish to profile",exact:true})).toBeHidden();
     await expect(a.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
-    await expect(a.getByRole("region",{name:"Private sharing"}).getByRole("link",{name:"Add a friend"})).toBeVisible();
+    await expect(a.getByRole("region",{name:"Private sharing"})).toHaveCount(0);
+    await expect(a.getByText(/won’t appear in Discover/)).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-first-share.png")});
-    await a.getByRole("button",{name:"Create a public link"}).click();
+    await a.getByRole("button",{name:"Create unlisted link"}).click();
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share=link.split("/").at(-1)!;
@@ -179,7 +180,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await b.screenshot({path:test.info().outputPath("mobile-question-composer.png")});
     await b.getByRole("button",{name:"Continue"}).click();
     await expect(b.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
-    await b.getByRole("button",{name:"Create a public link"}).click();
+    await b.getByRole("button",{name:"Create unlisted link"}).click();
     await expect(b.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     await b.screenshot({path:test.info().outputPath("mobile-return-position-share.png")});
 
@@ -218,6 +219,12 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/responses\//);
     await expect(a.getByText(new RegExp(data.recipientHandle)).first()).toBeVisible();
     await expect(a.getByText("d4",{exact:true}).first()).toBeVisible();
+    await a.getByText("Share the outcome",{exact:true}).click();
+    const outcome=a.getByLabel("Spoiler-free outcome");
+    await expect(outcome).toContainText("Attempts");
+    await expect(outcome.getByText("d4",{exact:true})).toHaveCount(0);
+    await a.screenshot({path:test.info().outputPath("desktop-outcome.png")});
+    await a.getByText("Share the outcome",{exact:true}).click();
     // Management is collapsed until the sender explicitly opens it.
     await expect(a.getByLabel("Public link funnel")).toBeHidden();
     await a.getByText("Manage position",{exact:true}).click();
@@ -235,9 +242,9 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(b.getByText(/You played d4/)).toBeVisible();
 
     // Disabling the link turns it into a closed page that still points newcomers at making their own.
-    await a.getByRole("button",{name:"Disable link"}).click();
+    await a.getByRole("button",{name:"Disable all links"}).click();
     await a.getByRole("button",{name:"Confirm"}).click();
-    await expect(a.getByRole("button",{name:"Disable link"})).toHaveCount(0);
+    await expect(a.getByRole("button",{name:"Disable all links"})).toHaveCount(0);
     await visitor.goto(link);
     await expect(visitor.getByRole("heading",{name:"This position is closed"})).toBeVisible();
     await expect(visitor.getByText(/Ask @\S+ for a new one/)).toBeVisible();
@@ -295,7 +302,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await a.evaluate(({ownerId, memberId, gid}) => localStorage.setItem(
       "samemove-last-destination:"+ownerId, JSON.stringify({people:[memberId],groups:[gid]})
     ), {ownerId:owner.id, memberId:member.id, gid});
-    await a.goto(origin+"/create/share?token="+challenge);
+    await a.goto(origin+"/create/share?token="+challenge+"&legacy=1");
     const picker=a.getByRole("region",{name:"Private sharing"});
     const person=picker.getByRole("checkbox",{name:"@"+member.handle,exact:true});
     const group=picker.getByRole("checkbox",{name:"Browser chess group (group)",exact:true});
@@ -335,7 +342,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
     await a.getByRole("link",{name:"Track results",exact:true}).click();
     await expect(a).toHaveURL(origin+"/responses/"+challenge);
-    await b.goto(origin+"/inbox");
+    await b.goto(origin+"/inbox?legacy=1");
     const list=b.getByRole("region",{name:"Inbox conversations"});
     await expect(list.getByRole("link",{name:/Browser chess group/})).toBeVisible();
     await expect(list.locator('a[href="/chat/person-'+owner.id+'"]')).toBeVisible();
@@ -361,20 +368,12 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(b.getByText(/You played d4/)).toBeVisible();
     await expect(b.getByRole("region",{name:"Recommended continuations"}).getByText(/^Depth /)).toBeVisible({timeout:25000});
     await b.screenshot({path:test.info().outputPath("desktop-review.png"),fullPage:true});
-    await b.getByRole("link",{name:"Reply in chat"}).click();
-    await expect(b).toHaveURL(/\/chat\/group-.*reply=1/);
-    await expect(b.getByRole("textbox",{name:"Reply to position"})).toBeVisible();
-    await expect(b.locator(".chat-reply-context")).toContainText("Group puzzle");
-    await b.screenshot({path:test.info().outputPath("desktop-contextual-reply.png")});
-    await b.getByRole("textbox",{name:"Reply to position"}).fill("My position reply draft");
-    await b.getByRole("button",{name:"Cancel reply"}).click();
-    await b.getByRole("textbox",{name:"Message",exact:true}).fill("Group message draft");
-    await card.getByRole("button",{name:"Reply",exact:true}).click();
-    await expect(b.getByRole("textbox",{name:"Reply to position"})).toHaveValue("My position reply draft");
-    await b.getByRole("textbox",{name:"Reply to position"}).fill("Group move discussion");
-    await b.getByRole("button",{name:"Send",exact:true}).click();
+    await b.getByText("Discuss this position",{exact:false}).click();
+    await b.getByRole("textbox",{name:"Comment on this position"}).fill("Group move discussion");
+    await b.getByRole("button",{name:"Post comment"}).click();
     await expect(b.getByText("Group move discussion",{exact:true})).toBeVisible();
-    await expect(b.getByRole("textbox",{name:"Message",exact:true})).toHaveValue("Group message draft");
+    await b.goto(origin+"/chat/group-"+gid);
+    await expect(b.getByText("Group move discussion",{exact:true})).toBeVisible();
     await b.getByRole("textbox",{name:"Message",exact:true}).fill("Hello group");
     await b.getByRole("textbox",{name:"Message",exact:true}).press("Enter");
     await expect(b.getByText("Hello group",{exact:true})).toBeVisible();
@@ -402,7 +401,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await expect(comparison.getByText("f3",{exact:true})).toBeVisible();
     await expect(comparison.getByText(/Focused Stockfish comparison/)).toBeVisible({timeout:30000});
     await expect(comparison.locator(".review-score")).toHaveCount(2);
-    await expect(c.getByRole("region",{name:"Friends' responses"})).toContainText("d4");
+    await expect(c.getByRole("region",{name:"Other players’ responses"})).toContainText("d4");
     await c.screenshot({path:test.info().outputPath("mobile-review-focused.png"),fullPage:true});
     await c.goto(origin+"/chat/group-"+gid);
     await expect(c.getByText("Group move discussion",{exact:true})).toBeVisible();
@@ -456,7 +455,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await sendPage.goto(origin+"/games?friend="+friend.id);
     await expect(sendPage.getByText("Pick a moment to send to @"+friend.handle+".",{exact:false})).toBeVisible();
     await expect.poll(()=>sendPage.evaluate(()=>sessionStorage.getItem("samemove-share-target"))).toContain(friend.id);
-    await sendPage.goto(origin+"/create/share?token="+challenge);
+    await sendPage.goto(origin+"/create/share?token="+challenge+"&legacy=1");
     const target=sendPage.getByRole("checkbox",{name:"@"+friend.handle,exact:true});
     await expect(target).toBeChecked();
     await sendPage.screenshot({path:test.info().outputPath("mobile-unified-send-picker.png")});
@@ -475,7 +474,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await b.goto(origin+"/people");
     await b.getByRole("link",{name:"@"+sender.handle,exact:true}).click();
     await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();
-    await expect(b.getByRole("link",{name:"Open chat"})).toBeVisible();
+    await expect(b.getByRole("link",{name:"Open chat"})).toHaveCount(0);
     await b.getByRole("button",{name:"Follow",exact:true}).click();
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await b.screenshot({path:test.info().outputPath("mobile-friend-profile.png")});
@@ -483,29 +482,20 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await expect(b.getByRole("region",{name:"Your turn"}).getByRole("link").filter({hasText:"Play"})).toBeVisible();
     await b.screenshot({path:test.info().outputPath("mobile-personal-home.png")});
     await b.goto(origin+"/inbox");
-    const list=b.getByRole("region",{name:"Inbox conversations"});
-    const row=list.locator('a[href="/chat/person-'+sender.id+'"]');
-    await expect(b.locator(".bottom-nav a").nth(2)).toHaveText("Send");
-    await b.getByRole("button",{name:"New conversation"}).click();
-    await b.getByRole("button",{name:"New chat"}).click();
-    await b.getByRole("link",{name:"@"+sender.handle,exact:true}).click();
-    await expect(b).toHaveURL(/\/chat\/person-/);
-    await expect(b.locator(".bottom-nav")).toHaveCount(0);
-    await b.getByRole("link",{name:"Back to inbox"}).click();
-    await expect(b).toHaveURL(/\/inbox$/);
-    await expect(row).toContainText("♟ New position · Direct puzzle");
-    await expect(row).toHaveClass(/chat-row-unread/);
-    await b.screenshot({path:test.info().outputPath("mobile-inbox.png")});
-    const banner=b.getByRole("link",{name:new RegExp("@"+sender.handle+" is waiting on your move")});
-    await expect(banner).toBeVisible();
-    await banner.click();
+    await expect(b.getByRole("heading",{name:"Activity."})).toBeVisible();
+    await expect(b.locator(".bottom-nav a").nth(2)).toHaveText("Create");
+    await expect(b.locator(".bottom-nav").getByRole("link",{name:"Discover"})).toBeVisible();
+    await expect(b.locator(".bottom-nav").getByRole("link",{name:"Profile"})).toBeVisible();
+    await expect(b.locator(".bottom-nav").getByRole("link",{name:"Friends"})).toHaveCount(0);
+    await b.screenshot({path:test.info().outputPath("mobile-activity.png")});
+    await b.getByRole("region",{name:"To play"}).getByRole("link").filter({hasText:"Direct puzzle"}).click();
     // The banner opens the same spoiler-safe green invitation as a shared link.
     await expect(b).toHaveURL(/\/inbox\/position\/[a-f0-9-]+$/);
     await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
     await expect(b.getByRole("button",{name:"Lock in move"})).toBeDisabled();
     await b.screenshot({path:test.info().outputPath("mobile-direct-invitation.png")});
-    await b.getByRole("link",{name:"Back to chat"}).click();
-    await expect(b).toHaveURL(/\/chat\/person-/);
+    await b.getByRole("link",{name:"Back to activity"}).click();
+    await expect(b).toHaveURL(/\/inbox$/);
     // The chat card opens the actual playable board, not a practice preview.
     await b.goto(origin+"/chat/person-"+sender.id);
     const card=b.getByRole("article").filter({hasText:"Direct puzzle"});
@@ -577,10 +567,13 @@ test("public publishing, profile counts, directional follow and following feed",
     await a.goto(origin+"/create/share?token="+challenge);
     await a.getByText("Publish to Discover",{exact:true}).click();
     await a.getByRole("button",{name:"Publish to profile"}).click();
+    await a.getByRole("textbox",{name:"Public collection"}).fill("Blitz moments");
     await a.getByRole("button",{name:"Confirm public publish"}).click();
     await expect(a.getByText("Published to your profile",{exact:true})).toBeVisible();
     await guest.goto(origin+"/u/"+author.handle);
     await expect(guest.getByRole("heading",{name:"@"+author.handle})).toBeVisible();
+    await expect(guest.getByText("Public browser puzzle",{exact:true})).toBeVisible();
+    await guest.getByLabel("Filter public positions by collection").selectOption("Blitz moments");
     await expect(guest.getByText("Public browser puzzle",{exact:true})).toBeVisible();
     await expect(guest.getByText("private until played")).toHaveCount(0);
     await expect(guest.getByRole("link",{name:"Sign in to follow"})).toBeVisible();
@@ -622,17 +615,16 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
     await expect(b.getByRole("region",{name:"Community moves"})).toBeVisible();
-    await b.getByRole("link",{name:"Reply in chat"}).click();
-    await expect(b.getByRole("textbox",{name:"Reply to position"})).toBeVisible();
-    await expect(b.locator(".chat-reply-context")).toContainText("Public browser puzzle");
-    await b.screenshot({path:test.info().outputPath("mobile-public-position-reply.png")});
-    await b.getByRole("textbox",{name:"Reply to position"}).fill("Public position reply");
-    await b.getByRole("button",{name:"Send",exact:true}).click();
+    await b.getByText("Discuss this position",{exact:false}).click();
+    await b.getByRole("textbox",{name:"Comment on this position"}).fill("Public position reply");
+    await b.getByRole("button",{name:"Post comment"}).click();
     await expect(b.getByText("Public position reply",{exact:true})).toBeVisible();
-    await expect(b.getByRole("link",{name:"Add friend to chat"})).toBeVisible();
-    await expect(b.getByRole("textbox",{name:"Message",exact:true})).toHaveCount(0);
-    await a.goto(origin+"/chat/person-"+follower.id);
-    await expect(a.getByRole("region",{name:"Conversation with @"+follower.handle}).getByText("Public position reply",{exact:true})).toBeVisible();
+    await b.screenshot({path:test.info().outputPath("mobile-public-position-reply.png")});
+    await a.goto(origin+"/inbox");
+    await expect(a.getByRole("region",{name:"Discussion updates"}).getByText("Public browser puzzle")).toBeVisible();
+    await a.getByRole("region",{name:"Discussion updates"}).getByRole("link").filter({hasText:"Public browser puzzle"}).click();
+    await a.getByText(/Discuss this position/).click();
+    await expect(a.getByText("Public position reply",{exact:true})).toBeVisible();
     await a.goto(origin+"/u/"+author.handle);
     await expect(a.locator(".public-primary-stat")).toContainText("1");
     await expect(a.getByRole("region",{name:"Public milestones"}).getByText("First spark")).toBeVisible();
@@ -830,7 +822,7 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await toggle.click();
     await a.setViewportSize({width:1280,height:900});
     await a.getByRole("button",{name:"Continue"}).click();
-    await a.getByRole("button",{name:"Create a public link"}).click();
+    await a.getByRole("button",{name:"Create unlisted link"}).click();
     const link = await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share = link.split("/").at(-1)!;
     const cid = new URL(a.url()).searchParams.get("token")!;
@@ -919,4 +911,69 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await expect(a.getByText("e4 · Move only",{exact:true})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-track-lines.png")});
   } finally { for (const ctx of contexts) await ctx.close(); }
+});
+
+test("named external circles, independent public publishing and scoped outcome", async ({browser})=>{
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!,"utf8")) as {accounts:{id:string;handle:string;token:string}[]};
+  const accounts=[data.accounts[2],data.accounts[6],data.accounts[7]];
+  const contexts=await Promise.all(accounts.map(()=>browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})));
+  try{
+    for(const [i,account] of accounts.entries())await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
+    const api=async(path:string,method="GET",body?:unknown,key?:string)=>{
+      const request=contexts[0].request;
+      const session=await(await request.get(origin+"/api/v1/session")).json();
+      const headers:Record<string,string>={origin,"x-csrf-token":session.csrfToken??""};
+      if(key)headers["Idempotency-Key"]=key;
+      const r=await request.fetch(origin+"/api/v1"+path,{method,headers,...(body===undefined?{}:{data:body})});
+      expect(r.ok(),path+" "+await r.text()).toBeTruthy();
+      return r.json();
+    };
+    const {games}=await api("/games/import","POST",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
+    const {id}=await api("/challenges","POST",{gameId:games[0].id,plyIndex:0,question:"External circle challenge"},"named-circle-"+accounts[0].id);
+    const [a,b,c]=await Promise.all(contexts.map(ctx=>ctx.newPage()));
+    await a.goto(origin+"/create/share?token="+id);
+    await a.getByRole("button",{name:"Create unlisted link"}).click();
+    await expect(a.getByRole("textbox",{name:"Share link",exact:true})).toHaveValue(/\/c\/[a-f0-9-]+/);
+    const defaultLink=await a.getByRole("textbox",{name:"Share link",exact:true}).inputValue();
+    await a.getByText("Separate links for different circles",{exact:true}).click();
+    await a.getByRole("textbox",{name:"Link label"}).fill("Weekend chess");
+    await a.getByRole("button",{name:"Create named link"}).click();
+    await expect(a.getByRole("combobox",{name:"Sharing link"})).toBeVisible();
+    await expect(a.getByRole("textbox",{name:"Share link",exact:true})).not.toHaveValue(defaultLink);
+    const named=await a.getByRole("textbox",{name:"Share link",exact:true}).inputValue();
+    await a.getByText("Publish to Discover",{exact:true}).click();
+    await a.getByRole("button",{name:"Publish to profile"}).click();
+    await a.getByRole("button",{name:"Confirm public publish"}).click();
+    await expect(a.getByRole("textbox",{name:"Public share link",exact:true})).toHaveValue(/\/c\/[a-f0-9-]+/);
+    const pub=await a.getByRole("textbox",{name:"Public share link",exact:true}).inputValue();
+    expect(new Set([defaultLink,named,pub]).size).toBe(3);
+    await b.goto(named);
+    await b.getByRole("button",{name:"d2",exact:true}).click();
+    await b.getByRole("button",{name:"d4",exact:true}).click();
+    await b.getByRole("button",{name:"Lock in d4"}).click();
+    await expect(b).toHaveURL(/\/reveal\//);
+    await c.goto(named);
+    await expect(c.getByRole("region",{name:"Other players’ responses"})).toHaveCount(0);
+    await c.getByRole("button",{name:"e2",exact:true}).click();
+    await c.getByRole("button",{name:"e4",exact:true}).click();
+    await c.getByRole("button",{name:"Lock in e4"}).click();
+    await expect(c.getByRole("region",{name:"Other players’ responses"})).toContainText("d4");
+    await b.goto(pub);
+    await b.getByRole("link",{name:"See your move"}).click();
+    await expect(b).toHaveURL(/\/reveal\//);
+    await a.goto(origin+"/responses/"+id);
+    await a.getByText("Share the outcome",{exact:true}).click();
+    await expect(a.getByLabel("Spoiler-free outcome").locator(".outcome-metrics > div").filter({hasText:"Attempts"})).toContainText("2");
+    await a.getByText("Manage position",{exact:true}).click();
+    const dest=a.locator(".result-destination").filter({hasText:"Weekend chess"});
+    await dest.getByText("Link options",{exact:true}).click();
+    await dest.getByRole("button",{name:"Disable this link"}).click();
+    await dest.getByRole("button",{name:"Confirm disable"}).click();
+    await expect(dest).toContainText("Closed");
+    await a.goto(origin+"/u/"+accounts[0].handle);
+    await expect(a.getByText("0 played",{exact:true})).toBeVisible();
+    // The public link remains available after the named link closes.
+    const publicPreview=await c.request.get(origin+"/api/v1/bootstrap?token="+pub.split("/").at(-1));
+    expect(publicPreview.ok()).toBeTruthy();
+  }finally{for(const context of contexts)await context.close().catch(()=>{});}
 });

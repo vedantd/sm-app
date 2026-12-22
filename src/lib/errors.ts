@@ -57,6 +57,8 @@ const map: Record<string, [string, ErrorAction?]> = {
   TOO_MANY_RECIPIENTS: ["Send to at most 100 people at once."],
   POSITION_AUDIENCE_LIMIT: ["This position has reached the most people it can go to."],
   LINK_ROTATION_LIMIT: ["You’ve reset this link too often. Try again later."],
+  LINK_AUDIENCE_LIMIT: ["Disable an unused link before creating another."],
+  INVALID_LINK_LABEL: ["Use a shorter link name without special control characters."],
   CHALLENGE_UNAVAILABLE: [CLOSED],
   CHALLENGE_CLOSED: [CLOSED],
   ACCEPT_REQUIRED: ["Open the position again to play.", "retry"],

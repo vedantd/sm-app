@@ -205,7 +205,7 @@ async def test_line_privacy_dedup_resume_and_group_reveal(app, monkeypatch):
         assert next(x for x in done.json()["share"]["replies"] if x["playerId"] == cid)["lineComplete"]
         retry = await b.post(base + "/line/finish", json={"step": 1, "reasoning": "altered"})
         assert retry.json()["attemptId"] == partial.json()["attemptId"]
-        assert retry.json()["share"]["replies"][0]["reasoning"] == "My idea"
+        assert next(r for r in retry.json()["share"]["replies"] if r["playerId"] == bid)["reasoning"] == "My idea"
         owner = (await a.get(f"/api/v1/responses/{challenge}")).json()
         assert len(owner["replies"]) == 2
         assert (await b.get(base + "/line")).json() == {"finished": True}

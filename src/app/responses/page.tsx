@@ -104,7 +104,7 @@ export default function Responses() {
           <div className="results-grid">
             {visible.map(({ c, results: r }) => {
               const destinationNames = r.destinations
-                .filter((d) => d.kind !== "link")
+                .filter((d) => d.open && (d.kind !== "link" || d.linkScope === "named"))
                 .map((d) => d.name);
               const status = resultStatus(r);
               return (
@@ -121,7 +121,7 @@ export default function Responses() {
                         <h2 className="break-words">{c.question}</h2>
                         {(destinationNames.length > 0 || c.publicListed || r.openLink) && (
                           <p className="position-meta truncate">
-                            {[...destinationNames, ...(c.publicListed ? ["Public profile"] : r.openLink ? ["Link"] : [])].join(" · ")}
+                            {[...destinationNames, ...(c.publicListed ? ["Public profile"] : []), ...(c.linkId ? ["Unlisted link"] : !c.publicListed&&r.openLink&&!destinationNames.length?["Link"]:[])].join(" · ")}
                           </p>
                         )}
                         <p className="position-card-count">

@@ -15,6 +15,7 @@ import { GameAnalysis } from "@/components/GameAnalysis";
 import { PushPrompt } from "@/components/PushPrompt";
 import { ListingControl } from "@/components/public-social/ListingControl";
 import { PublicLinkShare } from "@/components/PublicLinkShare";
+import { ChallengeShare } from "./ChallengeShare";
 
 type Destination = { id: string; name: string; kind: "friend" | "group" };
 type Receipt = { destinations: Destination[]; alreadyPlayed: string[] };
@@ -33,9 +34,12 @@ function recentKeys(uid?: string): string[] {
   }
 }
 
-export function PositionShare({ token, reshare = false }: { token?: string; reshare?: boolean }) {
-  const { user } = useApp();
-  return <ShareBody key={(user?.id ?? "guest") + ":" + (token ?? "latest") + ":" + reshare} token={token} reshare={reshare} />;
+export function PositionShare({token,reshare=false,legacy=false}:{token?:string;reshare?:boolean;legacy?:boolean}) {
+  const {user}=useApp();
+  const key=(user?.id??"guest")+":"+(token??"latest")+":"+reshare;
+  // Old explicit chat sends still work during beta; the default creation
+  // flow never asks anyone to move their contacts into SameMove.
+  return !v1Mode||legacy ? <ShareBody key={key} token={token} reshare={reshare}/> : <ChallengeShare key={key} token={token} reshare={reshare}/>;
 }
 
 function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {

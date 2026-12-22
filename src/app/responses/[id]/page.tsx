@@ -11,7 +11,8 @@ import { ChallengeAnalysis } from "@/components/ChallengeAnalysis";
 import { groupResponses, lineVerdict, lineSummary } from "@/lib/line-results";
 import { FriendMoment } from "@/components/FriendMoment";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
-import { FriendButton } from "@/components/social/Controls";
+import { PositionDiscussion } from "@/components/PositionDiscussion";
+import { OutcomeShare } from "@/components/OutcomeShare";
 import { sampleReplies } from "@/lib/sample-replies";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
@@ -25,8 +26,7 @@ import {
   type TrackedPlayer,
 } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
-import { relationship, type ChallengeView } from "@/lib/social-types";
-import { buildConversations, threadChatHref } from "@/lib/conversations";
+import { type ChallengeView } from "@/lib/social-types";
 
 export default function RepliesPage({
   params,
@@ -70,8 +70,7 @@ function Results({
   initial?: string;
 }) {
   const app = useApp();
-  const { manage, act, threads, friends, user } = app;
-  const chats = useMemo(() => buildConversations(app), [app]);
+  const { manage, act, threads } = app;
   const results = useMemo(() => positionResults(c), [c]);
   const [selected, setSelected] = useState(
     initial || results.responses[0]?.person.id || "",
@@ -140,11 +139,7 @@ function Results({
   const playerThreads = cThreads.filter((t) =>
     t.members.some((p) => p.id === player?.person.id),
   );
-  const thread = playerThreads[0];
-  const isFriend =
-    !!player &&
-    !!user &&
-    relationship(friends, user.id, player.person.id)?.status === "accepted";
+  const thread = playerThreads.find(t=>t.recipient===player?.person.id)??playerThreads[0];
 
   return (
     <PhoneShell className="wide">
@@ -186,6 +181,7 @@ function Results({
             </p>
           </div>
         )}
+        {!sample && results.responses.length>0 && <OutcomeShare challenge={c}/> }
         <Feedback error={error} />
         <div className="results-detail-grid">
           <div className="flex min-w-0 flex-col gap-4">
@@ -194,9 +190,6 @@ function Results({
                 key={player.person.id}
                 c={c}
                 player={player}
-                thread={sample ? undefined : thread}
-                chatHref={thread ? (threadChatHref(chats, thread.id, true) ?? undefined) : undefined}
-                sendAnother={!sample && isFriend ? "/games?friend=" + player.person.id : undefined}
               />
             )}
             <section
@@ -218,23 +211,6 @@ function Results({
                 >
                   Open original game <span aria-hidden>↗</span>
                 </a>
-              )}
-              {playerThreads.length > 1 && (
-                <div className="result-discussions">
-                  <p className="eyebrow">Discuss this move</p>
-                  {playerThreads.map((t) => (
-                    <Link
-                      key={t.id}
-                      className="chip"
-                      href={threadChatHref(chats, t.id, true) ?? "/inbox"}
-                    >
-                      {t.audience === "Public link" ||
-                      t.audience === "Private challenge"
-                        ? "Chat with @" + player?.person.handle
-                        : t.audience}
-                    </Link>
-                  ))}
-                </div>
               )}
             </section>
           </div>
@@ -321,23 +297,11 @@ function Results({
                         ? "No moves were submitted before this position closed."
                         : results.notShared
                           ? "Send your position to get the first move."
-                          : "No moves yet. They show up here as friends play."}
+                          : "No moves yet. They show up here as people play."}
                 </p>
               )}
-              {!sample && player && (
-                <div className="flex flex-wrap items-center gap-2 pt-2">
-                  <FriendButton person={player.person} />
-                  {v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}> @{player.person.handle}</Link>}
-                  {results.responses.length > 1 && (
-                    <Link
-                      className="results-text-link"
-                      href={"/circles?from=" + c.token}
-                    >
-                      Start a group
-                    </Link>
-                  )}
-                </div>
-              )}
+              {!sample && player && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
+              {!sample && thread && <PositionDiscussion key={thread.id} thread={thread}/>}
             </section>
           </div>
         </div>
@@ -352,7 +316,7 @@ function Results({
           <details className="reveal-more result-management">
             <summary>Manage position</summary>
             <div className="reveal-more-body">
-              <SharedWith results={results} linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined} stats={c.linkStats}/>
+              <SharedWith challenge={c.token} results={results} linkUrl={c.linkId && origin ? origin + "/c/" + c.linkId : undefined} stats={c.linkStats}/>
               {!results.closed && <>
                 <ListingControl key={c.token} challenge={c} />
                 {confirm ? (
@@ -360,12 +324,12 @@ function Results({
                     <h2 className="font-extrabold text-lg">
                       {confirm === "close"
                         ? "Close this position?"
-                        : "Disable the invitation link?"}
+                        : "Disable all invitation links?"}
                     </h2>
                     <p className="sub">
                       {confirm === "close"
                         ? "No one new can play. Moves already played stay visible."
-                        : "The share link stops working. Friends and groups you sent it to can still play."}
+                        : "All external links stop accepting new attempts, including the public listing. Previous responses stay visible."}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -388,7 +352,7 @@ function Results({
                   <div className="flex flex-wrap items-center gap-3">
                     {results.openLink && (
                       <button className="chip" onClick={() => setConfirm("revoke")}>
-                        Disable link
+                        Disable all links
                       </button>
                     )}
                     <button className="chip" onClick={() => setConfirm("close")}>

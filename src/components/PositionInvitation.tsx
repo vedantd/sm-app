@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { publicProfileHref } from "@/lib/public-social";
 import { useApp } from "@/lib/store";
-import { buildConversations, chatUrl } from "@/lib/conversations";
 import { InAppNotice } from "@/components/InAppNotice";
 import { trackShare } from "@/lib/share-events";
 import { Button } from "@/components/Button";
@@ -29,8 +28,7 @@ export function PositionInvitation({ id, privatePreview = false }: { id: string;
   const { act } = app;
   const isPrivate = privatePreview || !!(challenge?.audience && challenge.audience !== "Public link");
   const publicVisitor = !!challenge && !owner && !attempt && challenge.audience === "Public link" && !privatePreview;
-  const chat = isPrivate ? buildConversations(app).find(c => c.positions.some(d => d.share === id)) : undefined;
-  const back = chat ? chatUrl(chat.id) + "?position=" + encodeURIComponent(id) : "/inbox";
+  const back = "/inbox";
   const read = useRef<string | undefined>(undefined);
   const delivery = isPrivate ? app.deliveries.find(d => d.share === id && !d.read && !d.owner)?.id : undefined;
   useEffect(() => {
@@ -235,7 +233,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
 
   return (
     <PhoneShell bg="lime" className="position-invitation">
-      <TopBar center={<Logo />} left={back ? <IconButton href={back} label="Back to chat">←</IconButton> : undefined} />
+      <TopBar center={<Logo />} left={back ? <IconButton href={back} label="Back to activity">←</IconButton> : undefined} />
       <div className="flex flex-1 flex-col items-center px-5 pb-8 pt-4">
         {kicker && (
           <p className="mt-1 max-w-full truncate rounded-full border-2 border-ink bg-cream px-3 py-1 text-[13px] font-extrabold text-ink shadow-hard-sm" title={kicker}>
@@ -253,7 +251,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
         <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
           <p className="truncate font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
             {v1Mode && !challenge.owner.startsWith("sample-") ? <Link href={publicProfileHref(challenge.creator)} className="underline underline-offset-2">@{challenge.creator}</Link> : "@"+challenge.creator}
-            {challenge.audience && challenge.audience !== "Personal chat" ? " · " + challenge.audience : ""}
+            {challenge.audience && challenge.audience !== "Personal chat" && challenge.audience !== "Public link" ? " · " + challenge.audience : ""}
           </p>
           <p className="text-[18px] font-extrabold text-ink">{challenge.question}</p>
           {challenge.sourceUnverified && playable && <p className="sub">Shared from a user-provided game record.</p>}
@@ -302,6 +300,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
                   : error ? "Retry submission" : !selected ? "Lock in move"
                     : user ? "Lock in " + san : "Sign in to lock in " + san}
               </Button> : null}
+          {publicVisitor && playable && <p className="sub text-center">{challenge.linkScope==="default"||challenge.linkScope==="named"?"Your move and optional reasoning are visible to the creator and others who play this link after they submit.":challenge.publicListed?"Your move is sent to the creator and contributes to public community totals.":"Your move is sent to the creator."}</p>}
           {engineMode && playable && step > 0 && !ready && !selected && !busy && !loadingLine && <button type="button" className="block w-full py-2 text-center text-sm font-extrabold underline underline-offset-4" onClick={() => void finish()}>{step === 1 ? "Submit first move only" : "Submit partial line"}</button>}
           <p className="text-center text-[13px] font-bold text-ink">
             {engineMode ? user ? "No hints or takebacks." : "Sign in to lock in your first move." : <>

@@ -476,7 +476,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Keep the signed-in header and its badges mounted across scoped
   // navigation. Never render a destination with the previous route's private
   // projection; only the neutral route shell remains while it loads.
-  const tabPage = /^(?:\/home|\/inbox|\/games|\/responses|\/people|\/discover|\/requests|\/requests\/sent)$/.test(path);
+  const tabPage = /^(?:\/home|\/inbox|\/games|\/responses|\/people|\/discover|\/profile|\/requests|\/requests\/sent)$/.test(path);
   return (
     <Context.Provider value={app}>
       {app.initialized && <WebHeader path={path} signedIn={!!app.user} />}
@@ -508,7 +508,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             <h1 className="title">
               Make it <em>yours.</em>
             </h1>
-            <p>Sign in to connect with friends and save your games.</p>
+            <p>Sign in to share chess positions and save your games.</p>
             <Button
               href={signInHref(app.needsName ? "/username" : "/sign-in", path)}
             >

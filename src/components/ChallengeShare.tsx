@@ -1,0 +1,76 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import {consumeIntent} from "@/lib/share-intent";
+import {useApp} from "@/lib/store";
+import {v1Request} from "@/lib/api/compat";
+import {errorMessage} from "@/lib/errors";
+import {unavailable} from "@/lib/challenges";
+import {PhoneShell,TopBar,IconButton} from "./PhoneShell";
+import {Logo} from "./Logo";
+import {Button} from "./Button";
+import {Notice,Feedback} from "./Flow";
+import {PositionThumbnail} from "./social/PositionThumbnail";
+import {PublicLinkShare} from "./PublicLinkShare";
+import {ListingControl} from "./public-social/ListingControl";
+import {PushPrompt} from "./PushPrompt";
+
+export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
+  const {sent,user,refresh}=useApp();
+  const c=token?sent.find(s=>s.token===token):sent[0];
+  const [selected,setSelected]=useState("");
+  const [label,setLabel]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const inFlight=useRef(false);
+  useEffect(()=>{if(user?.id)consumeIntent(user.id);},[user?.id]);
+  if(!user||!c||unavailable(c))return <Notice title={c?"This position is closed":"Position unavailable"} href="/responses" action="Go to Results"/>;
+  const links=(c.tracking?.destinations??[]).filter(d=>d.kind==="link"&&d.open&&d.linkScope!=="public");
+  const defaultId=c.linkId??"";
+  const active=links.find(d=>d.id===selected)?.id||defaultId||links[0]?.id||"";
+  const canTrack=!!(links.length||c.publicListed||c.tracking?.everShared||c.replies.length);
+  const url=active&&typeof window!=="undefined"?location.origin+"/c/"+active:"";
+  async function create(name?:string){
+    if(inFlight.current)return;
+    inFlight.current=true;setBusy(true);setError("");
+    try{
+      const r=await v1Request<{shareId:string}>(`/challenges/${c!.token}/shares/link`,"POST",name?{label:name}:{});
+      await refresh();setSelected(r.shareId);setLabel("");
+    }catch(e){setError(errorMessage(e));}
+    finally{setBusy(false);inFlight.current=false;}
+  }
+  return <PhoneShell className="wide">
+    <TopBar center={<Logo/>} right={<IconButton label="Close" href="/responses">✕</IconButton>}/>
+    <main className="flow challenge-share-main">
+      <header className="space-y-3">
+        <h1 className="title">{reshare?"Share again.":"Share your position."}</h1>
+        <div className="challenge-share-question card card-info">
+          <PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>
+          <div className="min-w-0"><p className="eyebrow">Move {c.moveNumber} · {c.sideToMove==="w"?"White":"Black"} to move</p><strong className="text-xl break-words">{c.question}</strong></div>
+        </div>
+      </header>
+      <section className="share-option" aria-label="External sharing">
+        <h2 className="section-title">Send to anyone</h2>
+        <p className="sub">Anyone with the link can play and see the moves from others who played through it after submitting their own. It won’t appear in Discover or on your profile unless you publish separately.</p>
+        {!defaultId&&<Button disabled={busy} onClick={()=>void create()}>{busy?"Creating…":"Create unlisted link"}</Button>}
+        {links.length>1&&<label className="block"><span className="eyebrow">Sharing link</span><select className="field" value={active} onChange={e=>setSelected(e.target.value)}>{!defaultId&&<option value="">Choose a link</option>}{links.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+        {active&&url&&<PublicLinkShare key={active} linkId={active} link={url} creator={user.handle} question={c.question}/>}
+        <Feedback error={error}/>
+        <details className="reveal-more">
+          <summary>Separate links for different circles</summary>
+          <div className="reveal-more-body">
+            <p className="sub">Optional. Name a link so you can track responses from an existing WhatsApp or Discord group. Labels are only visible to you; links can still be forwarded.</p>
+            <form className="space-y-2" onSubmit={e=>{e.preventDefault();if(label.trim())void create(label.trim());}}>
+              <input className="field" maxLength={40} placeholder="e.g. College chess friends" aria-label="Link label" value={label} onChange={e=>setLabel(e.target.value)}/>
+              <Button type="submit" variant="secondary" disabled={busy||!label.trim()}>Create named link</Button>
+            </form>
+          </div>
+        </details>
+      </section>
+      {canTrack&&<><Button href={"/responses/"+c.token}>Track results <span aria-hidden>→</span></Button><PushPrompt context="sent"/></>}
+      <details className="reveal-more">
+        <summary>{c.publicListed?"Published publicly":"Publish to Discover"}</summary>
+        <div className="reveal-more-body"><ListingControl key={c.token} challenge={c}/></div>
+      </details>
+    </main>
+  </PhoneShell>;
+}

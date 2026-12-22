@@ -1,21 +1,18 @@
 "use client";
-import { use, useMemo, useState } from "react";
+import { use, useState } from "react";
 import Link from "next/link";
-import { buildConversations, threadChatHref } from "@/lib/conversations";
-import { Button } from "@/components/Button";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { Logo } from "@/components/Logo";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
 import type { Reply } from "@/lib/mock-data";
 import type { ChallengeView } from "@/lib/social-types";
-import { FriendButton } from "@/components/social/Controls";
+import { PositionDiscussion } from "@/components/PositionDiscussion";
 import { PublicCommunityStats } from "@/components/public-social/CommunityStats";
 import { PositionReview, type ReviewRequest } from "@/components/PositionReview";
 import { differentContinuation } from "@/lib/position-review";
 import { lineVerdict } from "@/lib/line-results";
 import { useApp } from "@/lib/store";
 import { useSendBack } from "@/lib/use-send-back";
-import { relationship } from "@/lib/social-types";
 import { v1Mode } from "@/lib/api/compat";
 import { publicProfileHref } from "@/lib/public-social";
 
@@ -30,24 +27,21 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
 
 function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
   const app = useApp();
-  const chats = useMemo(() => buildConversations(app), [app]);
   const [selected, setSelected] = useState<string>();
   const [request, setRequest] = useState<ReviewRequest>();
   function loadReview(id: string, ply?: number, play?: boolean) { setRequest(prev => ({id, ply, play, n:(prev?.n ?? 0)+1})); }
-  const sendBack = useSendBack(c);
-  const replyHref = c.threadId ? threadChatHref(chats, c.threadId, true) : undefined;
-  const friendsWithOwner =
-    relationship(app.friends, app.user?.id ?? "", c.owner)?.status === "accepted";
+  const sendBack = useSendBack();
+  const thread=app.threads.find(t=>t.id===c.threadId);
   const others = c.replies.filter(r => r.playerId !== mine.playerId && r.playerId !== c.owner);
   const friend = others.find(r => r.playerId === selected);
   return (
     <PhoneShell bg="cream" className="reveal-social-shell">
-      <TopBar center={<Logo />} right={<IconButton label="Close" href="/inbox">✕</IconButton>} />
+      <TopBar center={<Logo />} right={<IconButton label="Close" href="/home">✕</IconButton>} />
       <main className="flow reveal-social text-center">
         <PositionReview c={c} mine={mine} selected={friend} request={request} onRequest={loadReview}/>
         {mine.reasoning && <blockquote className="reveal-note text-left"><p className="eyebrow">Your reasoning</p><p className="mt-1 font-semibold">“{mine.reasoning}”</p></blockquote>}
-        {others.length > 0 && <section className="reveal-group-moves text-left" aria-label="Friends' responses">
-          <div className="review-subheading"><h2>Friends’ responses</h2><span>{others.length} {others.length === 1 ? "player" : "players"}</span></div>
+        {others.length > 0 && <section className="reveal-group-moves text-left" aria-label="Other players’ responses">
+          <div className="review-subheading"><h2>Other players’ responses</h2><span>{others.length} {others.length === 1 ? "player" : "players"}</span></div>
           {others.some(r => differentContinuation(mine,r)) && <p className="review-comparison-note">Someone found your first move, but calculated a different continuation.</p>}
           <ul>
             {others.map(r => {
@@ -73,17 +67,11 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           <span className="text-left flex-1"><strong>See how the game ended</strong><small>Replay the actual game</small></span>
           <span aria-hidden>→</span>
         </Link>
-        {replyHref && <Button href={replyHref}>Reply in chat</Button>}
+        {thread && <PositionDiscussion key={thread.id} thread={thread}/>}
         <Link href={sendBack} className="reveal-sendback">
           <span className="min-w-0"><strong>Send one back</strong><small>{app.games.length ? "Pick a moment from your own games." : "Import your own game and challenge a friend."}</small></span><span aria-hidden>→</span>
         </Link>
         {v1Mode && !c.owner.startsWith("sample-") && <Link className="text-sm font-bold underline" href={publicProfileHref(c.creator)}>@{c.creator}’s profile</Link>}
-        {!c.owner.startsWith("sample-") && !friendsWithOwner && (
-          <div className="flex items-center justify-center gap-2 text-sm font-bold flex-wrap">
-            <span>Play @{c.creator} again?</span>
-            <FriendButton person={{ id: c.owner, handle: c.creator }} />
-          </div>
-        )}
       </main>
     </PhoneShell>
   );

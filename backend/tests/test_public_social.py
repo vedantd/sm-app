@@ -47,7 +47,11 @@ async def test_public_profiles_following_and_attribution(app):
         assert (await guest.get(path)).json()["items"] == []
         assert (await guest.put(listing)).status_code == 401
         assert (await b.put(listing)).status_code == 404
-        assert (await a.put(listing)).json() == {"listed": True, "shareId": sid}
+        private_sid = sid
+        published = (await a.put(listing)).json()
+        sid = published["shareId"]
+        assert published["listed"] and sid != private_sid
+        play = "/api/v1/shares/" + sid
         assert (await a.put(listing)).json()["shareId"] == sid
         p = (await guest.get(path)).json()
         assert p["stats"] == {"positions":1,"movesReceived":0,"playersReached":0,"followers":0,"following":0}
@@ -194,3 +198,68 @@ async def test_public_concurrency_distinct_players_and_account_deletion(app):
         assert (await guest.get(one)).status_code == 404
         async with app.state.sessions() as db:
             assert await db.get(Follow,(UUID(player),UUID(author))) is None
+
+
+@pytest.mark.asyncio
+async def test_link_audiences_are_independent_and_spoiler_safe(app):
+    suffix=uuid4().hex[:7]
+    async with client(app) as a, client(app) as b, client(app) as c, client(app) as d, client(app) as guest:
+        owner, first, second, outside=[await login(x,p+suffix,p+suffix) for x,p in zip((a,b,c,d),("la_","lb_","lc_","ld_"))]
+        game=(await a.post("/api/v1/games/import",json={"mode":"pgn","provider":"chesscom","username":"alice","pgn":PGN})).json()["games"][0]
+        r=await a.post("/api/v1/challenges",json={"gameId":game["id"],"plyIndex":0,"question":"Link audiences"},headers={"Idempotency-Key":"audience-"+suffix})
+        assert r.status_code==201,r.text
+        cid=r.json()["id"]
+        path=f"/api/v1/challenges/{cid}"
+        async def link(label=None):
+            r=await a.post(path+"/shares/link",**({"json":{"label":label}} if label is not None else {}))
+            assert r.status_code==200,r.text
+            return r.json()["shareId"]
+        default=await link()
+        named=await link("Chess club")
+        assert named==await link("  Chess  club ") and named!=default
+        other=await link("Work friends")
+        pub=(await a.put(path+"/listing",json={"collection":"Blitz tactics"})).json()["shareId"]
+        assert len({default,named,other,pub})==4
+        profile=f"/api/v1/public/profiles/la_{suffix}"
+        p=(await guest.get(profile)).json()
+        assert p["items"][0]["token"]==pub and p["collections"]==[{"name":"Blitz tactics","positions":1}]
+        assert (await guest.get(profile+"?collection=Other")).json()["items"]==[]
+        assert (await guest.get(profile+"?collection=Blitz+tactics")).json()["items"][0]["id"]==cid
+        async def play(x,sid,move):
+            url=f"/api/v1/shares/{sid}"
+            assert (await x.post(url+"/accept")).status_code==200
+            r=await x.post(url+"/attempts",json={"uci":move})
+            assert r.status_code==200,r.text
+            return r.json()["share"]
+        assert {r["playerId"] for r in (await play(b,named,"e2e4"))["replies"]}=={first}
+        # No attempt or solution is returned prior to submitting, even after someone else played.
+        assert (await c.post(f"/api/v1/shares/{named}/accept")).status_code==200
+        before=(await c.get("/api/v1/bootstrap?token="+named)).json()["current"]
+        assert before["replies"]==[] and before["answerUci"]==""
+        result=await play(c,named,"d2d4")
+        assert {r["playerId"] for r in result["replies"]}=={first,second}
+        # Private peers cannot see attempts from another link unless the player
+        # deliberately opens that link and associates their canonical attempt.
+        assert {r["playerId"] for r in (await play(d,other,"g1f3"))["replies"]}=={outside}
+        assert {r["playerId"] for r in (await c.get(f"/api/v1/shares/{named}")).json()["replies"]}=={first,second}
+        public_prior=(await b.post(f"/api/v1/shares/{pub}/accept")).json()["share"]
+        assert {r["playerId"] for r in public_prior["replies"]}=={first}
+        assert (await guest.get(profile)).json()["stats"]["movesReceived"]==0
+        own=(await a.get("/api/v1/bootstrap?token="+cid)).json()["current"]
+        assert len(own["replies"])==3
+        assert all(r["publicAttempt"] is False for r in own["replies"])
+        assert "Chess club" not in (await guest.get(profile)).text
+        assert (await b.delete(path+"/shares/link/"+named)).status_code==404
+        assert (await a.delete(path+"/shares/link/"+named)).status_code==204
+        assert (await guest.get(f"/api/v1/shares/{named}")).status_code==410
+        assert (await guest.get(f"/api/v1/shares/{default}")).status_code==200
+        assert (await guest.get(profile)).json()["items"][0]["token"]==pub
+        assert (await c.get(f"/api/v1/shares/{named}")).status_code==200 # history
+        assert (await a.delete(path+"/shares/link/"+pub)).status_code==204
+        assert (await guest.get(profile)).json()["items"]==[]
+        replacement=(await a.put(path+"/listing")).json()["shareId"]
+        assert replacement!=pub
+        # Retrying a disable of a previous public link must not unlist its replacement.
+        assert (await a.delete(path+"/shares/link/"+pub)).status_code==204
+        assert (await guest.get(profile)).json()["items"][0]["token"]==replacement
+        assert (await guest.get(f"/api/v1/shares/{default}")).status_code==200

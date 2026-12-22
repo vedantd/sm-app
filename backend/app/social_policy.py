@@ -149,7 +149,12 @@ async def visible_attempts(db, challenge, uid, share=None):
             continue
         if not await eligible(db,s,challenge,uid):
             continue
-        if share and share.kind!="group" and uid != challenge.owner_id and uid!=attempt.respondent_id:
+        # An unlisted link is a challenge-local audience, not a persistent group.
+        # Legacy and public links keep individual replies private; public users
+        # see aggregate community moves instead. Callers only reveal after play.
+        peer_visible = share and (share.kind == "group" or (share.kind == "link" and
+            (share.link_key == "default" or share.link_key.startswith("named:"))))
+        if share and not peer_visible and uid != challenge.owner_id and uid!=attempt.respondent_id:
             continue
         unique[attempt.id]=(attempt,handle)
     return list(unique.values())

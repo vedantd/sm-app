@@ -6,29 +6,37 @@ import { inboxUnread, responsesUnread } from "@/lib/conversations";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const allTabs = [
+const legacyTabs = [
   { href: "/home", label: "Home" },
   { href: "/inbox", label: "Inbox" },
   { href: "/games", label: "Send" },
   { href: "/responses", label: "Results" },
   { href: "/people", label: "Friends" },
 ] as const;
-export const navTabs = allTabs.filter(tab => v1Mode || tab.href !== "/home");
-type Href = (typeof allTabs)[number]["href"];
+const challengeTabs = [
+  {href:"/home", label:"Home"}, {href:"/discover", label:"Discover"},
+  {href:"/games", label:"Create"}, {href:"/responses", label:"Results"},
+  {href:"/profile", label:"Profile"},
+] as const;
+export const navTabs = v1Mode ? challengeTabs : legacyTabs.filter(tab=>tab.href!=="/home");
+type Href = (typeof legacyTabs | typeof challengeTabs)[number]["href"];
 
 /** Which tab a path belongs to; shared by the mobile and desktop navs. */
 export function activeTab(path: string): Href | undefined {
-  if (/^\/(inbox|chat|talk|circles)/.test(path)) return "/inbox";
+  if (/^\/(inbox|chat|talk|circles)/.test(path)) return v1Mode ? "/home" : "/inbox";
   if (/^\/(games|create)/.test(path)) return "/games";
   if (path.startsWith("/responses")) return "/responses";
-  if (/^\/(home|discover|u)(\/|$)/.test(path)) return "/home";
+  if (/^\/(discover|u)(\/|$)/.test(path)) return v1Mode ? "/discover" : "/home";
+  if (/^\/home(\/|$)/.test(path)) return "/home";
+  if (/^\/profile(\/|$)/.test(path)) return "/profile";
   if (/^\/(people|requests)/.test(path)) return "/people";
 }
 
 /** Counts shown on each tab. All badges mean "new for you" and share one colour. */
 export function useNavBadges(): Partial<Record<Href, number>> {
-  const { activity, sent, requests } = useApp();
+  const { activity, sent, requests, deliveries } = useApp();
   return {
+    "/home": new Set(deliveries.filter(d=>!d.owner&&!d.played&&d.available).map(d=>d.challenge)).size + activity.filter(a=>!a.read && a.thread && (a.kind==="comment"||a.kind==="reaction")).length,
     "/inbox": inboxUnread(activity),
     "/responses": responsesUnread(sent),
     "/people": requests.filter(
@@ -37,12 +45,15 @@ export function useNavBadges(): Partial<Record<Href, number>> {
   };
 }
 const badgeLabel: Partial<Record<Href, string>> = {
+  "/home": "pending challenges or updates",
   "/inbox": "unread",
   "/responses": "new moves",
   "/people": "friend requests",
 };
 
 const icons: Record<Href, React.ReactNode> = {
+  "/discover": <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/></svg>,
+  "/profile": <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden><circle cx="12" cy="7" r="4" stroke="currentColor" strokeWidth="2"/><path d="M4 21v-2a8 8 0 0 1 16 0v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>,
   "/inbox": (
     <svg width="22" height="20" viewBox="0 0 22 20" fill="none" aria-hidden>
       <path d="M4 3h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />

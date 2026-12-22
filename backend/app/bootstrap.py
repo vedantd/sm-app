@@ -50,7 +50,7 @@ async def challenge_view(db,c,uid,s=None,d=None):
     result={"token":s.id if s else c.id,"owner":c.owner_id,"creator":owner.handle,"question":c.question,
         "challengeMode":c.challenge_mode,"fen":c.fen,"sideToMove":c.side_to_move,"moveNumber":c.move_number,"plyIndex":c.ply_index if visible else 0,
         "answerSan":c.answer_san if visible else "","answerUci":c.answer_uci if visible else "",
-        "gamePgn":"","replies":[reply(a,h) for a,h in rs],"sourceUnverified":True,"graded":False}
+        "gamePgn":"","replies":[{**reply(a,h), **({"publicAttempt":a.public_attempt} if own else {})} for a,h in rs],"sourceUnverified":True,"graded":False}
     game=await db.get(Game,c.game_id)
     result["sourceUnverified"]=not game.source_verified
     if visible:
@@ -59,7 +59,8 @@ async def challenge_view(db,c,uid,s=None,d=None):
     if s:
         result.update(audience=await audience(db,s),canonicalId=c.id,shareId=s.id,accepted=bool(d or own),
             alreadyPlayed=bool(d and d.attempt_id))
-        if s.kind=="link" and c.listed_at and await active_share(db,s,c,uid):result["publicListed"]=True
+        if s.kind=="link":result["linkScope"]="named" if s.link_key.startswith("named:") else s.link_key
+        if s.kind=="link" and s.link_key=="public" and c.listed_at and await active_share(db,s,c,uid):result["publicListed"]=True
         if visible and d and d.thread_id:result["threadId"]=d.thread_id
         if s.kind=="group":
             ds=(await db.scalars(select(Delivery).where(Delivery.share_id==s.id,Delivery.revoked_at.is_(None)))).all()
@@ -69,9 +70,12 @@ async def challenge_view(db,c,uid,s=None,d=None):
         result.update(canonicalId=c.id,revoked=bool(c.closed_at),createdAt=ms(c.created_at))
         if c.expires_at:result["expiresAt"]=ms(c.expires_at)
         shares=(await db.scalars(select(Share).where(Share.challenge_id==c.id))).all()
-        link=next((s for s in shares if s.kind=="link" and not s.revoked_at),None)
+        link=next((s for s in shares if s.kind=="link" and s.link_key=="default" and not s.revoked_at),None)
         if link:result["linkId"]=link.id
-        result["publicListed"]=bool(link and c.listed_at and await active_share(db,link,c,uid))
+        public=next((s for s in shares if s.kind=="link" and s.link_key=="public" and not s.revoked_at),None)
+        if public:result["publicLinkId"]=public.id
+        if c.public_collection:result["publicCollection"]=c.public_collection
+        result["publicListed"]=bool(public and c.listed_at and await active_share(db,public,c,uid))
         stats=await link_stats(db,[sh.id for sh in shares if sh.kind=="link"])
         if stats:result["linkStats"]=stats
         if not s:
@@ -89,6 +93,9 @@ async def challenge_view(db,c,uid,s=None,d=None):
                         "status":"responded" if dd.attempt_id and not dd.revoked_at else "unavailable" if not open_ else "opened" if dd.read_at else "waiting"})
                 dest={"id":sh.id,"name":await audience(db,sh),"kind":"circle" if sh.kind=="group" else sh.kind,
                     "at":ms(sh.created_at),"open":await active_share(db,sh,c,uid),"recipients":recipients}
+                if sh.kind=="link":
+                    dest["name"] = sh.link_label or {"public":"Public profile", "default":"Unlisted link", "legacy":"Older link"}.get(sh.link_key,"Unlisted link")
+                    dest["linkScope"] = "named" if sh.link_key.startswith("named:") else sh.link_key
                 if sh.group_id or sh.target_user_id:dest["target"]=sh.group_id or sh.target_user_id
                 if sh.target_user_id:
                     target=await db.get(User,sh.target_user_id);dest["name"]="@"+target.handle

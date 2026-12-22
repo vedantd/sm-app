@@ -21,12 +21,12 @@ const steps = [
     "Choose the move that made you think, or take a suggested one.",
   ],
   [
-    "Send it to friends",
-    "Send it to friends or a group, or share a link. Everyone gets one move.",
+    "Share it anywhere",
+    "Send an unlisted link to friends or publish the position for everyone.",
   ],
   [
     "See who found it",
-    "See who found the best move and the line that follows, all in Results.",
+    "Compare everyone’s moves and continuations with the engine in Results.",
   ],
 ];
 
@@ -49,8 +49,7 @@ export default function Home() {
               <em>you play?</em>
             </h1>
             <p>
-              Share a position from your chess game. Give each friend one move.
-              See who thinks like you.
+              Share a moment from your chess game. Let anyone try the position, then compare how they think.
             </p>
             <div className="hero-actions">
               <Button href="/sign-in?next=/games">

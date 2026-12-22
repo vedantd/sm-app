@@ -116,6 +116,7 @@ export type PositionDestination = {
   id: string;
   kind: Share["kind"];
   name: string;
+  linkScope?: "default" | "named" | "public" | "legacy";
   target?: string;
   at: number;
   open: boolean;
@@ -138,10 +139,13 @@ export type ChallengeView = Challenge & {
   audience?: string;
   canonicalId?: string;
   shareId?: string;
+  linkScope?: "default" | "named" | "public" | "legacy";
   accepted?: boolean;
   alreadyPlayed?: boolean;
   threadId?: string;
   linkId?: string;
+  publicLinkId?: string;
+  publicCollection?: string;
   publicListed?: boolean;
   progress?: string;
   unavailableReason?: string;

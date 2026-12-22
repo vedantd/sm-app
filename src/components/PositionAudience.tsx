@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useApp } from "@/lib/store";
+import { errorMessage } from "@/lib/errors";
 import Link from "next/link";
 import { ResultStatusPill } from "@/components/ResultStatus";
 import { publicProfileHref } from "@/lib/public-social";
-import { v1Mode } from "@/lib/api/compat";
+import { v1Request, v1Mode } from "@/lib/api/compat";
 import { ChatAvatar } from "@/components/social/ChatAvatar";
 import { CopyField, useSocialAction } from "@/components/social/Controls";
 import type { ChallengeView, LinkStats } from "@/lib/social-types";
@@ -25,7 +27,7 @@ export function WaitingList({ results, c }: { results: Results; c?: ChallengeVie
   const open = results.waiting.flatMap((p) => p.destinations).filter((d) => d.open && d.target);
   const targets = [...new Set(open.filter((d) => d.kind === "direct").map((d) => d.target!))];
   const circles = [...new Set(open.filter((d) => d.kind === "circle").map((d) => d.target!))];
-  const canNudge = !!c && !results.closed && targets.length + circles.length > 0;
+  const canNudge = !v1Mode && !!c && !results.closed && targets.length + circles.length > 0;
   return (
     <section className="result-section">
       <h2>
@@ -82,15 +84,22 @@ export function SharedWith({
   results,
   linkUrl,
   stats,
+  challenge,
 }: {
   results: Results;
   linkUrl?: string;
   stats?: LinkStats;
+  challenge?: string;
 }) {
+  const {refresh}=useApp();
+  const [confirm,setConfirm]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
   const top = stats && Object.entries(stats.bySource).sort((a, b) => b[1] - a[1])[0];
   return (
     <section className="result-section">
-      <h2>Shared with</h2>
+      <h2>Sharing links and audiences</h2>
+      {error&&<p className="sub" role="alert">{error}</p>}
       {results.destinations.map((d) => (
         <div key={d.id} className="result-destination">
           <ChatAvatar
@@ -107,23 +116,24 @@ export function SharedWith({
                   ? "Group"
                   : "Personal"}{" "}
               ·{" "}
-              {d.recipients.filter((r) => r.status === "responded").length}/
-              {d.recipients.length} {d.kind === "link" ? "known " : ""}played
+              {d.recipients.filter((r) => r.status === "responded").length} played · {d.recipients.length} known participants
               {!d.open ? " · Closed" : ""}
             </p>
           </div>
-          {d.target && d.open && d.kind !== "link" ? (
-            <Link
-              className="results-text-link"
-              href={chatUrl(
-                d.kind === "circle"
-                  ? groupChat(d.target)
-                  : personChat(d.target),
-              )}
-            >
-              Chat
-            </Link>
-          ) : null}
+          {v1Mode&&challenge&&d.kind==="link"&&d.open&&<details className="result-link-controls">
+            <summary className="chip">Link options</summary>
+            <div className="space-y-2 mt-2">
+              <CopyField label={d.name+" URL"} value={location.origin+"/c/"+d.id}/>
+              {confirm===d.id?<div className="space-y-2"><p className="sub">Disable this link? Other links remain active; past responses stay visible.</p><button className="chip" disabled={busy} onClick={async()=>{
+                setBusy(true);setError("");
+                try{await v1Request(`/challenges/${challenge}/shares/link/${d.id}`,"DELETE");await refresh();setConfirm("");}
+                catch(e){setError(errorMessage(e));}finally{setBusy(false);}
+              }}>Confirm disable</button><button className="chip" onClick={()=>setConfirm("")}>Cancel</button></div>:<button className="chip" onClick={()=>setConfirm(d.id)}>Disable this link</button>}
+            </div>
+          </details>}
+          {!v1Mode && d.target && d.open && d.kind !== "link" ? (
+            <Link className="results-text-link" href={chatUrl(d.kind==="circle"?groupChat(d.target):personChat(d.target))}>Chat</Link>
+          ):null}
         </div>
       ))}
       {!results.destinations.length && (

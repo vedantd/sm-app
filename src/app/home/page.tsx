@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BottomNav } from "@/components/BottomNav";
-import { HomeTabs } from "@/components/HomeTabs";
 import { PhoneShell } from "@/components/PhoneShell";
 import { TabHeader } from "@/components/TabHeader";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
@@ -28,7 +27,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
   const app=useApp();
   const {waiting,replies}=useMemo(()=>homeActions(app,app.sent),[app]);
   const [following,setFollowing]=useState<PublicPosition[]>();
-  const quiet=!waiting.length&&!replies.length;
+  const discussionCount=app.activity.filter(n=>!n.read&&n.thread&&(n.kind==="comment"||n.kind==="reaction")).length;
+  const quiet=!waiting.length&&!replies.length&&!discussionCount;
   // A small public preview below your private actions. Same scoped public-feed
   // endpoint and cards as Discover; never fetch recipient details or solutions.
   useEffect(()=>{
@@ -56,15 +56,15 @@ function Home({owner,handle}:{owner:string;handle:string}) {
       <TabHeader />
       <header className="home-title-row">
         <h1 className="title">Your <em>move.</em></h1>
-        <HomeTabs current="home"/>
+        <Link href="/inbox" className="chip desktop-activity">Activity →</Link>
       </header>
       <div className="personal-home-grid">
         <div className="home-primary">
           {waiting.length>0 && <section aria-label="Your turn" className="home-section">
-            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2><Link href="/inbox">Inbox →</Link></div>
+            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2><Link href="/inbox">See all →</Link></div>
             <div className="home-action-list">{waiting.slice(0,2).map(d=>{
               const c=app.challenges.find(c=>c.token===d.share);
-              return <Link href={"/inbox/position/"+d.share} className="home-action-card pending" key={d.challenge}>
+              return <Link href={(d.audience==="Public link"?"/c/":"/inbox/position/")+d.share} className="home-action-card pending" key={d.challenge}>
                 {c?<PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>:<ChatAvatar title={d.creator.handle}/>}
                 <span className="home-action-text"><strong>{d.question||"What would you play?"}</strong><small>@{d.creator.handle}{d.circleId?" · "+d.audience:""}</small></span>
                 <span className="home-action-cta">Play →</span>
@@ -79,6 +79,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
               <span className="home-action-cta">Compare →</span>
             </Link>)}</div>
           </section>}
+          {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
           {quiet&&<section className={"home-quiet"+(next.kind==="resume"?" home-resume":"")} aria-label="Next step">
             <h2>{next.title}</h2>
             <p>{next.description}</p>
