@@ -32,26 +32,25 @@ export function ListingControl({ challenge }: { challenge: ChallengeView }) {
     finally { setBusy(false); }
   }
   return (
-    <section className="share-option public-listing-option" aria-label="Publish to your profile">
+    <section className="share-option public-listing-option" aria-label="Public publishing">
       <div>
-        <p className="share-option-kicker">Public profile</p>
-        <h2 className="section-title">{listed ? "Published to your profile" : "Publish for everyone"}</h2>
+        <h2 className="section-title">{listed ? "Published publicly" : "Publish publicly"}</h2>
         <p className="sub">{listed
           ? "People can discover this position and play it. Only attempts made through its public link contribute to your public profile."
           : "Publish to Discover and your public profile. A separate public link keeps unlisted audiences and their responses distinct."}</p>
       </div>
       {(listed||confirm) && <label className="block"><span className="eyebrow">Public collection (optional)</span><input maxLength={48} className="field" aria-label="Public collection" placeholder="e.g. Blitz tactics" value={collection} onChange={e=>setCollection(e.target.value)}/></label>}
       {listed ? <>
-        {collection.trim()!==(challenge.publicCollection||"") && <Button variant="secondary" disabled={busy} onClick={()=>void toggle(true)}>Save collection</Button>}
+        {collection.trim()!==(challenge.publicCollection||"") ? <Button variant="secondary" disabled={busy} onClick={()=>void toggle(true)}>Save collection</Button> : <p className="sub" role="status">Collection saved</p>}
         <Link className="chip" href={publicProfileHref(user.handle)}>Open profile →</Link>
-        {challenge.publicLinkId && <PublicLinkShare label="Public share link" linkId={challenge.publicLinkId} link={location.origin+"/c/"+challenge.publicLinkId} creator={user.handle} question={challenge.question}/>}
-        <Button variant="secondary" disabled={busy} onClick={() => void toggle(false)}>{busy ? "Removing…" : "Remove from profile"}</Button>
+        {challenge.publicLinkId && <details className="reveal-more"><summary>Public share link</summary><div className="reveal-more-body"><PublicLinkShare label="Public share link" linkId={challenge.publicLinkId} link={location.origin+"/c/"+challenge.publicLinkId} creator={user.handle} question={challenge.question}/></div></details>}
+        <Button variant="secondary" disabled={busy} onClick={() => void toggle(false)}>{busy ? "Removing…" : "Unpublish"}</Button>
         <p className="sub">Removing the listing hides it from Discover and your profile. Existing links still work.</p>
       </> : confirm ? <>
         <p className="font-bold text-sm">Anyone can play this position and see the original game and note after their attempt. Publish it?</p>
         <Button disabled={busy} onClick={() => void toggle(true)}>{busy ? "Publishing…" : "Confirm public publish"}</Button>
         <Button disabled={busy} variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
-      </> : <Button variant="lime" disabled={busy} onClick={() => setConfirm(true)}>Publish to profile</Button>}
+      </> : <Button variant="lime" disabled={busy} onClick={() => setConfirm(true)}>Publish publicly</Button>}
       <Feedback error={error} />
     </section>
   );

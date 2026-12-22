@@ -23,7 +23,8 @@ export default function Discover() {
 }
 
 function DiscoverBody() {
-  const { user, needsName } = useApp();
+  const { user: viewer, needsName, guest } = useApp();
+  const user=guest ? undefined : viewer;
   const [order, setOrder] = useState<DiscoverOrder>("for-you");
   const [suggested, setSuggested] = useState<(PublicPerson & {positions:number})[]>([]);
   useEffect(() => {

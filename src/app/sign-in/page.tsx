@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
 import { IconButton, PageLoading, PhoneShell, TopBar } from "@/components/PhoneShell";
 import { Rook } from "@/components/Rook";
 import { useApp } from "@/lib/store";
-import { v1Mode } from "@/lib/api/compat";
+import { restoreMove } from "@/lib/pending-move";
+import { v1Mode, v1Request } from "@/lib/api/compat";
 import { destination } from "@/lib/navigation";
 import { errorText } from "@/lib/errors";
 import { InAppNotice } from "@/components/InAppNotice";
@@ -17,15 +18,30 @@ function SignInInner() {
   const params = useSearchParams();
   const next = destination(params.get("next") || (v1Mode ? "/home" : "/inbox"));
   const app = useApp();
-  const { user, google, needsName } = app;
+  const { user, google, needsName, guest } = app;
   const demo = !v1Mode && app.demo;
+  const [picked,setPicked]=useState<{san:string; creator?:string}>();
+  useEffect(()=>{
+    if(!v1Mode || guest)return;
+    const [path,query]=next.split("?");
+    const token=path.match(/^\/(?:c|play|inbox\/position|daily)\/([a-zA-Z0-9_-]+)$/)?.[1];
+    const uci=new URLSearchParams(query).get("move");
+    if(!token||!uci)return;
+    const controller=new AbortController();
+    const endpoint=path.startsWith("/daily/") ? "/public/puzzles/" : "/shares/";
+    v1Request<{fen:string;creator?:string}>(endpoint+token,"GET",undefined,undefined,controller.signal).then(preview=>{
+      const move=restoreMove(preview.fen,uci);
+      if(move&&!controller.signal.aborted)setPicked({san:move.san,creator:preview.creator});
+    }).catch(()=>{});
+    return()=>controller.abort();
+  },[next,guest]);
 
   function continueGoogle() {
-    if (user) return router.push(next);
+    if (user && !guest) return router.push(next);
     if (needsName) return router.push(`/username?next=${encodeURIComponent(next)}`);
     if (google) {
       window.location.assign(
-        (v1Mode ? "/api/v1/auth/google/start?next=" : "/api/auth/google?next=") + encodeURIComponent(next),
+        (v1Mode ? (guest ? "/api/v1/auth/google/start?purpose=claim&next=" : "/api/v1/auth/google/start?next=") : "/api/auth/google?next=") + encodeURIComponent(next),
       );
       return;
     }
@@ -60,11 +76,11 @@ function SignInInner() {
         </div>
 
         <h1 className="text-center text-[48px] font-extrabold leading-[0.95] tracking-tight text-ink">
-          Your <span className="font-display italic font-bold">move.</span>
+          {guest ? "Save your" : "Your"} <span className="font-display italic font-bold">{guest ? "moves." : "move."}</span>
         </h1>
         <p className="mx-auto mt-4 max-w-[280px] text-center text-[15px] font-medium leading-snug text-ink/70">
-          {/^(?:\/play\/|\/c\/|\/inbox\/position\/)/.test(next)
-            ? "Sign in to make your move. We’ll bring you right back to the board."
+          {guest ? "Connect Google to keep your guest moves and create your own positions." : /^(?:\/play\/|\/c\/|\/inbox\/position\/|\/daily\/)/.test(next)
+            ? picked ? `Sign in to lock in ${picked.san} and see ${picked.creator ? "@"+picked.creator+"’s move" : "the community results"}.` : "Sign in to make your move. We’ll bring you right back to the board."
             : "Send positions and see what your friends play."}
         </p>
 
@@ -94,6 +110,7 @@ function SignInInner() {
                 ? "Create a demo profile"
                 : "Pick a username"}
           </Button>
+          {guest && <button className="w-full text-sm font-bold underline" onClick={async()=>{await app.signOut();router.replace("/sign-in?next="+encodeURIComponent(next));}}>Sign out to use an existing account</button>}
           {demo && (
             <button
               type="button"

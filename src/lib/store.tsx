@@ -479,7 +479,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const tabPage = /^(?:\/home|\/inbox|\/games|\/responses|\/people|\/discover|\/profile|\/requests|\/requests\/sent)$/.test(path);
   return (
     <Context.Provider value={app}>
-      {app.initialized && <WebHeader path={path} signedIn={!!app.user} />}
+      {app.initialized && <WebHeader path={path} signedIn={!!app.user && !app.guest} />}
       {app.ready && v1Mode && app.error && (
         <div
           role="status"
@@ -502,17 +502,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
           </div>
           {app.user && tabPage && <BottomNav />}
         </PhoneShell>
-      ) : !app.user && privatePage ? (
+      ) : (!app.user || (app.guest && !["/home","/profile/delete"].includes(path))) && privatePage ? (
         <PhoneShell>
           <div className="m-auto max-w-md space-y-6 p-6">
             <h1 className="title">
               Make it <em>yours.</em>
             </h1>
-            <p>Sign in to share chess positions and save your games.</p>
+            <p>{app.guest ? "Save your guest account to create positions and keep your moves." : "Sign in to share chess positions and save your games."}</p>
             <Button
               href={signInHref(app.needsName ? "/username" : "/sign-in", path)}
             >
-              {app.needsName ? "Pick a name" : "Sign in"}
+              {app.guest ? "Save my account" : app.needsName ? "Pick a name" : "Sign in"}
             </Button>
             <Button variant="ghost" href="/">
               Back home

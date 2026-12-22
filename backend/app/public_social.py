@@ -108,7 +108,7 @@ async def public_positions(db, uid, *, owner=None, order="recent", offset=0, col
 
 
 async def profile_for(db, handle, uid):
-    owner = await db.scalar(select(User).where(User.handle == handle.lower(), User.status == "active"))
+    owner = await db.scalar(select(User).where(User.handle == handle.lower(), User.status == "active", User.guest.is_(False)))
     if (not owner
             or (uid is not None and await blocked(db, uid, owner.id))):
         fail(404, "NOT_FOUND")
@@ -148,7 +148,7 @@ async def profile(handle: str, request: Request, db: AsyncSession = Depends(data
     return {"id": owner.id, "handle": owner.handle,
             "collections": [{"name": label, "positions": count} for label, count in collections], "enabled": True, "own": uid == owner.id,
             "isFollowing": bool(uid and await db.get(Follow, (uid, owner.id))),
-            "canFollow": bool(viewer and viewer.handle and uid != owner.id),
+            "canFollow": bool(viewer and viewer.handle and not viewer.guest and uid != owner.id),
             "achievements": public_achievements(totals[2], totals[1]),
             "stats": {"positions": positions, "movesReceived": totals[0], "playersReached": totals[1],
                       "followers": await follow_count(db, owner.id, incoming=True),
@@ -254,7 +254,7 @@ async def search_people(request: Request, db: AsyncSession = Depends(database), 
     if not q.isascii() or not all(c.isalnum() or c == "_" for c in q):
         return {"items": []}
     # startswith autoescape treats underscores as literal, not SQL wildcards.
-    rows = (await db.execute(select(User.id, User.handle).where(User.status == "active", User.handle.startswith(q, autoescape=True),
+    rows = (await db.execute(select(User.id, User.handle).where(User.status == "active", User.guest.is_(False), User.handle.startswith(q, autoescape=True),
              visible_to(viewer.id if viewer else None, User.id))
              .order_by(User.handle).limit(PAGE_SIZE))).all()
     return {"items": [{"id": r[0], "handle": r[1]} for r in rows]}

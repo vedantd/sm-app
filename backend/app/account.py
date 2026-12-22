@@ -21,7 +21,7 @@ class DeleteBody(BaseModel):
 @router.delete("/me",status_code=204)
 async def delete_account(body:DeleteBody,request:Request,db:AsyncSession=Depends(database)):
     session,user=await actor(request,db,named=False)
-    if session.auth_at<now()-timedelta(minutes=10):
+    if not user.guest and session.auth_at<now()-timedelta(minutes=10):
         fail(403,"REAUTH_REQUIRED","Sign in again with Google before deleting your account.")
     if body.confirm!=(user.handle or "DELETE"):
         fail(422,"CONFIRMATION_MISMATCH")

@@ -8,6 +8,7 @@ import { Feedback } from "@/components/Flow";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
 import { DailyPositionReview } from "@/components/DailyPositionReview";
 import { CommunityMoveStats } from "@/components/public-social/CommunityStats";
+import { GuestPlay, GuestClaim } from "@/components/GuestPlay";
 import { InAppNotice } from "@/components/InAppNotice";
 import { puzzleDetail, submitPuzzle, type PuzzleDetail } from "@/lib/community-puzzles";
 import { restoreMove, readPending, savePending, clearPending, type PickedMove } from "@/lib/pending-move";
@@ -34,12 +35,13 @@ function PuzzlePage({id}: {id: string}) {
 }
 
 function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: PuzzleDetail)=>void}) {
-  const {user, needsName} = useApp();
+  const {user, needsName, guest} = useApp();
   const router = useRouter();
   const pending = "puzzle-" + puzzle.id;
   const [move, setMove] = useState<PickedMove|null>(() => typeof window === "undefined" ? null :
     restoreMove(puzzle.fen, new URLSearchParams(location.search).get("move") ?? readPending(pending)) ?? null);
   const [busy,setBusy] = useState(false);
+  const [guestBusy,setGuestBusy]=useState(false);
   const [error,setError] = useState("");
   const submitting = useRef(false);
   const path = "/daily/" + puzzle.id;
@@ -69,6 +71,7 @@ function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: Pu
     <main className="flow reveal-social text-center">
       <DailyPositionReview key={puzzle.id} fen={puzzle.fen} side={puzzle.sideToMove} attempt={puzzle.attempt} solution={puzzle.solution} matches={!!puzzle.matches} community={<CommunityMoveStats stats={puzzle.community} mine={puzzle.attempt.uci}/>}/>
       <a className="text-sm font-bold underline" href={"https://lichess.org/training/"+puzzle.id} target="_blank" rel="noreferrer">Explore on Lichess ↗</a>
+      {guest && <GuestClaim next={path}/>}
       <Button href="/discover">More positions →</Button>
       <Button href="/games" variant="secondary">Share a moment from your games</Button>
     </main>
@@ -83,12 +86,18 @@ function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: Pu
       </div>
       <div className="mt-3 w-full max-w-[380px]">
         <ChessBoard fen={move?.fen ?? puzzle.fen} orientation={puzzle.sideToMove} interactive={!move && !busy} readOnly={!!move || busy} highlightLast={move ?? undefined} onMoveSelect={m=>{setMove(m);setError("");if(!user)savePending(pending,m.uci);}}/>
-        {move ? <div className="flex justify-between items-center pt-2"><strong>Your move: {move.san}</strong><button className="font-bold underline" disabled={busy} onClick={()=>{setMove(null);clearPending(pending);router.replace(path);}}>Change</button></div> : <MoveMeta sideToMove={puzzle.sideToMove} moveNumber={puzzle.moveNumber}/>}
+        {move ? <div className="flex justify-between items-center pt-2"><strong>Your move: {move.san}</strong><button className="font-bold underline" disabled={busy||guestBusy} onClick={()=>{setMove(null);clearPending(pending);router.replace(path);}}>Change</button></div> : <MoveMeta sideToMove={puzzle.sideToMove} moveNumber={puzzle.moveNumber}/>}
       </div>
       <div className="mt-auto w-full max-w-[380px] space-y-3 pt-5">
+        {!user && !needsName && move && <GuestPlay onBusyChange={setGuestBusy} puzzle={puzzle.id} onReady={async()=>{
+          const result=await submitPuzzle(puzzle.id,move.uci);
+          clearPending(pending);
+          router.replace(path);
+          onResult(result);
+        }}/>}
         {!user && <InAppNotice compact={!move}/>}
         <Feedback error={error}/>
-        <Button disabled={!move || busy} onClick={lock}>{busy ? "Locking…" : move ? (user && !needsName ? "Lock in " : "Sign in to lock in ") + move.san : "Lock in move"}</Button>
+        <Button variant={!user && !needsName && move ? "secondary" : undefined} disabled={!move || busy || guestBusy} onClick={lock}>{busy ? "Locking…" : move ? (user && !needsName ? "Lock in " : "Sign in to lock in ") + move.san : "Lock in move"}</Button>
         <p className="text-center text-sm font-bold">One move. See the solution and community moves after you lock in.</p>
       </div>
     </main>

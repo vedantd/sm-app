@@ -42,6 +42,9 @@ async def member(db, gid, uid, active=True):
 async def eligible(db, share, challenge, uid, *, public=False):
     if uid is None:
         return public and share.kind == "link"
+    user = await db.get(User, uid)
+    if user and user.guest and (share.kind != "link" or share.link_key == "legacy"):
+        return False
     if await blocked(db, challenge.owner_id, uid):
         return False
     if share.kind == "link":

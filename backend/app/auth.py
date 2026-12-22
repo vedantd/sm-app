@@ -8,10 +8,10 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, JSONResponse
 from joserfc import jwt
 from joserfc.jwk import KeySet
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .db import database
 from .errors import fail
 from .models import AuthFlow, ChessHandle, Identity, Session, User
+from uuid import UUID
 
 router = APIRouter()
 ISSUER = "https://accounts.google.com"
@@ -88,6 +89,26 @@ async def actor(request: Request, db: AsyncSession, *, required=True, named=True
     session, user = pair
     if named and not user.handle:
         fail(403, "USERNAME_REQUIRED")
+    if user.guest:
+        # Guest cookies never confer creator, messaging, following, profile-edit
+        # or social-graph permissions. The allowed writes are deliberately narrow.
+        path = request.url.path.removeprefix("/api/v1")
+        method = request.method
+        allowed = (
+            method in {"GET", "HEAD"} and (
+                path in {"/session", "/bootstrap", "/auth/google/start", "/auth/google/callback"}
+                or path.startswith("/public/") or re.fullmatch(r"/shares/[0-9a-f-]{36}(?:/line)?", path)
+            )
+            or method == "POST" and (
+                path in {"/auth/logout", "/auth/logout-all", "/auth/guest"}
+                or re.fullmatch(r"/shares/[0-9a-f-]{36}/(?:accept|attempts|line(?:/finish)?)", path)
+                or re.fullmatch(r"/public/puzzles/[a-zA-Z0-9]{5}/attempt", path)
+                or path == "/compat/actions/readDelivery"
+            )
+            or method == "DELETE" and path == "/me"
+        )
+        if not allowed:
+            fail(403, "GUEST_ACCOUNT_REQUIRED")
     if request.method not in {"GET", "HEAD"}:
         expected = csrf_token(cfg.csrf_secret.get_secret_value(), raw)
         if not hmac.compare_digest(request.headers.get("x-csrf-token", ""), expected):
@@ -113,19 +134,86 @@ async def get_session(request: Request, db: AsyncSession = Depends(database)):
         session.last_seen_at = now()
         await db.commit()
     return {"state": "authenticated" if user.handle else "needsUsername",
-            "user": person(user) if user.handle else None, "needsName": not user.handle,
+            "user": person(user) if user.handle else None, "needsName": not user.handle, "guest": user.guest,
             "csrfToken": csrf_token(request.app.state.config.csrf_secret.get_secret_value(),
                                     request.cookies[request.app.state.config.cookie_name]),
             "auth": {"google": True}}
+
+
+class GuestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nickname: str = Field(min_length=1, max_length=18)
+    share: UUID | None = None
+    puzzle: str | None = Field(default=None, max_length=5)
+
+
+@router.post("/auth/guest")
+async def start_guest(body: GuestBody, request: Request, db: AsyncSession = Depends(database)):
+    from .challenges import load_share
+    from .social_policy import active_share, attach_delivery
+    from .share_stats import bump
+    from .puzzles import get_puzzle
+    cfg = request.app.state.config
+    session, current = await actor(request, db, required=False, named=False)
+    if current and not current.guest:
+        fail(409, "ALREADY_SIGNED_IN")
+    if bool(body.share) == bool(body.puzzle):
+        fail(422, "INVALID_INPUT")
+    nickname = body.nickname.strip().lower().removeprefix("@")
+    if not re.fullmatch(r"[a-z0-9_]{2,12}", nickname) or nickname in RESERVED:
+        fail(422, "INVALID_NICKNAME")
+    challenge = share = None
+    if body.share:
+        challenge, share, _ = await load_share(db, body.share, True)
+        if share.kind != "link" or share.link_key == "legacy" or not await active_share(db, share, challenge, current.id if current else None):
+            fail(404, "NOT_FOUND")
+    else:
+        get_puzzle(body.puzzle)
+    if current:
+        user = current
+        raw = request.cookies[cfg.cookie_name]
+    else:
+        # Assign an unguessable suffix rather than allowing unverified visitors
+        # to reserve or impersonate someone else's permanent username.
+        while True:
+            handle = nickname[:11] + "_" + secrets.token_hex(3)
+            if not await db.scalar(select(User.id).where(User.handle == handle)):
+                break
+        user = User(handle=handle, guest=True, public_profile=False)
+        db.add(user)
+        await db.flush()
+        raw = secrets.token_urlsafe(32)
+        db.add(Session(user_id=user.id, token_hash=digest(raw), auth_at=now(), last_seen_at=now(),
+                       expires_at=now()+timedelta(days=30)))
+    if share:
+        from .challenges import get_delivery
+        first = not await get_delivery(db, share, user)
+        delivery = await attach_delivery(db, share, challenge, user.id)
+        if delivery.revoked_at:
+            fail(404, "NOT_FOUND")
+        if first:
+            await bump(db, share.id, "accepted")
+        delivery.read_at = now()
+    await db.commit()
+    response = JSONResponse({"user":{"id":str(user.id),"handle":user.handle},"guest":True,
+        "csrfToken":csrf_token(cfg.csrf_secret.get_secret_value(),raw)})
+    set_cookie(response, cfg.cookie_name, raw, cfg.secure, 30*86400)
+    return response
 
 
 @router.get("/auth/google/start")
 async def start(request: Request, next: str = "/home", purpose: str = "signin", db: AsyncSession = Depends(database)):
     cfg = request.app.state.config
     bound=None
-    if purpose=="reauth":
+    if purpose in {"reauth", "claim"}:
         _,bound=await actor(request,db,named=False)
-    elif purpose!="signin":fail(422,"INVALID_PURPOSE")
+        if (purpose=="claim") != bound.guest:
+            fail(422,"INVALID_PURPOSE")
+    elif purpose=="signin":
+        _,current=await actor(request,db,required=False,named=False)
+        if current and current.guest:
+            purpose, bound = "claim", current
+    else:fail(422,"INVALID_PURPOSE")
     flow_token, state, nonce, verifier = [secrets.token_urlsafe(32) for _ in range(4)]
     db.add(AuthFlow(flow_token_hash=digest(flow_token), state_hash=digest(state), nonce=nonce,
                     pkce_verifier=verifier, next_path=safe_next(next), purpose=purpose,bound_user_id=bound.id if bound else None, expires_at=now() + timedelta(minutes=10)))
@@ -205,7 +293,17 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
             response = RedirectResponse("/profile/delete?" + urlencode({"error": "REAUTH_ACCOUNT_MISMATCH"}), status_code=303)
             clear_cookie(response, cfg.flow_cookie, cfg.secure)
             return response
-    if identity:
+    if flow.purpose=="claim":
+        _,current=await actor(request,db,required=False,named=False)
+        if not current or not current.guest or current.id!=flow.bound_user_id:
+            return sign_in_error("OAUTH_FLOW_INVALID", cfg, flow.next_path)
+        if identity:
+            return sign_in_error("GUEST_EXISTING_ACCOUNT", cfg, flow.next_path)
+        user = current
+        user.guest = False
+        user.public_profile = True
+        db.add(Identity(user_id=user.id, issuer=ISSUER, subject=subject))
+    elif identity:
         user = await db.get(User, identity.user_id)
         if not user or user.status != "active":
             return sign_in_error("ACCOUNT_UNAVAILABLE", cfg)

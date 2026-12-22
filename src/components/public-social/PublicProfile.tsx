@@ -24,7 +24,7 @@ export function PublicProfile({ handle, backHref = "/discover" }: { handle: stri
 }
 
 function PublicProfileBody({ handle, backHref }: { handle: string; backHref: string }) {
-  const { user, needsName } = useApp();
+  const { user, needsName, guest } = useApp();
   const [profile, setProfile] = useState<Profile>();
   const [order, setOrder] = useState<"recent" | "popular">("recent");
   const [loadedOrder, setLoadedOrder] = useState<"recent" | "popular">();
@@ -93,10 +93,10 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
               </div>
               <p className="sub text-center px-3">{profile.stats.playersReached.toLocaleString()} distinct {profile.stats.playersReached === 1 ? "player" : "players"} on currently public positions</p>
             </div>
-            {profile.own ? <div className="public-profile-actions"><ShareProfile handle={profile.handle} /><Link className="chip" href="/profile">Profile settings</Link></div> : !user ? <Button variant="lime" href={signin}>Sign in to follow</Button> : profile.canFollow ?
+            {profile.own ? <div className="public-profile-actions"><ShareProfile handle={profile.handle} /><Link className="chip" href="/profile">Profile settings</Link></div> : (!user || guest) ? <Button variant="lime" href={signin}>{guest ? "Save account to follow" : "Sign in to follow"}</Button> : profile.canFollow ?
               <Button variant={profile.isFollowing ? "secondary" : "lime"} disabled={busy} onClick={() => void follow()}>{busy ? "Updating…" : profile.isFollowing ? "Following · Unfollow" : "Follow"}</Button> :
               null}
-            {!profile.own && user && <RelationshipActions person={profile} />}
+            {!profile.own && user && !guest && <RelationshipActions person={profile} />}
             {!profile.own && <details className="profile-copy-link"><summary>Share profile link</summary><CopyField label="Public profile link" value={location.origin + publicProfileHref(profile.handle)} /></details>}
             <PublicAchievements achievements={profile.achievements}/>
             <Feedback error={error} />

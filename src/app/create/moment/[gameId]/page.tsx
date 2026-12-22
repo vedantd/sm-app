@@ -1,5 +1,5 @@
 "use client";
-import { use, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { ChessBoard } from "@/components/ChessBoard";
@@ -84,6 +84,11 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
   const [openAny, setOpenAny] = useState<boolean | null>(null);
   const anyMove = openAny ?? (failed || (ready && !suggestions.length));
   const m = moves[index];
+  const strip=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const rail=strip.current, active=rail?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if(rail&&active) rail.scrollLeft=active.offsetLeft - rail.offsetLeft - (rail.clientWidth-active.offsetWidth)/2;
+  },[index]);
   async function verify(i: number): Promise<Check | undefined> {
     const s = suggestions.find((x) => x.index === i);
     if (!s) return;
@@ -247,6 +252,13 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
           );
         })}
       </section>
+      <div className="moment-scrubber" aria-label="Choose game position">
+        <button className="chip" aria-label="Previous position" disabled={index<=own[0].index} onClick={()=>{const previous=[...own].reverse().find(x=>x.index<index);if(previous)select(previous.index);}}>←</button>
+        <div ref={strip} className="moment-strip" role="group" aria-label="Your moves">
+          {own.map(move=><button className="chip" key={move.index} aria-label={"Select "+move.label} aria-pressed={index===move.index} onClick={()=>select(move.index)}>{move.label}</button>)}
+        </div>
+        <button className="chip" aria-label="Next position" disabled={index>=own.at(-1)!.index} onClick={()=>{const next=own.find(x=>x.index>index);if(next)select(next.index);}}>→</button>
+      </div>
       <details
         className="reveal-more"
         open={anyMove}
@@ -287,8 +299,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
       <p className="sub">
         {m.color === side ? (
           <>
-            Friends play {game.side} from just before <strong>{m.label}</strong>
-            .
+            Friends play {game.side} from just before <strong>{m.label}</strong>. They won’t see this move until they lock in their own.
           </>
         ) : (
           "That’s your opponent’s turn. Select one of your moves to share."

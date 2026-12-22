@@ -47,10 +47,11 @@ async def challenge_view(db,c,uid,s=None,d=None):
     if not own and (not d or not d.attempt_id) and not await active_share(db,s,c,uid):return None
     visible=own or bool(d and d.attempt_id)
     rs=await visible_attempts(db,c,uid,s) if visible else []
+    guest_ids={a.respondent_id for a,_ in rs if (await db.get(User,a.respondent_id)).guest}
     result={"token":s.id if s else c.id,"owner":c.owner_id,"creator":owner.handle,"question":c.question,
         "challengeMode":c.challenge_mode,"fen":c.fen,"sideToMove":c.side_to_move,"moveNumber":c.move_number,"plyIndex":c.ply_index if visible else 0,
         "answerSan":c.answer_san if visible else "","answerUci":c.answer_uci if visible else "",
-        "gamePgn":"","replies":[{**reply(a,h), **({"publicAttempt":a.public_attempt} if own else {})} for a,h in rs],"sourceUnverified":True,"graded":False}
+        "gamePgn":"","replies":[{**reply(a,h), **({"guest":True} if a.respondent_id in guest_ids else {}), **({"publicAttempt":a.public_attempt} if own else {})} for a,h in rs],"sourceUnverified":True,"graded":False}
     game=await db.get(Game,c.game_id)
     result["sourceUnverified"]=not game.source_verified
     if visible:
@@ -136,6 +137,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
     if known and hmac.compare_digest(known.encode(), version.encode()):
         return {"unchanged": True, "version": version}
     v=base_view();v["needsName"]=bool(user and not user.handle)
+    v["guest"] = bool(user and user.guest)
     v["version"] = version
     v["features"] = features
     people={}

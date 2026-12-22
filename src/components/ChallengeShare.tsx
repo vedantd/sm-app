@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {consumeIntent} from "@/lib/share-intent";
 import {useApp} from "@/lib/store";
 import {v1Request} from "@/lib/api/compat";
@@ -23,21 +23,33 @@ export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
   const [error,setError]=useState("");
   const inFlight=useRef(false);
   useEffect(()=>{if(user?.id)consumeIntent(user.id);},[user?.id]);
-  if(!user||!c||unavailable(c))return <Notice title={c?"This position is closed":"Position unavailable"} href="/responses" action="Go to Results"/>;
-  const links=(c.tracking?.destinations??[]).filter(d=>d.kind==="link"&&d.open&&d.linkScope!=="public");
-  const defaultId=c.linkId??"";
+
+  const links=(c?.tracking?.destinations??[]).filter(d=>d.kind==="link"&&d.open&&d.linkScope!=="public");
+  const defaultId=c?.linkId??"";
   const active=links.find(d=>d.id===selected)?.id||defaultId||links[0]?.id||"";
-  const canTrack=!!(links.length||c.publicListed||c.tracking?.everShared||c.replies.length);
+  const canTrack=!!(links.length||c?.publicListed||c?.tracking?.everShared||c?.replies.length);
   const url=active&&typeof window!=="undefined"?location.origin+"/c/"+active:"";
-  async function create(name?:string){
-    if(inFlight.current)return;
+  const challengeId=c?.token;
+  const create=useCallback(async(name?:string)=>{
+    if(inFlight.current||!challengeId)return;
     inFlight.current=true;setBusy(true);setError("");
     try{
-      const r=await v1Request<{shareId:string}>(`/challenges/${c!.token}/shares/link`,"POST",name?{label:name}:{});
+      const r=await v1Request<{shareId:string}>(`/challenges/${challengeId}/shares/link`,"POST",name?{label:name}:{});
       await refresh();setSelected(r.shareId);setLabel("");
     }catch(e){setError(errorMessage(e));}
     finally{setBusy(false);inFlight.current=false;}
-  }
+  },[challengeId,refresh]);
+  const autoStarted=useRef<string | undefined>(undefined);
+  // Generate only the first unlisted link. Never silently replace a link the
+  // creator previously revoked or change an existing public/named audience.
+  const auto=!!(c && user && !unavailable(c) && !defaultId && !c.tracking?.everShared);
+  useEffect(()=>{
+    if(auto&&challengeId&&autoStarted.current!==challengeId){
+      autoStarted.current=challengeId;
+      void create();
+    }
+  },[auto,challengeId,create]);
+  if(!user||!c||unavailable(c))return <Notice title={c?"This position is closed":"Position unavailable"} href="/responses" action="Go to Results"/>;
   return <PhoneShell className="wide">
     <TopBar center={<Logo/>} right={<IconButton label="Close" href="/responses">✕</IconButton>}/>
     <main className="flow challenge-share-main">
@@ -51,7 +63,7 @@ export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
       <section className="share-option" aria-label="External sharing">
         <h2 className="section-title">Send to anyone</h2>
         <p className="sub">Anyone with the link can play and see the moves from others who played through it after submitting their own. It won’t appear in Discover or on your profile unless you publish separately.</p>
-        {!defaultId&&<Button disabled={busy} onClick={()=>void create()}>{busy?"Creating…":"Create unlisted link"}</Button>}
+        {!defaultId&&(auto&&!error ? <p role="status" className="sub">Preparing your unlisted link…</p> : <Button disabled={busy} onClick={()=>void create()}>{busy?"Creating…":"Create unlisted link"}</Button>)}
         {links.length>1&&<label className="block"><span className="eyebrow">Sharing link</span><select className="field" value={active} onChange={e=>setSelected(e.target.value)}>{!defaultId&&<option value="">Choose a link</option>}{links.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         {active&&url&&<PublicLinkShare key={active} linkId={active} link={url} creator={user.handle} question={c.question}/>}
         <Feedback error={error}/>
@@ -68,7 +80,7 @@ export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
       </section>
       {canTrack&&<><Button href={"/responses/"+c.token}>Track results <span aria-hidden>→</span></Button><PushPrompt context="sent"/></>}
       <details className="reveal-more">
-        <summary>{c.publicListed?"Published publicly":"Publish to Discover"}</summary>
+        <summary>{c.publicListed?"Published publicly":"Publish publicly"}</summary>
         <div className="reveal-more-body"><ListingControl key={c.token} challenge={c}/></div>
       </details>
     </main>

@@ -8,7 +8,7 @@ import { errorMessage, errorText } from "@/lib/errors";
 import { useApp } from "@/lib/store";
 
 export default function DeleteAccount() {
-  const { user, deleteProfile } = useApp();
+  const { user, deleteProfile, guest } = useApp();
   const router = useRouter();
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,16 +19,14 @@ export default function DeleteAccount() {
   }, []);
   const [reauth, setReauth] = useState(false);
   return (
-    <Flow back="/profile/settings">
+    <Flow back={guest ? "/home" : "/profile/settings"}>
       <h1 className="title">
         Delete <em>account.</em>
       </h1>
       <section className="card card-error space-y-3">
         <h2 className="font-extrabold text-xl">This cannot be undone.</h2>
         <p className="sub">
-          This removes @{user?.handle}, your positions, moves, messages and
-          friends, and signs you out everywhere. Groups you own pass to another
-          member. Your Google, Chess.com and Lichess accounts aren’t affected.
+          {guest ? "This permanently removes your guest nickname, moves and session." : <>This removes @{user?.handle}, your positions, moves, messages and friends, and signs you out everywhere. Groups you own pass to another member. Your Google, Chess.com and Lichess accounts aren’t affected.</>}
         </p>
       </section>
       <form
@@ -76,7 +74,7 @@ export default function DeleteAccount() {
           >
             {busy ? "Deleting…" : "Delete account permanently"}
           </button>
-          <Button href="/profile/settings" variant="secondary" disabled={busy}>
+          <Button href={guest ? "/home" : "/profile/settings"} variant="secondary" disabled={busy}>
             Keep my account
           </Button>
         </div>
