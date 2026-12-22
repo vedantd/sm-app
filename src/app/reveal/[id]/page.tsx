@@ -10,7 +10,7 @@ import { PositionDiscussion } from "@/components/PositionDiscussion";
 import { PublicCommunityStats } from "@/components/public-social/CommunityStats";
 import { PositionReview, type ReviewRequest } from "@/components/PositionReview";
 import { differentContinuation } from "@/lib/position-review";
-import { lineVerdict } from "@/lib/line-results";
+import { lineVerdict, groupResponses } from "@/lib/line-results";
 import { useApp } from "@/lib/store";
 import { useSendBack } from "@/lib/use-send-back";
 import { v1Mode } from "@/lib/api/compat";
@@ -38,13 +38,14 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
     <PhoneShell bg="cream" className="reveal-social-shell">
       <TopBar center={<Logo />} right={<IconButton label="Close" href="/home">✕</IconButton>} />
       <main className="flow reveal-social text-center">
-        <PositionReview c={c} mine={mine} selected={friend} request={request} onRequest={loadReview}/>
-        {mine.reasoning && <blockquote className="reveal-note text-left"><p className="eyebrow">Your reasoning</p><p className="mt-1 font-semibold">“{mine.reasoning}”</p></blockquote>}
+        <PositionReview c={c} mine={mine} selected={friend} request={request} onRequest={loadReview} social={<>
         {others.length > 0 && <section className="reveal-group-moves text-left" aria-label="Other players’ responses">
           <div className="review-subheading"><h2>Other players’ responses</h2><span>{others.length} {others.length === 1 ? "player" : "players"}</span></div>
           {others.some(r => differentContinuation(mine,r)) && <p className="review-comparison-note">Someone found your first move, but calculated a different continuation.</p>}
+          {groupResponses(others,"moves").map(group => <details key={group.key} className="social-move-group">
+            <summary><strong className="font-mono">{group.label}</strong><span>{group.replies.length} {group.replies.length === 1 ? "player" : "players"}{group.key === mine.uci ? " · Same as you" : ""}</span></summary>
           <ul>
-            {others.map(r => {
+            {group.replies.map(r => {
               const verdict = r.line && lineVerdict(r);
               return <li key={r.playerId}><button className="flex w-full items-center gap-2 text-left" aria-pressed={selected === r.playerId} onClick={() => {
                 setSelected(r.playerId);
@@ -53,9 +54,12 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
               }}><span className="flex-1 min-w-0 truncate font-bold">@{r.handle}</span><strong className="font-mono">{r.san}</strong>{verdict ? <span className={"challenge-quality " + verdict.tone}>{verdict.label}</span> : r.uci === mine.uci ? <span className="reveal-match">Same as you</span> : null}<span aria-hidden>›</span></button></li>;
             })}
           </ul>
+          </details>)}
           {friend?.reasoning && <p className="sub mt-2">@{friend.handle}: “{friend.reasoning}”</p>}
         </section>}
         {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
+        </>}/>
+        {mine.reasoning && <blockquote className="reveal-note text-left"><p className="eyebrow">Your reasoning</p><p className="mt-1 font-semibold">“{mine.reasoning}”</p></blockquote>}
         {c.note && (
           <blockquote className="reveal-note text-left">
             <p className="eyebrow">@{c.creator}’s note</p>

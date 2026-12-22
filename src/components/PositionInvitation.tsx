@@ -144,9 +144,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
       pickReported.current = true;
       trackShare(token, "pick");
     }
-    // A legal destination is the commitment in a line challenge. The server remains
-    // authoritative; keep the exact selected move on failure for an idempotent retry.
-    if (engineMode && user && progress) void onLock(picked);
+
   }
   function change() {
     setMove(null);
@@ -223,7 +221,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   const loadingLine = engineMode && !!user && playable && (!progress || lineRefreshing);
   const boardFen = progress?.fen || challenge.fen;
   const last = progress?.moves.at(-1);
-  const san = move?.san.replace(/[+#]$/, "");
+  const san = move?.san;
   const selected = playable ? move : null;
   const kicker = owner || played ? null : challenge.audience === "Personal chat"
     ? "@" + challenge.creator + " sent you a position"
@@ -260,22 +258,22 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
         <div className="mt-3 w-full max-w-[380px]">
           {engineMode && playable && <div className="mb-2 flex items-center justify-between gap-3">
             <p className="text-sm font-extrabold" role="status">
-              {loadingLine ? "Opening position…" : ready ? "Line complete" : busy ? step + 1 >= (progress?.target ?? 3) ? "Locking final move…" : "Stockfish is defending…" : error && selected ? "Move pending — retry below" : step ? "Your turn" : "Find your first move"}
+              {loadingLine ? "Opening position…" : ready ? "Line complete" : busy ? step + 1 >= (progress?.target ?? 3) ? "Locking final move…" : "Stockfish is defending…" : error && selected ? "Move pending — retry below" : step ? last?.by === "engine" ? `Engine replied ${last.san} — your turn (${step+1}/${progress?.target ?? 3})` : "Your turn" : "Find your first move"}
             </p>
             <div className="flex shrink-0 items-center gap-2">
               <div className="flex gap-1" aria-hidden="true">{Array.from({length: progress?.target ?? 3}, (_, i) => <span key={i} className={"h-1.5 w-4 rounded-full " + (i < step ? "bg-ink" : "bg-ink/20")}/>)}</div>
               <span className="text-xs font-bold tabular-nums">{step}/{progress?.target ?? 3} moves</span>
             </div>
           </div>}
-          {engineMode && playable && !step && !selected && !busy && user && <p className="mb-2 text-xs font-semibold">Moves lock on play. No takebacks.</p>}
+          {engineMode && playable && !step && !selected && !busy && user && <p className="mb-2 text-xs font-semibold">Preview your move, then press Play. No takebacks after confirmation.</p>}
           <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove} animateLast={!!animatedFen && !selected && animatedFen === boardFen && last?.by === "engine"}
             interactive={playable && !selected && !busy && !loadingLine && !ready && !needsAccept}
             readOnly={!playable || !!selected || busy || loadingLine || ready || needsAccept}
             highlightLast={selected ?? (last ? {from: last.uci.slice(0, 2), to: last.uci.slice(2, 4)} : undefined)} onMoveSelect={onPick} />
-          {selected && (!engineMode || !user || (restored === selected && !busy && !error)) ? (
+          {selected ? (
             <div className="flex items-center justify-between gap-2 pt-2">
               <p className="text-sm font-extrabold" role="status">Your move: {san}</p>
-              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy}>Change</button>
+              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy || (engineMode && !!error)}>Change</button>
             </div>
           ) : !engineMode && <MoveMeta sideToMove={challenge.sideToMove} moveNumber={challenge.moveNumber} />}
           {engineMode && progress && step > 0 && <div className="mt-2 flex flex-wrap items-center gap-1" aria-label="Your committed line">
@@ -298,9 +296,9 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
             : !engineMode || !user || shareExisting || (selected && !busy) ? <Button onClick={() => void onLock()} disabled={busy || needsAccept || loadingLine || (!selected && !shareExisting)}>
                 {busy ? "Locking…" : needsAccept || loadingLine ? "Opening position…" : shareExisting ? "Share my move"
                   : error ? "Retry submission" : !selected ? "Lock in move"
-                    : user ? "Lock in " + san : "Sign in to lock in " + san}
+                    : user ? (engineMode ? "Play " : "Lock in ") + san : "Sign in to lock in " + san}
               </Button> : null}
-          {publicVisitor && playable && <p className="sub text-center">{challenge.linkScope==="default"||challenge.linkScope==="named"?"Your move and optional reasoning are visible to the creator and others who play this link after they submit.":challenge.publicListed?"Your move is sent to the creator and contributes to public community totals.":"Your move is sent to the creator."}</p>}
+          {publicVisitor && playable && <p className="sub text-center">{challenge.linkScope==="default"||challenge.linkScope==="named"?(engineMode ? "Your moves and optional reasoning are" : "Your move is") + " visible to the creator and others who play this link after they submit.":challenge.publicListed?"Your move is sent to the creator and contributes to public community totals.":"Your move is sent to the creator."}</p>}
           {engineMode && playable && step > 0 && !ready && !selected && !busy && !loadingLine && <button type="button" className="block w-full py-2 text-center text-sm font-extrabold underline underline-offset-4" onClick={() => void finish()}>{step === 1 ? "Submit first move only" : "Submit partial line"}</button>}
           <p className="text-center text-[13px] font-bold text-ink">
             {engineMode ? user ? "No hints or takebacks." : "Sign in to lock in your first move." : <>

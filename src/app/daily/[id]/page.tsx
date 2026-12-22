@@ -67,9 +67,8 @@ function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: Pu
   if (puzzle.attempt && puzzle.solution?.length && puzzle.community) return <PhoneShell bg="cream" className="reveal-social-shell">
     <TopBar center={<Logo/>} right={<IconButton href="/discover" label="Discover">✕</IconButton>}/>
     <main className="flow reveal-social text-center">
-      <DailyPositionReview key={puzzle.id} fen={puzzle.fen} side={puzzle.sideToMove} attempt={puzzle.attempt} solution={puzzle.solution} matches={!!puzzle.matches}/>
+      <DailyPositionReview key={puzzle.id} fen={puzzle.fen} side={puzzle.sideToMove} attempt={puzzle.attempt} solution={puzzle.solution} matches={!!puzzle.matches} community={<CommunityMoveStats stats={puzzle.community} mine={puzzle.attempt.uci}/>}/>
       <a className="text-sm font-bold underline" href={"https://lichess.org/training/"+puzzle.id} target="_blank" rel="noreferrer">Explore on Lichess ↗</a>
-      <CommunityMoveStats stats={puzzle.community} mine={puzzle.attempt.uci}/>
       <Button href="/discover">More positions →</Button>
       <Button href="/games" variant="secondary">Share a moment from your games</Button>
     </main>
@@ -79,12 +78,12 @@ function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: Pu
     <main className="flex flex-1 flex-col items-center px-5 pb-8 pt-4">
       <p className="eyebrow">Community puzzle · {puzzle.difficulty}</p>
       <h1 className="rotate-[-3deg] text-center font-display text-[40px] font-extrabold leading-tight">Your move.</h1>
+      <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
+        <p className="font-bold text-lg">What would you play?</p><p className="sub">From a real Lichess game. Find the strongest move.</p>
+      </div>
       <div className="mt-3 w-full max-w-[380px]">
         <ChessBoard fen={move?.fen ?? puzzle.fen} orientation={puzzle.sideToMove} interactive={!move && !busy} readOnly={!!move || busy} highlightLast={move ?? undefined} onMoveSelect={m=>{setMove(m);setError("");if(!user)savePending(pending,m.uci);}}/>
         {move ? <div className="flex justify-between items-center pt-2"><strong>Your move: {move.san}</strong><button className="font-bold underline" disabled={busy} onClick={()=>{setMove(null);clearPending(pending);router.replace(path);}}>Change</button></div> : <MoveMeta sideToMove={puzzle.sideToMove} moveNumber={puzzle.moveNumber}/>}
-      </div>
-      <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
-        <p className="font-bold text-lg">What would you play?</p><p className="sub">From a real Lichess game. Find the strongest move.</p>
       </div>
       <div className="mt-auto w-full max-w-[380px] space-y-3 pt-5">
         {!user && <InAppNotice compact={!move}/>}

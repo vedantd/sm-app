@@ -87,7 +87,8 @@ function Results({
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState("");
-  const boardRef = useRef<HTMLElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const responsesRef = useRef<HTMLElement>(null);
   const player =
     results.responses.find((p) => p.person.id === selected) ||
     results.responses[0];
@@ -184,7 +185,8 @@ function Results({
         {!sample && results.responses.length>0 && <OutcomeShare challenge={c}/> }
         <Feedback error={error} />
         <div className="results-detail-grid">
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4" ref={boardRef}>
+            <button className="results-text-link mobile-only self-start" onClick={()=>responsesRef.current?.scrollIntoView({block:"start"})}>Jump to responses ↓</button>
             {player && (
               <FriendMoment
                 key={player.person.id}
@@ -194,9 +196,9 @@ function Results({
             )}
             <section
               className="result-board-panel"
-              ref={boardRef}
               aria-label="Move viewer"
             >
+              {!sample && player && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
               <ChallengeAnalysis c={c} selected={reply} owner request={request}/>
               <p className="sub">
                 Game result: {game.result}
@@ -215,18 +217,18 @@ function Results({
             </section>
           </div>
           <div className="result-side">
-            <section className="result-section">
+            <section className="result-section" ref={responsesRef}>
               <h2>
                 {engineChallenge ? "Responses" : "Moves"} <span>{results.responses.length}</span>
               </h2>
-              {engineChallenge && <div className="chat-filters !p-0" aria-label="Response views">
-                {(["people","moves","lines"] as const).map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}
+              {results.responses.length > 0 && <div className="chat-filters !p-0" aria-label="Response views">
+                {(["people","moves",...(engineChallenge ? ["lines" as const] : [])] as const).map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}
               </div>}
-              {tab !== "people" && groups.map(g => <div key={g.key} className="card space-y-2">
-                <div className="flex justify-between gap-2"><strong className="font-mono break-words">{g.label}</strong><span className="sub shrink-0">{g.replies.length} {g.replies.length === 1 ? "player" : "players"}</span></div>
+              {tab !== "people" && groups.map(g => <details key={g.key} className="social-move-group card">
+                <summary><strong className="font-mono break-words">{g.label}</strong><span>{g.replies.length} {g.replies.length === 1 ? "player" : "players"}{g.replies[0]?.uci === c.answerUci ? " · Same as you" : ""}</span></summary>
                 <div className="h-2 rounded-full bg-ink/10 overflow-hidden"><div className="h-full bg-violet" style={{width: (g.replies.length / Math.max(1,c.replies.length)*100)+"%"}}/></div>
                 <div className="flex flex-wrap gap-1">{g.replies.map(r => <button className="chip" key={r.playerId} onClick={() => {const p = results.responses.find(x=>x.person.id===r.playerId); if(p) choose(p,true);}}>@{r.handle}</button>)}</div>
-              </div>)}
+              </details>)}
               {tab === "people" && results.responses.length > 1 && (
                 <div className="chat-filters !p-0" aria-label="Filter moves">
                   {(["all", "same", "different"] as const).map((f) => (
@@ -302,7 +304,6 @@ function Results({
                           : "No moves yet. They show up here as people play."}
                 </p>
               )}
-              {!sample && player && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
               {!sample && thread && <PositionDiscussion key={thread.id} thread={thread}/>}
             </section>
           </div>
