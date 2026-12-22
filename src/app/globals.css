@@ -1439,3 +1439,12 @@ button.results-search { margin:0; width:min(100%,290px); }
 @media(min-width:900px) {
   .public-profile-loaded .unified-account-details { grid-column:1/-1; }
 }
+
+/* One genuinely interesting moment flags its game, not every game. */
+.game-row-highlight { border-color:#9fbd36; background:#f5fbdc; }
+.game-row-highlight:hover { border-color:#72931d; background:#f0f9cb; box-shadow:0 0 0 2px #c4f050, 3px 3px 0 var(--ink); }
+.game-highlight-badge { display:inline-flex; align-items:center; gap:.3rem; margin:.24rem 0; padding:.16rem .45rem; border:1px solid #6b8c18; border-radius:5px; color:#28370a; background:#d9fa83; font-size:.66rem; font-weight:850; line-height:1.25; box-shadow:0 0 6px #bde748; animation:moment-halo 1.65s ease-in-out 3; }
+.game-highlight-badge span { font-size:.85rem; line-height:1; }
+.chat-filters .game-highlight-filter:not([aria-pressed="true"]) { background:#edfad1; color:#28370a; border-color:#9fbd36; }
+@keyframes moment-halo { 0%,100% { box-shadow:0 0 3px #bde748; } 50% { box-shadow:0 0 12px 2px #bde748; } }
+@media (prefers-reduced-motion: reduce) { .game-highlight-badge { animation:none; } }

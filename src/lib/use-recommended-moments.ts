@@ -14,7 +14,7 @@ export type RecommendedMoment = Suggestion & {
   finishedAt: number | null;
   reason: string;
 };
-type Result = { ready: boolean; moments: RecommendedMoment[] };
+type Result = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: { scanned: number; total: number } };
 
 export function useRecommendedMoments(owner?: string, gameId?: string) {
   const key = owner ? owner + ":" + (gameId ?? "all") : "";

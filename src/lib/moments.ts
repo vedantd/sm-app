@@ -94,6 +94,32 @@ const copy: Record<
   }),
 };
 
+/** Same precision-first gate as the server; never fill a per-game quota. */
+export function shareable(
+  tag: MomentTag, kind: string, mate: number | undefined, secondMate: number | undefined,
+  gap: number, drop: number, distractor: boolean,
+): boolean {
+  const tactical = ["sacrifice", "checkFork", "removalOfDefender", "underpromotion"].includes(kind);
+  switch (tag) {
+    case "foundMate":
+    case "missedMate":
+      return mate !== undefined && mate >= 2 && mate <= 3 &&
+        !(secondMate !== undefined && secondMate > 0 && secondMate <= 3) &&
+        (tag === "foundMate" || drop >= 22);
+    case "sacrifice":
+      return gap >= 18;
+    case "onlyMove":
+      return (tactical && gap >= 18) || (distractor && gap >= 24) ||
+        (kind === "recaptureChoice" && gap >= 35);
+    case "missedWin":
+    case "blunder":
+      return drop >= 35 && (tactical || (distractor && gap >= 24) ||
+        (kind === "recaptureChoice" && gap >= 35));
+    default:
+      return false;
+  }
+}
+
 /**
  * Shareable moments among the player's own moves, strongest first.
  * `evals[i]` is the White-relative score of the position before ply i
@@ -105,7 +131,7 @@ export function suggestMoments(
   side: "w" | "b",
   evals: Score[],
   tops: Map<number, MoveEval[]>,
-  limit = 3,
+  limit = 1,
 ): Suggestion[] {
   const out: Suggestion[] = [];
   for (const m of moves) {
@@ -158,7 +184,7 @@ export function suggestMoments(
       impact = 45 + gap;
     }
     if (tag === "onlyMove" && m.number <= 2 && quality.kind === "quiet") continue;
-    if (tag)
+    if (tag && shareable(tag, quality.kind, top[0].mate, top[1]?.mate, gap, drop, distractor))
       out.push({
         index: m.index,
         tag,
@@ -169,12 +195,7 @@ export function suggestMoments(
         bestSan: top[0]?.san,
       });
   }
-  const distinct: Suggestion[] = [];
-  for (const candidate of out.sort((a,b) => b.impact-a.impact || a.index-b.index)) {
-    if (distinct.length >= limit) break;
-    if (distinct.every(other => Math.abs(other.index-candidate.index) >= 4)) distinct.push(candidate);
-  }
-  return distinct;
+  return out.sort((a,b) => b.impact-a.impact || a.index-b.index).slice(0, Math.min(1, Math.max(0, limit)));
 }
 
 /** Tags judged by a material rule rather than measured by the engine. */
@@ -203,6 +224,9 @@ export function confirmMoment(
   const second = e.moves[1] ? scoreOf(e.moves[1]) : undefined;
   const gap = second === undefined ? 0 : winChance(best) - winChance(second);
   const isBest = played.uci === e.best || drop < 2;
+  const distractor = ["quiet", "sacrifice", "checkFork"].includes(quality.kind) && gap >= 12 &&
+    temptingCapture(m.before, e.moves[1]?.uci, previous);
+  if (!shareable(tag, quality.kind, e.moves[0].mate, e.moves[1]?.mate, gap, drop, distractor)) return false;
   switch (tag) {
     case "missedMate":
       return e.moves[0].mate !== undefined && e.moves[0].mate > 0 && e.moves[0].mate <= 3 && after < 9000;

@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { classifyMove } from "../src/lib/moment-quality";
 import * as assert from "node:assert/strict";
 import { lineMoments } from "../src/lib/chess-utils";
-import { confirmMoment, isSacrifice, suggestMoments, tagStyle } from "../src/lib/moments";
+import { confirmMoment, isSacrifice, suggestMoments, tagStyle, shareable, type MomentTag } from "../src/lib/moments";
 import type { MoveEval } from "../src/lib/mock-data";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -27,42 +27,25 @@ function only(
   return suggestMoments(moves, "w", evals, new Map(tops), 10);
 }
 
-test("a big drop in winning chance is a blunder", () => {
+test("ordinary blunders, missed wins, and mate in one are not shareable on score alone", () => {
   const evals = flat(scholar.length);
   evals[2] = { cp: 30 };
   evals[3] = { cp: -300 };
-  const [s] = only(scholar, evals, [
+  assert.deepEqual(only(scholar, evals, [
     [2, [{ uci: "g1f3", san: "Nf3", cp: 30 }, { uci: "b1c3", san: "Nc3", cp: 25 }]],
-  ]);
-  assert.equal(s.tag, "blunder");
-  assert.equal(s.index, 2);
-  assert.match(s.note, /Qh5/);
-});
-
-test("skipping a forced mate and letting a win slip are flagged", () => {
-  const evals = flat(scholar.length);
+  ]), []);
   evals[6] = { mate: 1 };
   evals[7] = { cp: 100 };
-  const [mate] = only(scholar, evals, [
-    [6, [{ uci: "h5f7", san: "Qxf7#", mate: 1 }]],
-  ]);
-  assert.equal(mate.tag, "missedMate");
-  assert.equal(mate.question, "There’s a mate here. Find it.");
+  assert.deepEqual(only(scholar, evals, [[6, [{ uci: "h5f7", san: "Qxf7#", mate: 1 }]]]), []);
   const mating = lineMoments(start, ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"]);
   const played = flat(mating.length);
   played[6] = { mate: 1 };
   played[7] = { cp: 10000 };
-  const [foundMate] = only(mating, played, [
-    [6, [{ uci: "h5f7", san: "Qxf7#", mate: 1 }]],
-  ]);
-  assert.equal(foundMate.tag, "foundMate");
+  assert.deepEqual(only(mating, played, [[6, [{ uci: "h5f7", san: "Qxf7#", mate: 1 }]]]), []);
   const win = flat(scholar.length);
   win[4] = { cp: 500 };
   win[5] = { cp: 50 };
-  assert.equal(
-    only(scholar, win, [[4, [{ uci: "d2d4", san: "d4", cp: 500 }]]])[0].tag,
-    "missedWin",
-  );
+  assert.deepEqual(only(scholar, win, [[4, [{ uci: "d2d4", san: "d4", cp: 500 }]]]), []);
 });
 
 test("a best move that leaves a piece en prise is a sacrifice", () => {
@@ -82,10 +65,9 @@ test("finding a genuinely standout move is worthwhile; generic advantage is not"
     [0,[{uci:"e2e4",san:"e4",cp:0},{uci:"a2a3",san:"a3",cp:-300}]],
   ]),[]); // fake gap on routine opening development
   const quiet = lineMoments("4k3/8/8/8/8/8/6P1/4K3 w - - 0 20", ["g2g4"]);
-  const [onlyMove] = only(quiet,flat(quiet.length),[
+  assert.deepEqual(only(quiet,flat(quiet.length),[
     [0,[{uci:"g2g4",san:"g4",cp:0},{uci:"g2g3",san:"g3",cp:-300}]],
-  ]);
-  assert.equal(onlyMove.tag, "onlyMove");
+  ]), []); // large gap alone is insufficient
   const evals = flat(scholar.length);
   evals[2] = { cp: 250 };
   evals[3] = { cp: 240 };
@@ -95,39 +77,25 @@ test("finding a genuinely standout move is worthwhile; generic advantage is not"
   assert.deepEqual(punish,[]);
 });
 
-test("quiet games suggest nothing; ranking keeps the strongest first", () => {
+test("quiet games suggest nothing; two strong candidates still yield only one", () => {
   assert.deepEqual(only(scholar, flat(scholar.length), []), []);
-  const evals = flat(scholar.length);
-  evals[3] = { cp: -150 };
-  evals[6] = { mate: 1 };
-  evals[7] = { cp: 100 };
-  const ranked = suggestMoments(
-    scholar,
-    "w",
-    evals,
-    new Map([
-      [6, [{ uci: "h5f7", san: "Qxf7#", mate: 1 }]],
-      [2, [{ uci: "g1f3", san: "Nf3", cp: 0 }]],
-    ]),
-    1,
-  );
+  const moves = lineMoments("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1", ["f7e7", "h8g8", "e7f7"]);
+  const ranked = suggestMoments(moves, "w", flat(moves.length), new Map([
+    [0, [{uci:"f7e7",san:"Qe7",mate:2},{uci:"f7d7",san:"Qd7",cp:50}]],
+    [2, [{uci:"e7f7",san:"Qf7",mate:3},{uci:"e7d7",san:"Qd7",cp:50}]],
+  ]), 10);
   assert.equal(ranked.length, 1);
-  assert.equal(ranked[0].tag, "missedMate");
+  assert.equal(ranked[0].index, 2);
   assert.ok(Object.values(tagStyle).every((t) => t.label && t.color));
 });
 
 test("a quick-scan tag is re-checked against a full analysis", () => {
-  const m = lineMoments("4k3/8/8/8/8/8/6P1/4K3 w - - 0 20",["g2g4"])[0];
+  const m = lineMoments("4k3/8/8/3q4/2P5/8/8/4K3 w - - 0 20",["e1e2"])[0];
   const full = (cp: number[]) => ({
-    engine: "test",
-    depth: 12,
-    best: "g2g4",
-    moves: [
-      { uci: "g2g4", san: "g4", cp: cp[0] },
-      { uci: "g2g3", san: "g3", cp: cp[1] },
-    ],
+    engine: "test", depth: 12, best: "e1e2",
+    moves: [{uci:"e1e2",san:"Ke2",cp:cp[0]}, {uci:"c4d5",san:"cxd5",cp:cp[1]}],
   });
-  assert.equal(confirmMoment("onlyMove", m, full([300, -200])), true);
+  assert.equal(confirmMoment("onlyMove", m, full([100, -200])), true);
   assert.equal(confirmMoment("onlyMove", m, full([30, 20])), false);
   assert.equal(confirmMoment("blunder", m, full([30, 20])), false);
   assert.equal(tagStyle.sacrifice.label, "Possible sacrifice");
@@ -157,7 +125,7 @@ for(const f of fixtures) {
 
 test("quiet solution with a tempting losing material grab is a plausible decision",()=>{
   const moves=lineMoments("4k3/8/8/3q4/2P5/8/8/4K3 w - - 0 20",["e1e2"]);
-  const top=[{uci:"e1e2",san:"Ke2",cp:100},{uci:"c4d5",san:"cxd5",cp:-40}];
+  const top=[{uci:"e1e2",san:"Ke2",cp:100},{uci:"c4d5",san:"cxd5",cp:-200}];
   const [s]=suggestMoments(moves,"w",flat(moves.length),new Map([[0,top]]));
   assert.equal(s.tag,"onlyMove");
   assert.equal(confirmMoment("onlyMove",moves[0],{engine:"test",depth:12,best:"e1e2",moves:top}),true);
@@ -171,11 +139,12 @@ test("found mate requires the played move to mate within three, even when not in
     const moves = lineMoments(side === "w" ? fen : "8/8/8/8/8/6k1/5q2/7K b - - 0 1",
       [side === "w" ? "f7e7" : "f2e2"]);
     const m = moves[0];
-    const best = {uci: side === "w" ? "f7f8" : "f2f1", san: "Qf8#", mate: 1};
+    const alternative = {uci: side === "w" ? "f7d7" : "f2d2", san: "Qd7", cp: 50};
+    const otherMate = {uci: side === "w" ? "f7f8" : "f2f1", san: "Qf8#", mate: 2};
     const sign = side === "w" ? 1 : -1;
     const testScore = (distance: number, inTop: boolean) => suggestMoments(
-      moves, side, [{mate: sign}, {mate: sign * (distance - 1)}],
-      new Map([[0, inTop ? [best, {uci: m.uci, san: m.san, mate: distance}] : [best]]]),
+      moves, side, [{mate: sign * 2}, {mate: sign * (distance - 1)}],
+      new Map([[0, inTop ? [{uci: m.uci, san: m.san, mate: distance}, alternative] : [otherMate, alternative]]]),
     );
     for (const inTop of [true, false]) {
       assert.equal(testScore(3, inTop)[0]?.tag, "foundMate");
@@ -183,10 +152,22 @@ test("found mate requires the played move to mate within three, even when not in
       assert.deepEqual(testScore(5, inTop), []);
     }
     const confirmed = (distance: number) => confirmMoment("foundMate", m, {
-      engine: "test", depth: 12, best: best.uci,
-      moves: [best, {uci: m.uci, san: m.san, mate: distance}],
+      engine: "test", depth: 12, best: m.uci,
+      moves: [{uci: m.uci, san: m.san, mate: distance}, alternative],
     });
     assert.equal(confirmed(3), true);
     assert.equal(confirmed(4), false);
   }
 });
+
+
+const shareBar = JSON.parse(readFileSync("backend/tests/fixtures/moment_share_bar.json","utf8")) as {
+  name: string; tag: MomentTag; kind: string; mate: number | null; secondMate: number | null;
+  gap: number; drop: number; distractor: boolean; share: boolean;
+}[];
+for (const f of shareBar) {
+  test("shared share bar: " + f.name, () => {
+    assert.equal(shareable(f.tag,f.kind,f.mate ?? undefined,f.secondMate ?? undefined,
+      f.gap,f.drop,f.distractor),f.share);
+  });
+}

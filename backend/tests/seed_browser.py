@@ -34,17 +34,25 @@ async def main():
             # A completed scan fixture, deterministic and separate from live providers.
             pgn = '[White "alice"]\n[Black "sampleopponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0'
             db.add(ChessHandle(user_id=user.id, provider="chesscom", username="alice"))
-            game = Game(owner_id=user.id, provider="chesscom", imported_for="alice", raw_pgn=pgn,
+            highlight_pgn = """[White "alice"]
+[Black "sampleopponent"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5
+6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5
+11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6
+15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0"""
+            game = Game(owner_id=user.id, provider="chesscom", imported_for="alice", raw_pgn=highlight_pgn,
                         source_verified=True, finished_at=now(), external_key="live:13579",
-                        canonical_url="https://www.chess.com/game/live/13579", **parse_game(pgn, "alice"))
+                        canonical_url="https://www.chess.com/game/live/13579", **parse_game(highlight_pgn, "alice"))
             db.add(game)
             await db.flush()
             from app.chess_logic import position
-            pos=position(game.replay_pgn, 6, "w")
+            pos=position(game.replay_pgn, 30, "w")
             db.add(GameMomentScan(game_id=game.id, version=VERSION, scanned_at=now(),
-                suggestions=[{"index":6,"tag":"foundMate","impact":90,"reason":"You found a mating move.",
-                    "fen":pos["fen"],"side":"w","moveNumber":4,"question":"How would you finish this?",
-                    "note":"I played Qxf7#.","best":9999,"played":9999,"bestSan":"Qxf7#","playedSan":"Qxf7#"}]))
+                suggestions=[{"index":30,"tag":"foundMate","impact":93,"reason":"You found a mating move.",
+                    "fen":pos["fen"],"side":"w","moveNumber":16,"question":"How would you finish this?",
+                    "note":"I played Qb8+.","best":9998,"played":9998,"bestSan":"Qb8+","playedSan":"Qb8+"}]))
             # A separate account with 101 positions: the oldest is only
             # accessible through paging or a token-scoped bootstrap.
             archive_user=User(handle="archive_"+suffix)

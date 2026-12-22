@@ -11,7 +11,7 @@ import { errorMessage } from "@/lib/errors";
 
 const href = (m: RecommendedMoment) => "/create/moment/" + m.gameId + "?ply=" + m.index;
 
-export function MomentRecommendations({ compact = false, limit = 3 }: { compact?: boolean; limit?: number }) {
+export function MomentRecommendations({ compact = false, limit = 5 }: { compact?: boolean; limit?: number }) {
   const { user } = useApp();
   const { result, dismiss } = useRecommendedMoments(user?.id);
   const [busy, setBusy] = useState("");

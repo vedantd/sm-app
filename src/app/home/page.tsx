@@ -105,7 +105,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
         </div>
         <aside className="home-secondary">
           <PuzzleShelf dailyOnly/>
-          <MomentRecommendations limit={2}/>
+          <MomentRecommendations limit={5}/>
           <WeeklyRecap owner={owner} handle={handle} compact={!quiet}/>
         </aside>
       </div>
