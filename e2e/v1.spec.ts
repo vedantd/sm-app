@@ -35,6 +35,10 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await a.getByRole("button",{name:"Pick a position"}).click();
     await a.getByRole("button",{name:"Use this position"}).click();
     await a.getByPlaceholder("What would you play?").fill("Browser smoke: What would you play?");
+    await expect(a.getByRole("button",{name:"Preview",exact:true})).toHaveCount(0);
+    await expect(a.getByRole("button",{name:"Edit position",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Continue",exact:false})).toBeEnabled();
+    await a.screenshot({path:test.info().outputPath("desktop-question-composer.png")});
     await a.getByRole("button",{name:"Continue"}).click();
     // Private sends never create a public link; the sender asks for one.
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
@@ -744,9 +748,15 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await a.getByRole("button",{name:/Prove your idea/}).click();
     await a.getByPlaceholder("What would you play?").fill("Can you prove your idea?");
     await a.getByRole("button",{name:"+ Record line"}).click();
+    await expect(a.getByRole("button",{name:"Done",exact:true})).toHaveCount(1);
+    await expect(a.getByRole("button",{name:"Done editing",exact:true})).toHaveCount(0);
+    await expect(a.getByRole("button",{name:"Continue",exact:false})).toBeEnabled();
     await a.getByRole("button",{name:"e2",exact:true}).click();
     await a.getByRole("button",{name:"e4",exact:true}).click();
+    await expect(a.getByRole("button",{name:"Clear",exact:true})).toHaveCount(1);
     await a.getByRole("button",{name:"Done",exact:true}).click();
+    await expect(a.getByRole("button",{name:"Edit line",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Clear",exact:true})).toHaveCount(1);
     await a.getByRole("button",{name:"Continue"}).click();
     await a.getByRole("button",{name:"Create a public link"}).click();
     const link = await a.getByRole("textbox",{name:"Share link"}).inputValue();
