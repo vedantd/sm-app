@@ -198,6 +198,7 @@ export const defaultPreferences: Preferences = {
 export type SocialView = {
   user?: Player;
   needsName: boolean;
+  guest?: boolean;
   demo: boolean;
   hostedDemo: boolean;
   google: boolean;

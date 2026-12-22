@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { publicProfileHref } from "@/lib/public-social";
 import { useApp } from "@/lib/store";
+import { GuestPlay } from "@/components/GuestPlay";
 import { InAppNotice } from "@/components/InAppNotice";
 import { trackShare } from "@/lib/share-events";
 import { Button } from "@/components/Button";
@@ -79,6 +80,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   const ready = !!progress?.ready;
   const [acceptError, setAcceptError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [guestBusy,setGuestBusy]=useState(false);
   const accepting = useRef(false);
   const submitting = useRef(false);
   const pickReported = useRef(false);
@@ -273,7 +275,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
           {selected ? (
             <div className="flex items-center justify-between gap-2 pt-2">
               <p className="text-sm font-extrabold" role="status">Your move: {san}</p>
-              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy || (engineMode && !!error)}>Change</button>
+              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy || guestBusy || (engineMode && !!error)}>Change</button>
             </div>
           ) : !engineMode && <MoveMeta sideToMove={challenge.sideToMove} moveNumber={challenge.moveNumber} />}
           {engineMode && progress && step > 0 && <div className="mt-2 flex flex-wrap items-center gap-1" aria-label="Your committed line">
@@ -282,6 +284,15 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
         </div>
 
         <div className="mt-auto w-full max-w-[380px] space-y-3 pt-5">
+          {v1Mode && publicVisitor && playable && !user && !needsName && selected && challenge.linkScope !== "legacy" && <GuestPlay onBusyChange={setGuestBusy} share={token} label={engineMode ? "Continue as guest" : "Play as guest"} onReady={async()=>{
+            if(engineMode){
+              await v1Request<LineState>(`/shares/${token}/line`,"POST",{step:0,uci:selected.uci});
+            }else{
+              await v1Request(`/shares/${token}/attempts`,"POST",{uci:selected.uci});
+              clearPending(token);
+              router.replace("/reveal/"+token);
+            }
+          }}/>}
           {playable && !user && <InAppNotice compact={!selected} url={selected && typeof window !== "undefined" ? location.origin + returnPath(selected) : undefined} />}
           <Feedback error={acceptError || lineLoadError || error} />
           {engineMode && playable && step > 0 && !selected && !loadingLine && <div>
@@ -293,7 +304,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
             : needsAccept && acceptError ? <Button onClick={retryAccept} disabled={busy}>Try again</Button>
             : engineMode && lineLoadError ? <Button onClick={() => {setLineLoadError(""); setLineRefreshing(true); setLineRetry(n => n + 1);}}>Reload challenge</Button>
             : engineMode && ready ? <Button onClick={finish} disabled={busy || loadingLine}>{busy ? "Submitting…" : "Submit my line"}</Button>
-            : !engineMode || !user || shareExisting || (selected && !busy) ? <Button onClick={() => void onLock()} disabled={busy || needsAccept || loadingLine || (!selected && !shareExisting)}>
+            : !engineMode || !user || shareExisting || (selected && !busy) ? <Button variant={!user && selected && publicVisitor && v1Mode && !needsName && challenge.linkScope !== "legacy" ? "secondary" : undefined} onClick={() => void onLock()} disabled={busy || guestBusy || needsAccept || loadingLine || (!selected && !shareExisting)}>
                 {busy ? "Locking…" : needsAccept || loadingLine ? "Opening position…" : shareExisting ? "Share my move"
                   : error ? "Retry submission" : !selected ? "Lock in move"
                     : user ? (engineMode ? "Play " : "Lock in ") + san : "Sign in to lock in " + san}
@@ -301,11 +312,11 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
           {publicVisitor && playable && <p className="sub text-center">{challenge.linkScope==="default"||challenge.linkScope==="named"?(engineMode ? "Your moves and optional reasoning are" : "Your move is") + " visible to the creator and others who play this link after they submit.":challenge.publicListed?"Your move is sent to the creator and contributes to public community totals.":"Your move is sent to the creator."}</p>}
           {engineMode && playable && step > 0 && !ready && !selected && !busy && !loadingLine && <button type="button" className="block w-full py-2 text-center text-sm font-extrabold underline underline-offset-4" onClick={() => void finish()}>{step === 1 ? "Submit first move only" : "Submit partial line"}</button>}
           <p className="text-center text-[13px] font-bold text-ink">
-            {engineMode ? user ? "No hints or takebacks." : "Sign in to lock in your first move." : <>
+            {engineMode ? user ? "No hints or takebacks." : "Play as a guest or sign in to lock in your first move." : <>
             {owner || played ? "One move. No takebacks."
               : shareExisting ? "You already played. Share that move here instead of playing again."
               : !selected ? "Tap a piece and its destination. One move. No takebacks."
-                : !user ? "Your move stays hidden until you sign in and lock it in."
+                : !user ? "Your move stays hidden until you lock it in."
                   : restored && selected === restored ? "You picked this before signing in. Lock it in, or change it."
                     : "One move. No takebacks after locking it in."}</>}
           </p>

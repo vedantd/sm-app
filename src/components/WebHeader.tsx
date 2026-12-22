@@ -9,6 +9,7 @@ import { Logo } from "./Logo";
 import { ProfileAvatar } from "./TabHeader";
 
 export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean }) {
+  const { guest } = useApp();
   const next = path === "/"
       ? (v1Mode ? "/home" : "/inbox")
       : path;
@@ -23,7 +24,7 @@ export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean 
               <Link href="/#how-it-works">How it works</Link>
               {!["/sign-in", "/username"].includes(path) && (
                 <Link className="web-sign-in" href={signInHref("/sign-in", next)}>
-                  Sign in
+                  {guest ? "Save account" : "Sign in"}
                 </Link>
               )}
             </>

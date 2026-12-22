@@ -30,6 +30,9 @@ export default function Privacy() {
       <LegalSection title="Services we use">
         <p>Google for sign-in, Vercel to host the app, Railway to host the database, and the public Chess.com and Lichess APIs to fetch games you ask us to import. We have no ads and no third-party analytics.</p>
       </LegalSection>
+      <LegalSection title="Guest play">
+        <p>If you play as a guest, we store a nickname with a unique suffix, your moves, and a browser session cookie. Your guest profile is not publicly searchable. Recipients and creators can see your nickname and moves under the same link-audience rules as other players. You can delete guest data while your session is active, or link a new Google account to keep your moves.</p>
+      </LegalSection>
       <LegalSection title="Deleting your data">
         <p>Use Settings, then Delete account. This removes your account, your games, positions, moves, comments and memberships. Copies can remain in database backups until those backups expire. Moderation reports filed by others about you may be kept.</p>
       </LegalSection>

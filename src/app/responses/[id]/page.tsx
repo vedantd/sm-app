@@ -198,7 +198,7 @@ function Results({
               className="result-board-panel"
               aria-label="Move viewer"
             >
-              {!sample && player && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
+              {!sample && player && !player.reply.guest && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
               <ChallengeAnalysis c={c} selected={reply} owner request={request}/>
               <p className="sub">
                 Game result: {game.result}
@@ -257,7 +257,7 @@ function Results({
                   <div className="result-person-content">
                     <div className="result-person-name">
                       <span className="result-person-handle" title={"@" + p.person.handle}>
-                        @{p.person.handle}
+                        @{p.person.handle}{p.reply.guest ? " · guest" : ""}
                       </span>
                       {(newPlayers.has(p.person.id) || !p.reply.read) && (
                         <ResultStatusPill status="new" label="New" />

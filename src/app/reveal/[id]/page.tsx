@@ -1,6 +1,7 @@
 "use client";
 import { use, useState } from "react";
 import Link from "next/link";
+import { GuestClaim } from "@/components/GuestPlay";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { Logo } from "@/components/Logo";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
@@ -51,7 +52,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
                 setSelected(r.playerId);
                 loadReview("friend", 1);
                 requestAnimationFrame(() => document.getElementById("position-review-board")?.scrollIntoView({block:"start", behavior:"instant"}));
-              }}><span className="flex-1 min-w-0 truncate font-bold">@{r.handle}</span><strong className="font-mono">{r.san}</strong>{verdict ? <span className={"challenge-quality " + verdict.tone}>{verdict.label}</span> : r.uci === mine.uci ? <span className="reveal-match">Same as you</span> : null}<span aria-hidden>›</span></button></li>;
+              }}><span className="flex-1 min-w-0 truncate font-bold">@{r.handle}{r.guest ? " · guest" : ""}</span><strong className="font-mono">{r.san}</strong>{verdict ? <span className={"challenge-quality " + verdict.tone}>{verdict.label}</span> : r.uci === mine.uci ? <span className="reveal-match">Same as you</span> : null}<span aria-hidden>›</span></button></li>;
             })}
           </ul>
           </details>)}
@@ -71,8 +72,9 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           <span className="text-left flex-1"><strong>See how the game ended</strong><small>Replay the actual game</small></span>
           <span aria-hidden>→</span>
         </Link>
-        {thread && <PositionDiscussion key={thread.id} thread={thread}/>}
-        <Link href={sendBack} className="reveal-sendback">
+        {thread && !app.guest && <PositionDiscussion key={thread.id} thread={thread}/>}
+        {app.guest && <GuestClaim next={sendBack}/>}
+        <Link href={app.guest ? "/sign-in?next="+encodeURIComponent(sendBack) : sendBack} className="reveal-sendback">
           <span className="min-w-0"><strong>Send one back</strong><small>{app.games.length ? "Pick a moment from your own games." : "Import your own game and challenge a friend."}</small></span><span aria-hidden>→</span>
         </Link>
         {v1Mode && !c.owner.startsWith("sample-") && <Link className="text-sm font-bold underline" href={publicProfileHref(c.creator)}>@{c.creator}’s profile</Link>}

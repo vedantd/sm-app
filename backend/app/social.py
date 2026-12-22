@@ -35,9 +35,9 @@ def targets(raw):
     return list(dict.fromkeys(uid(x) for x in raw))
 
 
-async def lookup(db,who):
+async def lookup(db,who,allow_guest=False):
     user=await db.get(User,who)
-    if not user or not user.handle or user.status!="active":
+    if not user or not user.handle or (user.guest and not allow_guest) or user.status!="active":
         fail(404,"NOT_FOUND")
     return user
 
@@ -218,7 +218,7 @@ async def command(db,who,action,x):
         else:
             fail(409,"REQUEST_CHANGED")
     elif action in {"block","unblock"}:
-        other=target();await lookup(db,other)
+        other=target();await lookup(db,other,allow_guest=True)
         if other==who:fail(422,"INVALID_TARGET")
         row=await db.get(Block,(who,other))
         if action=="unblock":
@@ -374,7 +374,7 @@ async def command(db,who,action,x):
         if kind not in {"player","thread","challenge","group","share"}:fail(422,"INVALID_REPORT")
         subject_id=uid(raw)
         if kind=="player":
-            await lookup(db,subject_id)
+            await lookup(db,subject_id,allow_guest=True)
         else:
             obj=await db.get({"thread":PositionThread,"challenge":Challenge,"group":Group,"share":Share}[kind],subject_id)
             allowed=False

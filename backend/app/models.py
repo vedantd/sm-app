@@ -23,6 +23,7 @@ class User(Base, Timestamped):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     handle: Mapped[str | None] = mapped_column(String(18), unique=True)
     status: Mapped[str] = mapped_column(String(10), default="active")
+    guest: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     public_profile: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     __table_args__ = (

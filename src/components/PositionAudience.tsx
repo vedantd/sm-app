@@ -151,6 +151,7 @@ export function SharedWith({
               {!!stats.picks && <span><strong>{stats.picks}</strong> picked a move</span>}
               <span><strong>{stats.signins}</strong> started sign-in</span>
               <span><strong>{stats.played}</strong> played</span>
+              <p className="sub w-full">Sign-in starts are optional: returning players and guests can play without starting Google sign-in.</p>
               {top && (
                 <p className="sub w-full">
                   Most opens from {SOURCES[top[0] as Source] ?? top[0]}.
@@ -158,7 +159,7 @@ export function SharedWith({
               )}
             </div>
           ) : (
-            <p className="sub">Opens show up here once someone taps the link. No one is identified until they sign in.</p>
+            <p className="sub">Opens show up here once someone taps the link. Players are identified only when they sign in or choose a guest nickname.</p>
           )}
           {linkUrl && <CopyField value={linkUrl} label="Invitation link" />}
         </>

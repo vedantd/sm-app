@@ -28,10 +28,11 @@ export function ProfileAvatar({ className = "" }: { className?: string }) {
 /** Mobile header for the tab pages: logo on the left, profile on the right. */
 export function TabHeader({ className = "" }: { className?: string }) {
   const path=usePathname();
+  const app=useOptionalApp();
   return (
     <div className={"mobile-only tab-header " + className}>
       <Logo size="sm" />
-      {v1Mode ? path!=="/inbox"&&<Link href="/inbox" className="chip !min-h-8 !text-xs">Activity</Link> : <ProfileAvatar />}
+      {app?.guest ? <Link href="/sign-in?next=/home" className="chip !min-h-8 !text-xs">Save account</Link> : v1Mode ? path!=="/inbox"&&<Link href="/inbox" className="chip !min-h-8 !text-xs">Activity</Link> : <ProfileAvatar />}
     </div>
   );
 }

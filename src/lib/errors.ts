@@ -8,6 +8,10 @@ const CLOSED = "This position is closed.";
 const PROVIDER = "Chess.com or Lichess isn’t responding. Try again, or paste the PGN.";
 
 const map: Record<string, [string, ErrorAction?]> = {
+  GUEST_ACCOUNT_REQUIRED: ["Save your guest account with Google to use this feature."],
+  GUEST_EXISTING_ACCOUNT: ["That Google account already exists. Your guest moves are still here; use a new Google account to save them, or sign out to open the existing account."],
+  INVALID_NICKNAME: ["Use 2–12 letters, numbers or underscores for your nickname."],
+  ALREADY_SIGNED_IN: ["You’re already signed in. Refresh to continue."],
   AUTH_REQUIRED: [SIGN_IN, "signIn"],
   USERNAME_REQUIRED: ["Pick a username to continue.", "signIn"],
   REAUTH_REQUIRED: ["For your safety, confirm your Google account first."],

@@ -27,6 +27,8 @@ def network_key(request):
 
 def policy(path, method):
     # (action, account every interval, anonymous network every interval, interval seconds)
+    if path.endswith("/auth/guest"):
+        return "oauth_guest", 12, 12, 600
     if path.endswith("/auth/google/start"):
         return "oauth_start", 15, 20, 600
     if path.endswith("/auth/google/callback"):

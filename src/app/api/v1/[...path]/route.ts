@@ -9,7 +9,7 @@ const UUID = "[0-9a-fA-F-]{36}";
 const routes: [RegExp, string[]][] = [
   [/^session$/, ["GET"]],
   [/^auth\/google\/(start|callback)$/, ["GET"]],
-  [/^auth\/(logout|logout-all)$/, ["POST"]],
+  [/^auth\/(logout|logout-all|guest)$/, ["POST"]],
   [/^me$/, ["GET", "PATCH", "DELETE"]],
   [/^me\/(weekly-recap|milestones)$/, ["GET"]],
   [/^me\/workspace$/, ["DELETE"]],

@@ -72,15 +72,14 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await contextToggle.click();
     await a.screenshot({path:test.info().outputPath("desktop-question-composer.png")});
     await a.getByRole("button",{name:"Continue"}).click();
-    // Private sends never create a public link; the sender asks for one.
-    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveCount(0);
-    await expect(a.getByRole("link",{name:"Track results",exact:true})).toHaveCount(0);
-    await expect(a.getByRole("button",{name:"Publish to profile",exact:true})).toBeHidden();
+    // The challenge-first share page generates only its unlisted link.
+    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
+    await expect(a.getByRole("link",{name:"Track results",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Publish publicly",exact:true})).toBeHidden();
     await expect(a.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
     await expect(a.getByRole("region",{name:"Private sharing"})).toHaveCount(0);
     await expect(a.getByText(/won’t appear in Discover/)).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-first-share.png")});
-    await a.getByRole("button",{name:"Create unlisted link"}).click();
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share=link.split("/").at(-1)!;
@@ -118,6 +117,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await visitor.getByRole("button",{name:"Sign in to lock in e4"}).click();
     await expect(visitor).toHaveURL(/\/sign-in\?next=.*move%3De2e4/);
     await expect(visitor.getByRole("button",{name:"Continue with Google"})).toBeVisible();
+    await expect(visitor.getByText(/Sign in to lock in e4 and see/)).toBeVisible();
 
     // This seeded session represents a Google callback before username creation; the guest's move survives it.
     await b.goto(link);
@@ -183,7 +183,6 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await b.screenshot({path:test.info().outputPath("mobile-question-composer.png")});
     await b.getByRole("button",{name:"Continue"}).click();
     await expect(b.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
-    await b.getByRole("button",{name:"Create unlisted link"}).click();
     await expect(b.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     await b.screenshot({path:test.info().outputPath("mobile-return-position-share.png")});
 
@@ -191,6 +190,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/home$/);
     const responses=a.getByRole("region",{name:"New responses"});
     await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
+    await expect(a.getByRole("region",{name:"Community puzzles"})).toBeVisible();
     await expect(a.getByRole("region",{name:"Worth sharing"})).toHaveCount(0);
     const recap=a.getByRole("region",{name:"Your weekly recap"});
     await expect(recap.getByText("Moves received")).toBeHidden();
@@ -574,11 +574,11 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Follow",exact:true}).click();
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
-    await a.getByText("Publish to Discover",{exact:true}).click();
-    await a.getByRole("button",{name:"Publish to profile"}).click();
+    await a.locator("summary").filter({hasText:/^Publish publicly$/}).click();
+    await a.getByRole("button",{name:"Publish publicly"}).click();
     await a.getByRole("textbox",{name:"Public collection"}).fill("Blitz moments");
     await a.getByRole("button",{name:"Confirm public publish"}).click();
-    await expect(a.getByText("Published to your profile",{exact:true})).toBeVisible();
+    await expect(a.getByRole("heading",{name:"Published publicly",exact:true})).toBeVisible();
     await guest.goto(origin+"/u/"+author.handle);
     await expect(guest.getByRole("heading",{name:"@"+author.handle})).toBeVisible();
     await expect(guest.getByText("Public browser puzzle",{exact:true})).toBeVisible();
@@ -660,9 +660,9 @@ test("public publishing, profile counts, directional follow and following feed",
     await b.getByRole("button",{name:"Following",exact:true}).click();
     await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
     await a.goto(origin+"/create/share?token="+challenge);
-    await a.getByText("Published publicly",{exact:true}).click();
-    await a.getByRole("button",{name:"Remove from profile"}).click();
-    await expect(a.getByRole("button",{name:"Publish to profile"})).toBeVisible();
+    await a.locator("summary").filter({hasText:/^Published publicly$/}).click();
+    await a.getByRole("button",{name:"Unpublish"}).click();
+    await expect(a.getByRole("button",{name:"Publish publicly"})).toBeVisible();
     await guest.goto(origin+"/u/"+author.handle);
     await expect(guest.getByText("No public positions yet.",{exact:true})).toBeVisible();
     await expect(guest.getByRole("region",{name:"Public milestones"})).toHaveCount(0);
@@ -833,7 +833,6 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await toggle.click();
     await a.setViewportSize({width:1280,height:900});
     await a.getByRole("button",{name:"Continue"}).click();
-    await a.getByRole("button",{name:"Create unlisted link"}).click();
     const link = await a.getByRole("textbox",{name:"Share link"}).inputValue();
     const share = link.split("/").at(-1)!;
     const cid = new URL(a.url()).searchParams.get("token")!;
@@ -959,7 +958,6 @@ test("named external circles, independent public publishing and scoped outcome",
     const {id}=await api("/challenges","POST",{gameId:games[0].id,plyIndex:0,question:"External circle challenge"},"named-circle-"+accounts[0].id);
     const [a,b,c]=await Promise.all(contexts.map(ctx=>ctx.newPage()));
     await a.goto(origin+"/create/share?token="+id);
-    await a.getByRole("button",{name:"Create unlisted link"}).click();
     await expect(a.getByRole("textbox",{name:"Share link",exact:true})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const defaultLink=await a.getByRole("textbox",{name:"Share link",exact:true}).inputValue();
     await a.getByText("Separate links for different circles",{exact:true}).click();
@@ -968,9 +966,10 @@ test("named external circles, independent public publishing and scoped outcome",
     await expect(a.getByRole("combobox",{name:"Sharing link"})).toBeVisible();
     await expect(a.getByRole("textbox",{name:"Share link",exact:true})).not.toHaveValue(defaultLink);
     const named=await a.getByRole("textbox",{name:"Share link",exact:true}).inputValue();
-    await a.getByText("Publish to Discover",{exact:true}).click();
-    await a.getByRole("button",{name:"Publish to profile"}).click();
+    await a.locator("summary").filter({hasText:/^Publish publicly$/}).click();
+    await a.getByRole("button",{name:"Publish publicly"}).click();
     await a.getByRole("button",{name:"Confirm public publish"}).click();
+    await a.getByText("Public share link",{exact:true}).click();
     await expect(a.getByRole("textbox",{name:"Public share link",exact:true})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const pub=await a.getByRole("textbox",{name:"Public share link",exact:true}).inputValue();
     expect(new Set([defaultLink,named,pub]).size).toBe(3);
@@ -1035,4 +1034,60 @@ test("phase 1: responsive import tabs, active own-profile navigation and desktop
     await expect(p.getByRole("navigation",{name:"Main"}).getByRole("link",{name:"Profile"})).toHaveAttribute("aria-current","page");
     await p.screenshot({path:test.info().outputPath("desktop-own-profile.png")});
   } finally { await ctx.close(); }
+});
+
+test("phase 3: playable landing, automatic unlisted link and nickname-only reveal", async ({browser})=>{
+  const data=JSON.parse(readFileSync(process.env.SM_TEST_SESSIONS!,"utf8")) as {accounts:{id:string;handle:string;token:string}[]};
+  const owner=data.accounts[11] ?? data.accounts[10];
+  const ctx=await browser.newContext({viewport:{width:1280,height:900}});
+  const guest=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try{
+    await ctx.addCookies([{name:"samemove_session",value:owner.token,url:origin,httpOnly:true}]);
+    const a=await ctx.newPage(), p=await guest.newPage();
+    await p.goto(origin+"/");
+    const sample=p.getByRole("group",{name:"Try a sample position"});
+    await sample.getByRole("button",{name:"c3",exact:true}).click();
+    await sample.getByRole("button",{name:"d5",exact:true}).click();
+    await sample.getByRole("button",{name:/Lock in Nxd5/}).click();
+    await expect(sample.getByRole("heading",{name:"Same move!"})).toBeVisible();
+    expect(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+    await a.goto(origin+"/games");
+    const session=await (await a.request.get(origin+"/api/v1/session")).json();
+    const req={headers:{"x-csrf-token":session.csrfToken,origin}};
+    const imported=await a.request.post(origin+"/api/v1/games/import",{...req,data:{mode:"pgn",provider:"pgn",username:"alice",pgn:'[White "alice"]\n[Black "bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0'}});
+    expect(imported.ok()).toBeTruthy();
+    const gameId=(await imported.json()).games[0].id;
+    const published=await a.request.post(origin+"/api/v1/challenges",{headers:{...req.headers,"idempotency-key":"phase3-"+owner.id},data:{gameId,plyIndex:0,question:"Guest test",note:"Private until play"}});
+    expect(published.ok()).toBeTruthy();
+    const cid=(await published.json()).id;
+    await a.goto(origin+"/create/share?token="+cid);
+    const field=a.getByRole("textbox",{name:"Share link",exact:true});
+    await expect(field).toHaveValue(/\/c\/[a-f0-9-]+/);
+    const link=await field.inputValue();
+    await a.reload();
+    await expect(field).toHaveValue(link);
+    await p.goto(link);
+    await p.getByRole("button",{name:"e2",exact:true}).click();
+    await p.getByRole("button",{name:"e4",exact:true}).click();
+    await p.getByRole("button",{name:"Play as guest",exact:true}).click();
+    await p.getByPlaceholder("e.g. knight42").fill("rookfriend");
+    await p.getByRole("button",{name:"Lock in as guest"}).click();
+    await expect(p).toHaveURL(/\/reveal\//);
+    await expect(p.getByRole("heading",{name:"Same move!"})).toBeVisible();
+    await expect(p.getByRole("region",{name:"Save your guest account"})).toBeVisible();
+    await p.reload();
+    await expect(p.getByRole("heading",{name:"Same move!"})).toBeVisible();
+    const guestSession=await (await p.request.get(origin+"/api/v1/session")).json();
+    expect(guestSession.guest).toBe(true);
+    await p.getByRole("link",{name:"Save my account"}).click();
+    await expect(p.getByRole("button",{name:"Continue with Google"})).toBeVisible();
+    await a.goto(origin+"/responses/"+cid);
+    await expect(a.getByText(/@rookfriend_.*guest/).first()).toBeVisible();
+    await a.getByText("Manage position",{exact:true}).click();
+    await a.getByRole("button",{name:"Disable all links"}).click();
+    await a.getByRole("button",{name:"Confirm",exact:true}).click();
+    await a.goto(origin+"/create/share?token="+cid);
+    await expect(a.getByRole("button",{name:"Create unlisted link"})).toBeVisible();
+    await expect(field).toHaveCount(0);
+  }finally{await ctx.close();await guest.close();}
 });

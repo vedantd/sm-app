@@ -24,7 +24,7 @@ export function FriendMoment({ c, player, thread, chatHref, sendAnother }: {
   return <section className="friend-moment" aria-label={"@" + handle + "'s move"}>
     <header className={"challenge-verdict " + (verdict?.tone ?? (reply.uci === c.answerUci ? "good" : "neutral"))}>
       <div className="flex w-full items-center justify-between gap-2">
-        <strong className="truncate">@{handle}</strong>
+        <strong className="truncate">@{handle}{reply.guest ? " · guest" : ""}</strong>
         <span className="font-mono font-bold">{reply.san}</span>
       </div>
       <p className="text-sm font-semibold">{verdict?.label ?? (reply.uci === c.answerUci ? "Same move as you" : "Different move")} · Your move: <strong>{c.answerSan}</strong></p>
