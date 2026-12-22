@@ -78,7 +78,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a.getByRole("button",{name:"Publish publicly",exact:true})).toBeHidden();
     await expect(a.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
     await expect(a.getByRole("region",{name:"Private sharing"})).toHaveCount(0);
-    await expect(a.getByText(/won’t appear in Discover/)).toBeVisible();
+    await expect(a.getByText(/stays off Discover and your profile/)).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-first-share.png")});
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
