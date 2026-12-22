@@ -182,7 +182,13 @@ export function foundNote(e: Evaluation, g?: Grade) {
     return `Found a mate too (mate in ${n})`;
   return "Found a good alternative";
 }
-/** "+1.2", "-0.4", "M3" from a mover-relative centipawn score. */
+/** Convert a mover-relative score to the standard White-relative convention.
+ * Keep stored grades and win-chance comparisons mover-relative. */
+export function whiteScore(score: number, mover: "w" | "b") {
+  return mover === "w" ? score : -score;
+}
+
+/** "+1.2", "-0.4", "M3" from a centipawn score in the caller's perspective. */
 export function formatScore(score: number) {
   if (Math.abs(score) >= 9000) {
     const n = Math.max(1, Math.round((10000 - Math.abs(score)) / 10));

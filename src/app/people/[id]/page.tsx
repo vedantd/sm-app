@@ -59,7 +59,7 @@ export default function Profile({
   return (
     <Flow back="/people">
       <Rook color="violet" size={110} className="mx-auto -rotate-6" />
-      <h1 className="title text-center !text-3xl">@{person.handle}</h1>
+      <h1 className="title ui-identity text-center !text-3xl">@{person.handle}</h1>
       <CopyField
         label="Profile link"
         value={location.origin + "/people/" + person.id}

@@ -12,7 +12,7 @@ const display = Fraunces({
 
 const sans = Syne({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-brand",
   weight: ["400", "500", "600", "700", "800"],
 });
 

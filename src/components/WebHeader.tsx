@@ -4,6 +4,7 @@ import Link from "next/link";
 import { v1Mode } from "@/lib/api/compat";
 import { signInHref } from "@/lib/navigation";
 import { activeTab, navTabs, useNavBadges } from "./BottomNav";
+import { useApp } from "@/lib/store";
 import { Logo } from "./Logo";
 import { ProfileAvatar } from "./TabHeader";
 
@@ -35,7 +36,7 @@ export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean 
 
 function SignedInLinks({ path }: { path: string }) {
   const badges = useNavBadges();
-  const active = activeTab(path);
+  const active = activeTab(path, useApp().user?.handle);
   return (
     <>
       {navTabs.map((tab) => {

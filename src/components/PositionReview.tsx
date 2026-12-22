@@ -1,5 +1,7 @@
 "use client";
 
+import { UiIcon } from "./UiIcon";
+
 import { useMemo, useState } from "react";
 import { AnalysisBoard, type Preset } from "./AnalysisBoard";
 import { PracticeDefense } from "./LineResponse";
@@ -86,23 +88,23 @@ export function PositionReview({c, mine, selected, request, onRequest}: {
       {practice ? <PracticeDefense c={c} initiallyOpen onClose={()=>setPracticeAt(null)}/> : <>
         <AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets} initial={request?.id ?? "engine"} request={request} compact guided exploring={exploring} engineInitially={false} label="Challenge analysis"/>
         <ReviewContinuations fen={c.fen} side={c.sideToMove} evaluation={rootEval} failed={root.failed} retry={root.retry} onChoose={chooseRoot}/>
-        <button className="review-explore" type="button" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v); if(exploring) onRequest("engine",0);}}>{exploring ? "Back to guided review" : "Explore position freely"}<span aria-hidden> {exploring ? "↑" : "↗"}</span></button>
+        <button className="review-explore" type="button" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v); if(exploring) onRequest("engine",0);}}>{exploring ? "Back to guided review" : "Explore position freely"}<UiIcon name={exploring ? "up" : "external"}/></button>
       </>}
     </section>
     <section className="review-comparison" aria-label="First move comparison">
       <div className="review-subheading"><h2>How your ideas compare</h2><span>First move</span></div>
-      <div className="review-move-grid"><ReviewMoveCard label="You" san={mine.san} review={yours} onClick={()=>boardRequest("you",1)}/><ReviewMoveCard label={"@"+c.creator} san={c.answerSan} review={theirs} onClick={()=>boardRequest("game",1)}/></div>
+      <div className="review-move-grid"><ReviewMoveCard side={c.sideToMove} label="You" san={mine.san} review={yours} onClick={()=>boardRequest("you",1)}/><ReviewMoveCard side={c.sideToMove} label={"@"+c.creator} san={c.answerSan} review={theirs} onClick={()=>boardRequest("game",1)}/></div>
       <p className="review-comparison-note">{comparison ?? (pending ? "Comparing both moves against the engine…" : "Engine comparison unavailable. Both moves can still be replayed.")}</p>
-      {extraLines.length > 0 && <div className="review-extra-lines">{extraLines.map(l => <button key={l.uci} type="button" className="review-link-button" onClick={()=>chooseRoot({...l,pv:l.pv.slice(0,8)})}>Engine continuation after {l.san} <span aria-hidden>↗</span></button>)}</div>}
+      {extraLines.length > 0 && <div className="review-extra-lines">{extraLines.map(l => <button key={l.uci} type="button" className="review-link-button" onClick={()=>chooseRoot({...l,pv:l.pv.slice(0,8)})}>Engine continuation after {l.san} <UiIcon name="external"/></button>)}</div>}
       {candidates.length > 0 && focused.failed && <button type="button" className="text-sm font-bold underline self-start" onClick={focused.retry}>Retry move comparison</button>}
-      {yours && theirs && <p className="review-caption">{candidates.length ? "Focused Stockfish comparison" : "Stockfish root search"} · depth {(candidates.length ? focused.evaluation : rootEval)?.depth} · {c.sideToMove === "w" ? "White" : "Black"}&rsquo;s perspective. {mine.line?.length ? "Line grades were recorded during the challenge; browser estimates may differ." : "Scores are from the same search."}</p>}
+      {yours && theirs && <p className="review-caption">{candidates.length ? "Focused Stockfish comparison" : "Stockfish root search"} · depth {(candidates.length ? focused.evaluation : rootEval)?.depth} · White-relative scores (+ White, − Black). {mine.line?.length ? "Line grades were recorded during the challenge; browser estimates may differ." : "Scores are from the same search."}</p>}
     </section>
     {mine.line?.length ? <section className="review-calculation" aria-label="Your calculation">
       <div className="review-subheading"><h2>Your calculation</h2><span>{mine.line.filter(m=>m.by==="player").length} played</span></div>
       <div className="review-move-timeline">{mine.line.map((m,i)=> <button key={i} type="button" className={`review-ply ${m.by === "engine" ? "defense" : m.grade ?? "ungraded"}`} onClick={()=>boardRequest("you",i+1)} aria-label={`Replay ${m.san}${m.grade?", "+m.grade:m.by==="engine"?", engine defense":""}`}><strong>{m.san}</strong><small>{m.by === "engine" ? "Engine" : m.grade ? ({strong:"Strong",inaccuracy:"Weaker",mistake:"Mistake"}[m.grade]) : "Ungraded"}</small></button>)}</div>
-      {pivot && focusFen ? <div className="review-turning"><div><p className="eyebrow">Turning point · Your move {pivot.playerMove}</p><h3>{pivot.move.san} {pivot.move.grade === "mistake" ? "changed the evaluation" : "had a stronger alternative"}</h3></div><button type="button" className="review-link-button" onClick={()=>{setShowTurning(true);boardRequest("you",pivot.index);}}>Review turning point <span aria-hidden>↗</span></button>
+      {pivot && focusFen ? <div className="review-turning"><div><p className="eyebrow">Turning point · Your move {pivot.playerMove}</p><h3>{pivot.move.san} {pivot.move.grade === "mistake" ? "changed the evaluation" : "had a stronger alternative"}</h3></div><button type="button" className="review-link-button" onClick={()=>{setShowTurning(true);boardRequest("you",pivot.index);}}>Review turning point <UiIcon name="external"/></button>
       {showTurning && <ReviewContinuations fen={focusFen} side={c.sideToMove} title="At the turning point" context="the position before your move" evaluation={focusResult.evaluation} failed={focusResult.failed} retry={focusResult.retry} onChoose={line=>{setCorrection(line);boardRequest("correction",pivot.index,true);}}/>}</div> : complete ? <p className="review-comparison-note">Your submitted line held up against the tested defense.</p> : !mine.lineComplete ? <p className="review-comparison-note">The full line remains untested. Review the moves you submitted.</p> : <p className="review-comparison-note">Replay your line to see the assessed moves.</p>}
-      <button type="button" className="review-link-button" onClick={()=>{setPracticeAt(request?.n ?? 0);requestAnimationFrame(()=>document.getElementById("position-review-board")?.scrollIntoView({block:"start"}));}}>Play against best defense <span aria-hidden>↗</span></button>
+      <button type="button" className="review-link-button" onClick={()=>{setPracticeAt(request?.n ?? 0);requestAnimationFrame(()=>document.getElementById("position-review-board")?.scrollIntoView({block:"start"}));}}>Play against best defense <UiIcon name="external"/></button>
     </section> : null}
   </>;
 }

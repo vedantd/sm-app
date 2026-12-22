@@ -19,7 +19,7 @@ export default function Page({
         <Replay
           back={"/reveal/" + id}
           heading={
-            <h1 className="title !text-3xl">
+            <h1 className="title ui-identity !text-3xl">
               @{c.creator}’s <em>game.</em>
             </h1>
           }

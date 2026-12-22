@@ -9,7 +9,7 @@
  * the idea lands, so "Show me" can pause there.
  */
 import { Chess, type Color, type PieceSymbol, type Square } from "chess.js";
-import { formatScore, mateIn, winChance } from "./grading";
+import { formatScore, mateIn, winChance, whiteScore } from "./grading";
 
 export type Motif =
   | "mate"
@@ -281,14 +281,14 @@ export function explainLine({
   if (kind === "best")
     return {
       motif: "positional",
-      headline: `${move.san} keeps ${standing(bestScore)} (${formatScore(bestScore)}).`,
+      headline: `${move.san} keeps ${standing(bestScore)} (${formatScore(whiteScore(bestScore, side))}).`,
       points: plies.length > 1 ? [`The engine's plan: ${plan(plies, 1)}.`] : [],
     };
   return {
     motif: "positional",
     headline:
       standing(bestScore) === standing(score)
-        ? `${move.san} gives up a little: ${formatScore(bestScore)} was available, ${formatScore(score)} after it.`
+        ? `${move.san} gives up a little: ${formatScore(whiteScore(bestScore, side))} was available, ${formatScore(whiteScore(score, side))} after it.`
         : `${move.san} lets it slip from ${standing(bestScore)} to ${standing(score)}.`,
     points: [
       ...(plies.length > 1 ? [`The engine's answer: ${plan(plies, 1)}.`] : []),

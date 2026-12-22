@@ -19,7 +19,7 @@ import { WhyCard, WhySkeleton } from "@/components/WhyCard";
 import { readGame } from "@/lib/chess-utils";
 import { explainLine } from "@/lib/explain";
 import {
-  formatScore,
+  formatScore, whiteScore,
   found,
   foundNote,
   gradeStyle,
@@ -156,7 +156,7 @@ export function RevealSummary({
               {mine.san} <span>{gradeText[myGrade.label]}</span>
             </p>
             <p className="reveal-swing">
-              {formatScore(e.bestScore)} available · {formatScore(myGrade.score)} after {myGrade.san}
+              {formatScore(whiteScore(e.bestScore, c.sideToMove))} available · {formatScore(whiteScore(myGrade.score, c.sideToMove))} after {myGrade.san}
             </p>
             <p className="reveal-why-line" aria-live="polite">
               {oneLiner ?? (whyPending ? <span className="why-skeleton inline-block" /> : null)}
@@ -205,7 +205,7 @@ export function RevealSummary({
               <div className="reveal-row-main">
                 <span className="reveal-row-who">Engine</span>
                 <strong className="font-mono">{e.bestSan}</strong>
-                <span className="font-mono text-xs font-bold">{formatScore(e.bestScore)}</span>
+                <span className="font-mono text-xs font-bold">{formatScore(whiteScore(e.bestScore, c.sideToMove))}</span>
               </div>
             </li>
           </ul>

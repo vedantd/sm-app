@@ -17,7 +17,7 @@ export default function Profile() {
       <main className="flow account-main">
         <div className="account-identity">
           <Rook size={64} color="violet" className="shrink-0 rounded-full border-2 border-ink bg-violet-soft p-2" />
-          <div className="min-w-0"><h1 className="title !text-2xl [overflow-wrap:anywhere]">@{user?.handle}</h1><p className="sub">Your account</p></div>
+          <div className="min-w-0"><h1 className="title ui-identity !text-2xl [overflow-wrap:anywhere]">@{user?.handle}</h1><p className="sub">Your account</p></div>
         </div>
         {user && <PersonalMilestones key={"milestones-"+user.id} owner={user.id} />}
         {user && <ProfileVisibility key={user.id} handle={user.handle} />}

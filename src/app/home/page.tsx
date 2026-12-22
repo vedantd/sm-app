@@ -85,7 +85,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
-          {quiet && <><PuzzleShelf dailyOnly/><MomentRecommendations limit={1}/></>}
+          {quiet && <MomentRecommendations limit={1}/>}
           {quiet&&!app.user?.chesscom&&!app.user?.lichess&&next.kind==="caught-up"&&<Link href="/profile/edit" className="home-connect">
             <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>
           </Link>}
@@ -95,6 +95,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
           </section>}
         </div>
         <aside className="home-secondary">
+          <PuzzleShelf dailyOnly/>
+          {!quiet && <Link href="/games" className="home-connect"><span><strong>Send a position</strong><small>Find another moment in your games.</small></span><b aria-hidden>→</b></Link>}
           <WeeklyRecap owner={owner} handle={handle} compact={!quiet}/>
         </aside>
       </div>

@@ -3,6 +3,7 @@ import * as assert from "node:assert/strict";
 import {
   evaluationFor,
   formatScore,
+  whiteScore,
   gradeMove,
   gradeStyle,
   gradeText,
@@ -170,4 +171,14 @@ test("sender verdict compares one friend's move with the game move", () => {
   assert.equal(sv("a2a4", "b2b4").title, "You both found it.");
   assert.equal(sv("f2f4", "e2e4").title, "@alisha did better.");
   assert.equal(sv("e2e4", "f2f4").title, "@alisha did worse.");
+});
+
+
+test("display convention is White-relative without changing mover-relative grades", () => {
+  assert.equal(formatScore(whiteScore(550, "b")), "-5.5");
+  assert.equal(formatScore(whiteScore(-530, "b")), "+5.3");
+  assert.equal(formatScore(whiteScore(550, "w")), "+5.5");
+  assert.equal(formatScore(whiteScore(scoreOf({mate: 2}), "b")), "-M2");
+  assert.equal(formatScore(whiteScore(scoreOf({mate: -2}), "b")), "M2");
+  assert.equal(formatScore(whiteScore(0, "b")), "+0.0");
 });

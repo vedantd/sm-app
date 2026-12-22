@@ -1,5 +1,7 @@
 "use client";
 
+import { UiIcon } from "./UiIcon";
+
 import { useState } from "react";
 import { AnalysisBoard, type Preset } from "./AnalysisBoard";
 import { ReviewContinuations, ReviewMoveCard } from "./ReviewContinuations";
@@ -38,15 +40,15 @@ export function DailyPositionReview({fen, side, attempt, solution, matches}: {fe
     <section className="result-board-panel review-board-panel" id="position-review-board" aria-label="Position review">
       <AnalysisBoard fen={fen} orientation={side} compact guided exploring={exploring} engineInitially={false} initial="solution" request={request} label="Challenge analysis" presets={presets}/>
       <ReviewContinuations fen={fen} side={side} evaluation={root.evaluation} failed={root.failed} retry={root.retry} onChoose={line=>{if(best?.uci===line.uci)load("engine",0,true);else{setVariant(line);load("variation",0,true);}}}/>
-      <button type="button" className="review-explore" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v);if(exploring)load("solution",1);}}>{exploring?"Back to guided review":"Explore position freely"}<span aria-hidden>↗</span></button>
+      <button type="button" className="review-explore" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v);if(exploring)load("solution",1);}}>{exploring?"Back to guided review":"Explore position freely"}<UiIcon name="external"/></button>
     </section>
     <section className="review-comparison" aria-label="First move comparison">
       <div className="review-subheading"><h2>Move comparison</h2><span>First move</span></div>
-      <div className="review-move-grid"><ReviewMoveCard label="You" san={attempt.san} review={mine} onClick={()=>load("you",1)}/><ReviewMoveCard label="Puzzle" san={solution[0].san} review={actual} onClick={()=>load("solution",1)}/></div>
+      <div className="review-move-grid"><ReviewMoveCard side={side} label="You" san={attempt.san} review={mine} onClick={()=>load("you",1)}/><ReviewMoveCard side={side} label="Puzzle" san={solution[0].san} review={actual} onClick={()=>load("solution",1)}/></div>
       {!mine && <p className="review-comparison-note">{pending ? "Comparing both moves against the engine…" : "Engine comparison unavailable. The curated solution is still available."}</p>}
-      {extra && <button type="button" className="review-link-button" onClick={()=>{setVariant({...extra,pv:extra.pv.slice(0,8)});load("variation",0,true);}}>Engine continuation after {attempt.san} <span aria-hidden>↗</span></button>}
+      {extra && <button type="button" className="review-link-button" onClick={()=>{setVariant({...extra,pv:extra.pv.slice(0,8)});load("variation",0,true);}}>Engine continuation after {attempt.san} <UiIcon name="external"/></button>}
       {focused.failed && <button type="button" className="text-sm font-bold underline self-start" onClick={focused.retry}>Retry move comparison</button>}
-      {mine && actual && <p className="review-caption">{candidates.length ? "Focused Stockfish comparison" : "Stockfish root search"} · depth {(candidates.length ? focused.evaluation : root.evaluation)?.depth} · {side === "w" ? "White" : "Black"}&rsquo;s perspective. The curated puzzle line is separate from engine estimates.</p>}
+      {mine && actual && <p className="review-caption">{candidates.length ? "Focused Stockfish comparison" : "Stockfish root search"} · depth {(candidates.length ? focused.evaluation : root.evaluation)?.depth} · White-relative scores (+ White, − Black). The curated puzzle line is separate from engine estimates.</p>}
     </section>
   </>;
 }

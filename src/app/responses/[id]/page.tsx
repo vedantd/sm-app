@@ -252,15 +252,16 @@ function Results({
                   onClick={() => choose(p, true)}
                 >
                   <ChatAvatar title={p.person.handle} small />
-                  <div className="min-w-0 flex-1">
+                  <div className="result-person-content">
                     <div className="result-person-name">
-                      <span className="min-w-0 truncate" title={"@" + p.person.handle}>
+                      <span className="result-person-handle" title={"@" + p.person.handle}>
                         @{p.person.handle}
                       </span>
                       {(newPlayers.has(p.person.id) || !p.reply.read) && (
                         <ResultStatusPill status="new" label="New" />
                       )}
                     </div>
+                    <div className="result-person-meta">
                     <p className="position-meta">
                       {p.reply.uci === c.answerUci
                         ? "Same move"
@@ -268,7 +269,7 @@ function Results({
                       {p.reply.line ? " · " + p.reply.line.filter(m => m.by === "player").length + " " + (p.reply.line.filter(m => m.by === "player").length === 1 ? "move played" : "moves played") : ""}{p.reply.at ? " · " + resultDate(p.reply.at) : ""}
                     </p>
                     {p.destinations.length > 0 && (
-                      <p className="position-meta truncate">
+                      <p className="position-meta break-words">
                         {p.destinations
                           .filter((d) =>
                             d.recipients.some(
@@ -281,10 +282,11 @@ function Results({
                           .join(" · ")}
                       </p>
                     )}
+                    {p.reply.line && <span className={"challenge-quality " + lineVerdict(p.reply).tone}>{lineVerdict(p.reply).label}</span>}
+                    </div>
                   </div>
-                  {p.reply.line && <span className={"challenge-quality " + lineVerdict(p.reply).tone}>{lineVerdict(p.reply).label}</span>}
                   <strong className="result-row-san">{p.reply.san}</strong>
-                  <span aria-hidden>›</span>
+                  <span className="result-row-chevron" aria-hidden>›</span>
                 </button>
               ))}
               {!(tab === "people" ? filtered.length : groups.length) && (

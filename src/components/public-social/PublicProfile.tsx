@@ -72,8 +72,8 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
   const signin = signInHref(needsName ? "/username" : "/sign-in", publicProfileHref(handle));
   return (
     <PhoneShell className="wide">
-      <TopBar left={<IconButton label={backHref === "/people" ? "Back to Friends" : "Discover"} href={backHref}>←</IconButton>} center={<Logo />} />
-      <main className="flow public-profile-main">
+      <TopBar left={<IconButton label={profile?.own ? "Back to account" : backHref === "/people" ? "Back to Friends" : "Discover"} href={profile?.own ? "/profile" : backHref}>←</IconButton>} center={<Logo />} />
+      <main className={"flow public-profile-main" + (profile ? " public-profile-loaded" : "")}>
         {!profile ? <section className="panel space-y-3" role="status">
           {error ? <><Feedback error={error} /><Button onClick={() => setRevision(n => n + 1)}>Retry</Button></> : "Loading profile…"}
         </section> : <>
@@ -81,7 +81,7 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
             <div className="flex items-center gap-4">
               <Rook color="violet" size={60} className="shrink-0 -rotate-6" />
               <div className="min-w-0">
-                <h1 className={"title [overflow-wrap:anywhere] " + (profile.handle.length > 13 ? "!text-xl" : profile.handle.length > 9 ? "!text-2xl" : "!text-3xl")}>@{profile.handle}</h1>
+                <h1 className={"title ui-identity [overflow-wrap:anywhere] " + (profile.handle.length > 13 ? "!text-xl" : profile.handle.length > 9 ? "!text-2xl" : "!text-3xl")}>@{profile.handle}</h1>
               </div>
             </div>
             <div className="public-stats" aria-label="Public profile statistics">
@@ -101,7 +101,7 @@ function PublicProfileBody({ handle, backHref }: { handle: string; backHref: str
             <PublicAchievements achievements={profile.achievements}/>
             <Feedback error={error} />
           </section>
-          {network ? <NetworkList key={handle + network + revision} handle={handle} direction={network} onClose={() => setNetwork(undefined)} /> : <section className="space-y-3" aria-label="Public positions">
+          {network ? <NetworkList key={handle + network + revision} handle={handle} direction={network} onClose={() => setNetwork(undefined)} /> : <section className="public-profile-positions space-y-3" aria-label="Public positions">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="section-title">Positions</h2>
               <div className="flex gap-1" aria-label="Sort positions">

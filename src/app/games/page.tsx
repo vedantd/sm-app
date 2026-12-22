@@ -1,6 +1,7 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
@@ -10,7 +11,7 @@ import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
 import { gameDetails } from "@/lib/game-meta";
 import { BottomNav } from "@/components/BottomNav";
 import { TabHeader } from "@/components/TabHeader";
-import { PhoneShell } from "@/components/PhoneShell";
+import { PageLoading, PhoneShell } from "@/components/PhoneShell";
 import { mockGames } from "@/lib/mock-data";
 import { v1Mode, v1Request, gameDto, importOlderV1 } from "@/lib/api/compat";
 import type { Game as ApiGame } from "@/lib/api/v1";
@@ -28,8 +29,13 @@ const resultTone = {
   DRAW: "bg-cream-deep",
 } as const;
 
-export default function GamesPage({searchParams}: {searchParams: Promise<{circle?: string;friend?: string;from?: string}>}) {
-  const query=use(searchParams);
+export default function GamesPage() {
+  return <Suspense fallback={<PageLoading/>}><GamesContent/></Suspense>;
+}
+
+function GamesContent() {
+  const params = useSearchParams();
+  const query = {circle: params.get("circle") ?? undefined, friend: params.get("friend") ?? undefined, from: params.get("from") ?? undefined};
   const { games, user, save, editProfile, refresh, players, circles, friends } = useApp();
   const reply=query.from==="reply";
   const requestedGroup=typeof query.circle==="string"&&circles.find(g=>g.id===query.circle&&g.myStatus==="active"&&!g.archived);
