@@ -1,0 +1,47 @@
+{
+  "all": {
+    "games": 30,
+    "baseline_selected": 18,
+    "trial_selected": 22,
+    "added": [
+      "P1JBkrwM",
+      "sQEBZdaN",
+      "u5q969Qd",
+      "CzCJzBq2"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 3,
+      "missedWin": 1
+    }
+  },
+  "1400-1800": {
+    "games": 30,
+    "baseline_selected": 18,
+    "trial_selected": 22,
+    "added": [
+      "P1JBkrwM",
+      "sQEBZdaN",
+      "u5q969Qd",
+      "CzCJzBq2"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 3,
+      "missedWin": 1
+    }
+  },
+  "curated": {
+    "n": 30,
+    "baseline_exact": 11,
+    "trial_exact": 14,
+    "new_exact": [
+      "sQEBZdaN",
+      "u5q969Qd",
+      "CzCJzBq2"
+    ],
+    "lost_exact": []
+  }
+}

@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { classifyMove } from "../src/lib/moment-quality";
 import * as assert from "node:assert/strict";
 import { lineMoments, readGame } from "../src/lib/chess-utils";
-import { confirmMoment, isSacrifice, rankEpisodes, suggestMoments, tagStyle, shareable, type MomentTag } from "../src/lib/moments";
+import { confirmMoment, confirmSuggestion, isSacrifice, rankEpisodes, suggestMoments, tagStyle, shareable, type MomentTag } from "../src/lib/moments";
 import type { MoveEval } from "../src/lib/mock-data";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -231,4 +231,34 @@ test("clock bonus only affects ordering of already eligible decisions",()=>{
   const boosted=suggestMoments(actual,episode.side,flat(actual.length),tops)[0];
   assert.equal(boosted.index,episode.expectedIndex);
   assert.equal(boosted.impact,baseline+6.1);
+});
+
+const v6Fixtures = JSON.parse(readFileSync("backend/tests/fixtures/moment_v6.json","utf8")) as {
+  name:string; fen:string; played:string; top:MoveEval[]; expected:MomentTag|null; kind:string;
+  deep?:MoveEval[]; deepExpected?:MomentTag;
+}[];
+for (const f of v6Fixtures) {
+  test("V6 shared policy: "+f.name,()=>{
+    const moves=lineMoments(f.fen,[f.played]);
+    const [m]=moves;
+    assert.equal(classifyMove(f.fen,f.top[0].uci,undefined,f.top[0].mate,f.top[0].pv).kind,f.kind);
+    const [result]=suggestMoments(moves,m.color,flat(moves.length),new Map([[0,f.top]]));
+    assert.equal(result?.tag??null,f.expected);
+    if (f.deep && result) {
+      const full={engine:"test",depth:16,best:f.deep[0].uci,moves:f.deep};
+      const deep=confirmSuggestion(result,m,full);
+      assert.equal(deep?.tag,f.deepExpected);
+      assert.equal(confirmSuggestion(result,m,{...full,moves:[f.deep[1],f.deep[0],...f.deep.slice(2)]}),undefined);
+    }
+  });
+}
+
+test("truncated intermezzo earns a confirmation slot but cannot publish",()=>{
+  const f=v6Fixtures.find(x=>x.kind==="intermezzo")!;
+  const moves=lineMoments(f.fen,[f.played]), m=moves[0];
+  const short=[{...f.top[0],pv:f.top[0].pv!.slice(0,2)},f.top[1]];
+  const [quick]=suggestMoments(moves,m.color,flat(moves.length),new Map([[0,short]]));
+  assert.equal(quick.tag,"onlyMove");
+  assert.equal(confirmSuggestion(quick,m,{engine:"test",depth:16,best:short[0].uci,moves:short}),undefined);
+  assert.equal(confirmSuggestion(quick,m,{engine:"test",depth:16,best:f.top[0].uci,moves:f.top})?.tag,"onlyMove");
 });

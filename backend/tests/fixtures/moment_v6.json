@@ -1,0 +1,324 @@
+[
+  {
+    "name": "decisive fork above cap",
+    "fen": "r1b3k1/1p4pp/p1n2p2/2b5/5B2/2P1PB1P/r4PP1/1R3RK1 w - - 2 18",
+    "played": "f3d5",
+    "top": [
+      {
+        "uci": "f3d5",
+        "san": "Bd5+",
+        "pv": [
+          "f3d5",
+          "g8f8",
+          "d5a2"
+        ],
+        "cp": 443
+      },
+      {
+        "uci": "f1d1",
+        "san": "Rfd1",
+        "pv": [
+          "f1d1"
+        ],
+        "cp": -435
+      }
+    ],
+    "expected": "onlyMove",
+    "kind": "quietFork",
+    "deep": null
+  },
+  {
+    "name": "same fork but other move also winning",
+    "fen": "r1b3k1/1p4pp/p1n2p2/2b5/5B2/2P1PB1P/r4PP1/1R3RK1 w - - 2 18",
+    "played": "f3d5",
+    "top": [
+      {
+        "uci": "f3d5",
+        "san": "Bd5+",
+        "pv": [
+          "f3d5",
+          "g8f8",
+          "d5a2"
+        ],
+        "cp": 443
+      },
+      {
+        "uci": "f1d1",
+        "san": "Rfd1",
+        "pv": [
+          "f1d1"
+        ],
+        "cp": 320
+      }
+    ],
+    "expected": null,
+    "kind": "quietFork",
+    "deep": null
+  },
+  {
+    "name": "rook skewer with forced exchange",
+    "fen": "7k/p4p1p/6p1/3P4/4P3/2r3P1/5P1P/5K1R b - - 0 28",
+    "played": "c3c1",
+    "top": [
+      {
+        "uci": "c3c1",
+        "san": "Rc1+",
+        "pv": [
+          "c3c1",
+          "f1g2",
+          "c1h1"
+        ],
+        "cp": 277
+      },
+      {
+        "uci": "c3c4",
+        "san": "Rc4",
+        "pv": [
+          "c3c4"
+        ],
+        "cp": -195
+      }
+    ],
+    "expected": "onlyMove",
+    "kind": "skewer",
+    "deep": null
+  },
+  {
+    "name": "two rook skewer missed",
+    "fen": "8/1p2kppp/4p3/1B1p4/1p1PP3/r1r2PP1/1KR4P/7R b - - 2 27",
+    "played": "c3f3",
+    "top": [
+      {
+        "uci": "c3b3",
+        "san": "Rcb3+",
+        "pv": [
+          "c3b3",
+          "b2c1",
+          "a3a1",
+          "c1d2",
+          "a1h1"
+        ],
+        "cp": 674
+      },
+      {
+        "uci": "a3a5",
+        "san": "Ra5",
+        "pv": [
+          "a3a5"
+        ],
+        "cp": 20
+      },
+      {
+        "uci": "c3f3",
+        "san": "Rxf3",
+        "cp": -56,
+        "pv": [
+          "c3f3"
+        ]
+      }
+    ],
+    "expected": "missedWin",
+    "kind": "skewer",
+    "deep": null
+  },
+  {
+    "name": "intermezzo defers recovery by attacking queen",
+    "fen": "r3k2r/1Bqp1pp1/p3pn2/7p/2Pp3P/PPN3P1/3QPP2/R2R2K1 b kq - 0 17",
+    "played": "d4c3",
+    "top": [
+      {
+        "uci": "d4c3",
+        "san": "dxc3",
+        "pv": [
+          "d4c3",
+          "d2g5",
+          "c7b7"
+        ],
+        "cp": 540
+      },
+      {
+        "uci": "c7b7",
+        "san": "Qxb7",
+        "pv": [
+          "c7b7"
+        ],
+        "cp": -208
+      }
+    ],
+    "expected": "onlyMove",
+    "kind": "intermezzo",
+    "deep": null
+  },
+  {
+    "name": "same capture without payoff evidence stays rejected",
+    "fen": "r3k2r/1Bqp1pp1/p3pn2/7p/2Pp3P/PPN3P1/3QPP2/R2R2K1 b kq - 0 17",
+    "played": "d4c3",
+    "top": [
+      {
+        "uci": "d4c3",
+        "san": "dxc3",
+        "pv": [
+          "d4c3"
+        ],
+        "cp": 540
+      },
+      {
+        "uci": "c7b7",
+        "san": "Qxb7",
+        "pv": [
+          "c7b7"
+        ],
+        "cp": -208
+      }
+    ],
+    "expected": null,
+    "kind": "materialGrab",
+    "deep": null
+  },
+  {
+    "name": "obvious queen grab with mate",
+    "fen": "1R2q2k/7p/p5p1/6B1/4p3/PQ4bP/5r2/6K1 w - - 0 43",
+    "played": "b8e8",
+    "top": [
+      {
+        "uci": "b8e8",
+        "san": "Rxe8+",
+        "pv": [
+          "b8e8",
+          "f2f8",
+          "g5f6"
+        ],
+        "mate": 2
+      },
+      {
+        "uci": "b3c3",
+        "san": "Qc3+",
+        "pv": [
+          "b3c3"
+        ],
+        "cp": 600
+      }
+    ],
+    "expected": null,
+    "kind": "matingCleanup",
+    "deep": null
+  },
+  {
+    "name": "routine capture promotion with mate",
+    "fen": "6k1/ppp2pp1/8/6N1/1P3r2/P6P/3p2P1/4R1K1 b - - 2 24",
+    "played": "d2e1q",
+    "top": [
+      {
+        "uci": "d2e1q",
+        "san": "dxe1=Q+",
+        "pv": [
+          "d2e1q",
+          "g1h2",
+          "f4f1",
+          "g5f3",
+          "f1h1"
+        ],
+        "mate": 3
+      },
+      {
+        "uci": "d2e1r",
+        "san": "dxe1=R+",
+        "pv": [
+          "d2e1r"
+        ],
+        "cp": 867
+      }
+    ],
+    "expected": null,
+    "kind": "matingCleanup",
+    "deep": null
+  },
+  {
+    "name": "real rook sacrifice mating sequence",
+    "fen": "3r3k/pp3Q1p/5Pp1/q7/2p2P2/2N5/PPP2bPP/R1B4K b - - 0 20",
+    "played": "d8d1",
+    "top": [
+      {
+        "uci": "d8d1",
+        "san": "Rd1+",
+        "pv": [
+          "d8d1",
+          "c3d1",
+          "a5e1"
+        ],
+        "mate": 2
+      },
+      {
+        "uci": "d8g8",
+        "san": "Rg8",
+        "pv": [
+          "d8g8"
+        ],
+        "cp": -867
+      }
+    ],
+    "expected": "foundMate",
+    "kind": "mate",
+    "deep": null
+  },
+  {
+    "name": "same solution deep label drift",
+    "fen": "2r2rk1/p2B3p/4bpp1/3pN3/2pQ1P2/P1P4P/1q4P1/5RK1 b - - 1 26",
+    "played": "f6e5",
+    "top": [
+      {
+        "uci": "c8e8",
+        "san": "Rce8",
+        "pv": [
+          "c8e8"
+        ],
+        "cp": 230
+      },
+      {
+        "uci": "g8h8",
+        "san": "Kh8",
+        "pv": [
+          "g8h8"
+        ],
+        "cp": -300
+      },
+      {
+        "uci": "f6e5",
+        "san": "fxe5",
+        "pv": [
+          "f6e5"
+        ],
+        "cp": -643
+      }
+    ],
+    "expected": "blunder",
+    "kind": "sacrifice",
+    "deep": [
+      {
+        "uci": "c8e8",
+        "san": "Rce8",
+        "pv": [
+          "c8e8"
+        ],
+        "cp": 321
+      },
+      {
+        "uci": "g8h8",
+        "san": "Kh8",
+        "pv": [
+          "g8h8"
+        ],
+        "cp": -300
+      },
+      {
+        "uci": "f6e5",
+        "san": "fxe5",
+        "pv": [
+          "f6e5"
+        ],
+        "cp": -643
+      }
+    ],
+    "deepExpected": "missedWin"
+  }
+]

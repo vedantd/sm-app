@@ -10,7 +10,7 @@ import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
-import { confirmMoment, neutralPrompt, tagStyle, whyShare } from "@/lib/moments";
+import { confirmSuggestion, neutralPrompt, tagStyle, whyShare, type Suggestion } from "@/lib/moments";
 import { useRecommendedMoments } from "@/lib/use-recommended-moments";
 import { useMoments } from "@/lib/use-moments";
 import { analyzePosition } from "@/lib/engine";
@@ -23,7 +23,7 @@ const deep = new Map<string, Promise<PositionEval>>();
 function deepCheck(fen: string) {
   let job = deep.get(fen);
   if (!job) {
-    job = analyzePosition(fen);
+    job = analyzePosition(fen, { includePv: true });
     deep.set(fen, job);
     job.catch(() => deep.delete(fen));
   }
@@ -75,14 +75,14 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     ? (cached.result?.moments ?? []).filter(s => moves[s.index]?.color === side)
     : result?.suggestions ?? [], [fromServer, cached.result, result, moves, side]);
   const ready = fromServer || !!result;
-  const marks = useMemo(
-    () =>
-      Object.fromEntries(
-        suggestions.map((s) => [s.index, tagStyle[s.tag].color]),
-      ),
-    [suggestions],
-  );
+  const verified = useRef<Record<number, Suggestion>>({});
+  const [confirmed, setConfirmed] = useState<Record<number, Suggestion>>({});
   const [checks, setChecks] = useState<Record<number, Check>>({});
+  const marks = useMemo(
+    () => Object.fromEntries(suggestions.filter(s=>checks[s.index]!=="no").map(s=>
+      [s.index, tagStyle[(confirmed[s.index] ?? s).tag].color])),
+    [suggestions,checks,confirmed],
+  );
   const [openAny, setOpenAny] = useState<boolean | null>(null);
   const anyMove = openAny ?? (failed || (ready && !suggestions.length));
   const m = moves[index];
@@ -99,7 +99,14 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     setChecks((c) => ({ ...c, [i]: "checking" }));
     const move = moves[i];
     const outcome: Check = await deepCheck(move.before)
-      .then((e) => (confirmMoment(s.tag, move, e, moves[i - 1]) ? "yes" : "no") as Check)
+      .then((e) => {
+        const updated = confirmSuggestion(s, move, e, moves[i - 1]);
+        if (updated) {
+          verified.current[i] = updated;
+          setConfirmed(c=>({...c,[i]:updated}));
+        }
+        return (updated ? "yes" : "no") as Check;
+      })
       .catch(() => "failed" as Check);
     setChecks((c) => ({ ...c, [i]: outcome }));
     return outcome;
@@ -126,7 +133,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     try {
       const found = suggestions.find((s) => s.index === index);
       const check = found ? await verify(index) : undefined;
-      const picked = found && check === "no" ? { ...found, ...neutralPrompt } : found;
+      const picked = found && check === "no" ? { ...found, ...neutralPrompt } : verified.current[index] ?? found;
       const same = previous?.plyIndex === index;
       await save({
         draft: {
@@ -206,7 +213,8 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
                 ? ` · ${Math.round((progress[0] / progress[1]) * 100)}%`
                 : "…")}
         </p>
-        {suggestions.map((s) => {
+        {suggestions.map((quick) => {
+          const s = confirmed[quick.index] ?? quick;
           const check = fromServer ? "yes" : checks[s.index];
           const downgraded = check === "no";
           const style = tagStyle[s.tag];

@@ -33,6 +33,7 @@ export type Suggestion = {
   best: number;
   played: number;
   bestSan?: string;
+  bestUci?: string;
   reason?: string;
 };
 type Score = { cp?: number; mate?: number };
@@ -52,7 +53,7 @@ export const tagStyle: Record<
 };
 
 const sacrificeKinds = ["sacrifice", "exchangeSacrifice"];
-const tacticalKinds = [...sacrificeKinds, "checkFork", "quietFork", "mateThreat", "removalOfDefender", "underpromotion"];
+const tacticalKinds = [...sacrificeKinds, "checkFork", "quietFork", "mateThreat", "removalOfDefender", "underpromotion", "skewer", "intermezzo", "provisionalIntermezzo"];
 const distractorKinds = [...tacticalKinds, "quiet"];
 
 /** A material offer backed by a bounded legal-exchange estimate. */
@@ -136,6 +137,7 @@ export function suggestMoments(
   evals: Score[],
   tops: Map<number, MoveEval[]>,
   limit = 1,
+  allowPartial = true,
 ): Suggestion[] {
   const out: EpisodeCandidate[] = [];
   for (const m of moves) {
@@ -174,8 +176,14 @@ export function suggestMoments(
     }
     // Skip the board work for positions without candidate-level evidence.
     if (!tag && !(engineMove && best >= -100 && gap >= 8)) continue;
-    const quality = classifyMove(m.before, top[0].uci, moves[m.index - 1], top[0].mate);
+    const quality = classifyMove(m.before, top[0].uci, moves[m.index - 1], top[0].mate, top[0].pv, allowPartial);
     if (quality.routine) continue;
+    if (!tag && engineMove && top[0].mate === undefined && best > 400 && top[1] &&
+        scoreOf(top[1]) <= 100 && gap >= 35 && tacticalKinds.includes(quality.kind) &&
+        !sacrificeKinds.includes(quality.kind)) {
+      tag = "onlyMove";
+      impact = 45 + gap;
+    }
     if (sacrificeKinds.includes(quality.kind) && engineMove && best >= -100 && (gap >= 8 || tag === "onlyMove") &&
         (!tag || tag === "onlyMove")) {
       tag = "sacrifice";
@@ -197,6 +205,7 @@ export function suggestMoments(
         best,
         played: playedScore,
         bestSan: top[0]?.san,
+        bestUci: top[0].uci,
         kind: quality.kind,
         pv: top[0].pv ?? [],
         playedBest: engineMove,
@@ -228,8 +237,8 @@ export function rankEpisodes(candidates: EpisodeCandidate[], moves: Moment[]): S
   const impact = (group: EpisodeCandidate[]) => Math.max(...group.map(c=>c.impact));
   return groups.sort((a,b)=>impact(b)-impact(a)||a[0].index-b[0].index)
     .map(group=>{
-      const {index,tag,question,note,best,played,bestSan,reason}=group[0];
-      return {index,tag,question,note,best,played,bestSan,reason,impact:impact(group)};
+      const {index,tag,question,note,best,played,bestSan,bestUci,reason}=group[0];
+      return {index,tag,question,note,best,played,bestSan,bestUci,reason,impact:impact(group)};
     });
 }
 
@@ -251,7 +260,7 @@ export function confirmMoment(
 ) {
   const played = e.moves.find((x) => x.uci === m.uci);
   if (!played || !e.moves.length) return false;
-  const quality = classifyMove(m.before, e.moves[0].uci, previous, e.moves[0].mate);
+  const quality = classifyMove(m.before, e.moves[0].uci, previous, e.moves[0].mate, e.moves[0].pv);
   if (quality.routine) return false;
   const best = scoreOf(e.moves[0]),
     after = scoreOf(played);
@@ -276,12 +285,22 @@ export function confirmMoment(
     case "sacrifice":
       return isBest && best >= -100 && gap >= 8 && sacrificeKinds.includes(quality.kind);
     case "onlyMove":
-      return isBest && ((gap >= 22 && best >= -150 && best <= 400) || (gap >= 12 && best >= -100 &&
+      return isBest && ((played.uci === e.moves[0].uci && e.moves[0].mate === undefined && best > 400 && second !== undefined && second <= 100 && gap >= 35 && tacticalKinds.includes(quality.kind) && !sacrificeKinds.includes(quality.kind)) || (gap >= 22 && best >= -150 && best <= 400) || (gap >= 12 && best >= -100 &&
         distractorKinds.includes(quality.kind) && temptingCapture(m.before,e.moves[1]?.uci,previous))) &&
         !(Number(m.before.split(" ")[5]) <= 2 && quality.kind === "quiet");
     case "punish":
       return best >= 200;
   }
+}
+
+/** Reclassify using deep evidence, requiring the same exact root solution. */
+export function confirmSuggestion(s: Suggestion, m: Moment, e: PositionEval, previous?: Moment): Suggestion | undefined {
+  if (!s.bestUci || e.moves[0]?.uci !== s.bestUci || !e.moves.some(x=>x.uci===m.uci)) return;
+  const local = previous ? [{...previous,index:0},{...m,index:1}] : [{...m,index:0}];
+  const index = local.length-1;
+  const deep = suggestMoments(local,m.color,Array.from({length:local.length+1},()=>({cp:0})),
+    new Map([[index,e.moves]]),1,false)[0];
+  return deep ? {...deep,index:m.index} : undefined;
 }
 
 /** Explain the value of comparing moves without implying a shallow search is exact. */
