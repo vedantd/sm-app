@@ -1,0 +1,162 @@
+[
+  {
+    "review_id": 1,
+    "flag": false
+  },
+  {
+    "review_id": 2,
+    "flag": true
+  },
+  {
+    "review_id": 3,
+    "flag": false
+  },
+  {
+    "review_id": 4,
+    "flag": false
+  },
+  {
+    "review_id": 5,
+    "flag": true
+  },
+  {
+    "review_id": 6,
+    "flag": true
+  },
+  {
+    "review_id": 7,
+    "flag": false
+  },
+  {
+    "review_id": 8,
+    "flag": true
+  },
+  {
+    "review_id": 9,
+    "flag": false
+  },
+  {
+    "review_id": 10,
+    "flag": false
+  },
+  {
+    "review_id": 11,
+    "flag": false
+  },
+  {
+    "review_id": 12,
+    "flag": true
+  },
+  {
+    "review_id": 13,
+    "flag": false
+  },
+  {
+    "review_id": 14,
+    "flag": true
+  },
+  {
+    "review_id": 15,
+    "flag": false
+  },
+  {
+    "review_id": 16,
+    "flag": false
+  },
+  {
+    "review_id": 17,
+    "flag": false
+  },
+  {
+    "review_id": 18,
+    "flag": false
+  },
+  {
+    "review_id": 19,
+    "flag": true
+  },
+  {
+    "review_id": 20,
+    "flag": false
+  },
+  {
+    "review_id": 21,
+    "flag": false
+  },
+  {
+    "review_id": 22,
+    "flag": false
+  },
+  {
+    "review_id": 23,
+    "flag": false
+  },
+  {
+    "review_id": 24,
+    "flag": true
+  },
+  {
+    "review_id": 25,
+    "flag": false
+  },
+  {
+    "review_id": 26,
+    "flag": false
+  },
+  {
+    "review_id": 27,
+    "flag": true
+  },
+  {
+    "review_id": 28,
+    "flag": true
+  },
+  {
+    "review_id": 29,
+    "flag": true
+  },
+  {
+    "review_id": 30,
+    "flag": true
+  },
+  {
+    "review_id": 31,
+    "flag": false
+  },
+  {
+    "review_id": 32,
+    "flag": true
+  },
+  {
+    "review_id": 33,
+    "flag": false
+  },
+  {
+    "review_id": 34,
+    "flag": true
+  },
+  {
+    "review_id": 35,
+    "flag": true
+  },
+  {
+    "review_id": 36,
+    "flag": false
+  },
+  {
+    "review_id": 37,
+    "flag": false
+  },
+  {
+    "review_id": 38,
+    "flag": true
+  },
+  {
+    "review_id": 39,
+    "flag": false
+  },
+  {
+    "review_id": 40,
+    "flag": true
+  }
+]

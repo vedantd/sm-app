@@ -1,0 +1,87 @@
+{
+  "all": {
+    "games": 600,
+    "baseline_selected": 93,
+    "trial_selected": 98,
+    "added": [
+      "FFXUFcPR",
+      "guRYr8X4",
+      "Y8ln14n6",
+      "2sgnEFPU",
+      "C1u0uzSU"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 5
+    }
+  },
+  "800-1200": {
+    "games": 400,
+    "baseline_selected": 58,
+    "trial_selected": 60,
+    "added": [
+      "Y8ln14n6",
+      "2sgnEFPU"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 2
+    }
+  },
+  "1400-1800": {
+    "games": 200,
+    "baseline_selected": 35,
+    "trial_selected": 38,
+    "added": [
+      "FFXUFcPR",
+      "guRYr8X4",
+      "C1u0uzSU"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 3
+    }
+  },
+  "tag_drift": {
+    "confirmed_attempts": 124,
+    "deep_null": 13,
+    "mismatches": [
+      {
+        "id": "R9nseEb3",
+        "elo": 1188,
+        "index": 51,
+        "quick_tag": "blunder",
+        "deep_tag": "missedWin",
+        "same_solution": true,
+        "bestSan": "Rce8",
+        "kind": "sacrifice",
+        "baseline_selected": false
+      },
+      {
+        "id": "3er1juIY",
+        "elo": 846,
+        "index": 14,
+        "quick_tag": "blunder",
+        "deep_tag": "missedWin",
+        "same_solution": true,
+        "bestSan": "Qh5",
+        "kind": "mateThreat",
+        "baseline_selected": true
+      },
+      {
+        "id": "N3gjZ1Ds",
+        "elo": 837,
+        "index": 33,
+        "quick_tag": "blunder",
+        "deep_tag": "missedWin",
+        "same_solution": true,
+        "bestSan": "Re1+",
+        "kind": "quietFork",
+        "baseline_selected": false
+      }
+    ]
+  }
+}
