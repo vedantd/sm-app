@@ -33,7 +33,9 @@ async def main():
                 records.append({"id":str(user.id),"handle":handle,"token":token})
             # A completed scan fixture, deterministic and separate from live providers.
             pgn = '[White "alice"]\n[Black "sampleopponent"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0'
-            db.add(ChessHandle(user_id=user.id, provider="chesscom", username="alice"))
+            # As after a completed provider fetch: this archive holds only the fixture game.
+            db.add(ChessHandle(user_id=user.id, provider="chesscom", username="alice",
+                               moment_fetch_after=now()+timedelta(hours=6), moment_archive_done=True))
             highlight_pgn = """[White "alice"]
 [Black "sampleopponent"]
 [Result "1-0"]
