@@ -1,0 +1,225 @@
+{
+  "games": 300,
+  "scan_errors": 0,
+  "scored_positions": 115,
+  "policy_errors": 0,
+  "density": {
+    "all": {
+      "games": 300,
+      "selected": 50,
+      "tags": {
+        "foundMate": 24,
+        "blunder": 4,
+        "missedWin": 11,
+        "onlyMove": 8,
+        "sacrifice": 2,
+        "missedMate": 1
+      }
+    },
+    "800-1200": {
+      "games": 200,
+      "selected": 33,
+      "tags": {
+        "missedWin": 7,
+        "foundMate": 18,
+        "blunder": 3,
+        "onlyMove": 3,
+        "sacrifice": 1,
+        "missedMate": 1
+      }
+    },
+    "1400-1800": {
+      "games": 100,
+      "selected": 17,
+      "tags": {
+        "foundMate": 6,
+        "blunder": 1,
+        "onlyMove": 5,
+        "sacrifice": 1,
+        "missedWin": 4
+      }
+    }
+  },
+  "groups": {
+    "all/selected": {
+      "n": 50,
+      "sf_best_p": 0.483,
+      "near_best_lower": 0.7273,
+      "near_best_upper": 0.8095,
+      "bad_lower": 0.1207,
+      "covered": 0.9184,
+      "bonus": -4.945,
+      "actual_move_top1": 0.6,
+      "best_p_ge_80": 15
+    },
+    "all/confirmed_alternative": {
+      "n": 4,
+      "sf_best_p": 0.7959,
+      "near_best_lower": 0.8942,
+      "near_best_upper": 0.9809,
+      "bad_lower": 0.0191,
+      "covered": 0.9171,
+      "bonus": -7.62,
+      "actual_move_top1": 0.5,
+      "best_p_ge_80": 2
+    },
+    "all/near_miss": {
+      "n": 13,
+      "sf_best_p": 0.8087,
+      "near_best_lower": 0.9328,
+      "near_best_upper": 0.9857,
+      "bad_lower": 0.0088,
+      "covered": 0.9485,
+      "bonus": -7.82,
+      "actual_move_top1": 0.7692,
+      "best_p_ge_80": 7
+    },
+    "all/ordinary_control": {
+      "n": 48,
+      "sf_best_p": 0.2976,
+      "near_best_lower": 0.8655,
+      "near_best_upper": 0.9205,
+      "bad_lower": 0.0,
+      "covered": 0.9262,
+      "bonus": -7.36,
+      "actual_move_top1": 0.4167,
+      "best_p_ge_80": 7
+    },
+    "800-1200/selected": {
+      "n": 33,
+      "sf_best_p": 0.5837,
+      "near_best_lower": 0.8518,
+      "near_best_upper": 0.888,
+      "bad_lower": 0.003,
+      "covered": 0.928,
+      "bonus": -6.72,
+      "actual_move_top1": 0.6364,
+      "best_p_ge_80": 13
+    },
+    "800-1200/confirmed_alternative": {
+      "n": 4,
+      "sf_best_p": 0.7959,
+      "near_best_lower": 0.8942,
+      "near_best_upper": 0.9809,
+      "bad_lower": 0.0191,
+      "covered": 0.9171,
+      "bonus": -7.62,
+      "actual_move_top1": 0.5,
+      "best_p_ge_80": 2
+    },
+    "800-1200/near_miss": {
+      "n": 5,
+      "sf_best_p": 0.3859,
+      "near_best_lower": 0.8442,
+      "near_best_upper": 0.9364,
+      "bad_lower": 0.0613,
+      "covered": 0.9258,
+      "bonus": -6.76,
+      "actual_move_top1": 0.4,
+      "best_p_ge_80": 1
+    },
+    "800-1200/ordinary_control": {
+      "n": 24,
+      "sf_best_p": 0.327,
+      "near_best_lower": 0.8542,
+      "near_best_upper": 0.9084,
+      "bad_lower": 0.0,
+      "covered": 0.9214,
+      "bonus": -7.265,
+      "actual_move_top1": 0.3333,
+      "best_p_ge_80": 4
+    },
+    "1400-1800/selected": {
+      "n": 17,
+      "sf_best_p": 0.403,
+      "near_best_lower": 0.4642,
+      "near_best_upper": 0.5635,
+      "bad_lower": 0.4292,
+      "covered": 0.9138,
+      "bonus": 0.73,
+      "actual_move_top1": 0.5294,
+      "best_p_ge_80": 2
+    },
+    "1400-1800/near_miss": {
+      "n": 8,
+      "sf_best_p": 0.9147,
+      "near_best_lower": 0.9438,
+      "near_best_upper": 0.9884,
+      "bad_lower": 0.0044,
+      "covered": 0.956,
+      "bonus": -7.855,
+      "actual_move_top1": 1.0,
+      "best_p_ge_80": 6
+    },
+    "1400-1800/ordinary_control": {
+      "n": 24,
+      "sf_best_p": 0.2534,
+      "near_best_lower": 0.8909,
+      "near_best_upper": 0.9417,
+      "bad_lower": 0.0,
+      "covered": 0.9289,
+      "bonus": -7.53,
+      "actual_move_top1": 0.5,
+      "best_p_ge_80": 3
+    }
+  },
+  "rerank": {
+    "multi_candidate_games": 3,
+    "changed": 0
+  },
+  "latency": {
+    "maia_median_ms": 28.0088,
+    "maia_p95_ms": 58.18,
+    "coverage_ge_80": 114,
+    "offline_engine_median_ms": 439.1274
+  },
+  "sensitivity": {
+    "0.8": {
+      "flagged": 13,
+      "bands": {
+        "800-1200": 11,
+        "1400-1800": 2
+      },
+      "tags": {
+        "foundMate": 10,
+        "onlyMove": 2,
+        "sacrifice": 1
+      }
+    },
+    "0.85": {
+      "flagged": 9,
+      "bands": {
+        "800-1200": 8,
+        "1400-1800": 1
+      },
+      "tags": {
+        "foundMate": 6,
+        "onlyMove": 2,
+        "sacrifice": 1
+      }
+    },
+    "0.9": {
+      "flagged": 4,
+      "bands": {
+        "800-1200": 3,
+        "1400-1800": 1
+      },
+      "tags": {
+        "onlyMove": 2,
+        "sacrifice": 1,
+        "foundMate": 1
+      }
+    },
+    "0.95": {
+      "flagged": 3,
+      "bands": {
+        "800-1200": 2,
+        "1400-1800": 1
+      },
+      "tags": {
+        "onlyMove": 2,
+        "sacrifice": 1
+      }
+    }
+  }
+}

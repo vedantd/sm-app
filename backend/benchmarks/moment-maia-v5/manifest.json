@@ -1,0 +1,2414 @@
+{
+  "source": "https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst",
+  "prefix_bytes": 8000000,
+  "prefix_sha256": "47772b5cfdd28aaaeed7de89efbab2d933a0646a46def6e644d3af427abcd866",
+  "seed": 20261222,
+  "counts": {
+    "800-1200/blitz": 100,
+    "800-1200/rapid": 100,
+    "1400-1800/blitz": 50,
+    "1400-1800/rapid": 50
+  },
+  "games": [
+    {
+      "id": "ji3fTadW",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1653,
+      "opponent_elo": 1643
+    },
+    {
+      "id": "rVBhVblx",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1182,
+      "opponent_elo": 1201
+    },
+    {
+      "id": "ZqucHVPR",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1791,
+      "opponent_elo": 1802
+    },
+    {
+      "id": "Eo5neDwt",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1620,
+      "opponent_elo": 1663
+    },
+    {
+      "id": "88CWqDs9",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 919,
+      "opponent_elo": 913
+    },
+    {
+      "id": "pjbbwiFz",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1616,
+      "opponent_elo": 1643
+    },
+    {
+      "id": "wVRWtM6a",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1163,
+      "opponent_elo": 1213
+    },
+    {
+      "id": "z3FXcFI3",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1187,
+      "opponent_elo": 1095
+    },
+    {
+      "id": "8jm44kRZ",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1641,
+      "opponent_elo": 1731
+    },
+    {
+      "id": "A8zarQQX",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 984,
+      "opponent_elo": 893
+    },
+    {
+      "id": "oNE5xFbI",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1707,
+      "opponent_elo": 2046
+    },
+    {
+      "id": "Ay8bwKFw",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1496,
+      "opponent_elo": 1556
+    },
+    {
+      "id": "XJyOJkpJ",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 814,
+      "opponent_elo": 846
+    },
+    {
+      "id": "DfkuAgCM",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1091,
+      "opponent_elo": 1052
+    },
+    {
+      "id": "DnVgrEHu",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1765,
+      "opponent_elo": 1755
+    },
+    {
+      "id": "HYCkyyR0",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1662,
+      "opponent_elo": 1673
+    },
+    {
+      "id": "h8C5MEwa",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1094,
+      "opponent_elo": 1181
+    },
+    {
+      "id": "r3R7lyK5",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1736,
+      "opponent_elo": 1801
+    },
+    {
+      "id": "fa2DzoUh",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1068,
+      "opponent_elo": 1039
+    },
+    {
+      "id": "sZG4kICp",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1194,
+      "opponent_elo": 1071
+    },
+    {
+      "id": "fihfPkzy",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1403,
+      "opponent_elo": 1598
+    },
+    {
+      "id": "tccIjhCa",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1040,
+      "opponent_elo": 1008
+    },
+    {
+      "id": "ChYiSr88",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1111,
+      "opponent_elo": 822
+    },
+    {
+      "id": "ZByDyGxQ",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1164,
+      "opponent_elo": 1545
+    },
+    {
+      "id": "zOj6nmAz",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1025,
+      "opponent_elo": 1001
+    },
+    {
+      "id": "gFT66kNa",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 815,
+      "opponent_elo": 793
+    },
+    {
+      "id": "ur5T5NFf",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1064,
+      "opponent_elo": 1030
+    },
+    {
+      "id": "c9AO7uOf",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 960,
+      "opponent_elo": 969
+    },
+    {
+      "id": "9kXQK8zE",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1084,
+      "opponent_elo": 1156
+    },
+    {
+      "id": "ykLqKXiG",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1162,
+      "opponent_elo": 1170
+    },
+    {
+      "id": "d5cHFNL7",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 889,
+      "opponent_elo": 800
+    },
+    {
+      "id": "IrYyTtWY",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1784,
+      "opponent_elo": 1756
+    },
+    {
+      "id": "E71fIqx0",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1025,
+      "opponent_elo": 1262
+    },
+    {
+      "id": "FOHu0DGw",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1008,
+      "opponent_elo": 1027
+    },
+    {
+      "id": "b4Ax7bVU",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1067,
+      "opponent_elo": 1031
+    },
+    {
+      "id": "NJ7UN0y3",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1562,
+      "opponent_elo": 1509
+    },
+    {
+      "id": "HhGRHlF5",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1098,
+      "opponent_elo": 1083
+    },
+    {
+      "id": "aqhOfdqR",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1197,
+      "opponent_elo": 1206
+    },
+    {
+      "id": "nLhMZqHE",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1187,
+      "opponent_elo": 1229
+    },
+    {
+      "id": "00IrHBP4",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1418,
+      "opponent_elo": 1434
+    },
+    {
+      "id": "8BYiI1UE",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1133,
+      "opponent_elo": 1121
+    },
+    {
+      "id": "ExYH91Nr",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1631,
+      "opponent_elo": 1655
+    },
+    {
+      "id": "wq8ErgQd",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1676,
+      "opponent_elo": 1720
+    },
+    {
+      "id": "xIkjeeM4",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1650,
+      "opponent_elo": 1619
+    },
+    {
+      "id": "lpBFOwnd",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1472,
+      "opponent_elo": 1449
+    },
+    {
+      "id": "xsC9WbVF",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1713,
+      "opponent_elo": 1687
+    },
+    {
+      "id": "SP473mYW",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1744,
+      "opponent_elo": 1744
+    },
+    {
+      "id": "LiJSaHvo",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1196,
+      "opponent_elo": 1243
+    },
+    {
+      "id": "XrSwux8M",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 990,
+      "opponent_elo": 1046
+    },
+    {
+      "id": "OXQ4ltUu",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1743,
+      "opponent_elo": 1739
+    },
+    {
+      "id": "UDOedigq",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 891,
+      "opponent_elo": 809
+    },
+    {
+      "id": "r9e351J0",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 944,
+      "opponent_elo": 1005
+    },
+    {
+      "id": "JTM81bfX",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1065,
+      "opponent_elo": 1078
+    },
+    {
+      "id": "xu5eOLzL",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1095,
+      "opponent_elo": 976
+    },
+    {
+      "id": "e04fXaaf",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1497,
+      "opponent_elo": 1485
+    },
+    {
+      "id": "iOI98aaX",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1198,
+      "opponent_elo": 1193
+    },
+    {
+      "id": "b3GcYg5N",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1162,
+      "opponent_elo": 1216
+    },
+    {
+      "id": "p7dSyTah",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1578,
+      "opponent_elo": 1582
+    },
+    {
+      "id": "afxyCecF",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1565,
+      "opponent_elo": 1543
+    },
+    {
+      "id": "lMKSdv4g",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1588,
+      "opponent_elo": 1548
+    },
+    {
+      "id": "u1hRtLbR",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 922,
+      "opponent_elo": 928
+    },
+    {
+      "id": "3AiSDMbt",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1473,
+      "opponent_elo": 1452
+    },
+    {
+      "id": "nZ7FuIsA",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 988,
+      "opponent_elo": 962
+    },
+    {
+      "id": "GghHXAbO",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1054,
+      "opponent_elo": 1029
+    },
+    {
+      "id": "Dsj54swo",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1166,
+      "opponent_elo": 1262
+    },
+    {
+      "id": "0sTA0lJ6",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1515,
+      "opponent_elo": 1475
+    },
+    {
+      "id": "14QDsoe5",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1486,
+      "opponent_elo": 1683
+    },
+    {
+      "id": "qxlGsoKE",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1177,
+      "opponent_elo": 1232
+    },
+    {
+      "id": "W2FzwS41",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1108,
+      "opponent_elo": 1002
+    },
+    {
+      "id": "OtCOIDpS",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 986,
+      "opponent_elo": 1054
+    },
+    {
+      "id": "QYdz4Qlb",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1684,
+      "opponent_elo": 1737
+    },
+    {
+      "id": "0dq9bXZo",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 914,
+      "opponent_elo": 1565
+    },
+    {
+      "id": "D5tvia34",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1526,
+      "opponent_elo": 1532
+    },
+    {
+      "id": "RXBvB6IL",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 947,
+      "opponent_elo": 1353
+    },
+    {
+      "id": "nGsVBTvm",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1440,
+      "opponent_elo": 1535
+    },
+    {
+      "id": "MHDTCOCm",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1701,
+      "opponent_elo": 1767
+    },
+    {
+      "id": "3rGUZCgl",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1198,
+      "opponent_elo": 1244
+    },
+    {
+      "id": "QiitSCrb",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 990,
+      "opponent_elo": 1003
+    },
+    {
+      "id": "JiCS5E0d",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1501,
+      "opponent_elo": 1500
+    },
+    {
+      "id": "SxuqN9QY",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1753,
+      "opponent_elo": 1859
+    },
+    {
+      "id": "oA8nJj30",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 997,
+      "opponent_elo": 1063
+    },
+    {
+      "id": "CHH4TptM",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1500,
+      "opponent_elo": 1500
+    },
+    {
+      "id": "8SroKaSJ",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1752,
+      "opponent_elo": 1867
+    },
+    {
+      "id": "VwRyEX7x",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 896,
+      "opponent_elo": 929
+    },
+    {
+      "id": "Y9Z4tBuW",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1028,
+      "opponent_elo": 1138
+    },
+    {
+      "id": "h9jmlq1d",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 859,
+      "opponent_elo": 1101
+    },
+    {
+      "id": "QwOvrj1x",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 998,
+      "opponent_elo": 926
+    },
+    {
+      "id": "GUlTyS5n",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1009,
+      "opponent_elo": 1305
+    },
+    {
+      "id": "hocJR7nD",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 850,
+      "opponent_elo": 814
+    },
+    {
+      "id": "8Eng7jHq",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1025,
+      "opponent_elo": 1047
+    },
+    {
+      "id": "DjXPLhWl",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 982,
+      "opponent_elo": 834
+    },
+    {
+      "id": "Rz3z1liW",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 997,
+      "opponent_elo": 1016
+    },
+    {
+      "id": "sgilxluP",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1151,
+      "opponent_elo": 1206
+    },
+    {
+      "id": "CZjDmJOO",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1401,
+      "opponent_elo": 1380
+    },
+    {
+      "id": "giyB71KH",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 965,
+      "opponent_elo": 1038
+    },
+    {
+      "id": "7XYTbZvf",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1002,
+      "opponent_elo": 882
+    },
+    {
+      "id": "uhmLsmny",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 935,
+      "opponent_elo": 1036
+    },
+    {
+      "id": "pMVc1ccg",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1103,
+      "opponent_elo": 1127
+    },
+    {
+      "id": "L7NlacOc",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1163,
+      "opponent_elo": 1227
+    },
+    {
+      "id": "fSHkZw4X",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1074,
+      "opponent_elo": 1148
+    },
+    {
+      "id": "JjpTs3LH",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1109,
+      "opponent_elo": 1086
+    },
+    {
+      "id": "jnTkwBEO",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1125,
+      "opponent_elo": 1155
+    },
+    {
+      "id": "6PdBnWFF",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1135,
+      "opponent_elo": 1387
+    },
+    {
+      "id": "VtFM9o1Y",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1048,
+      "opponent_elo": 1041
+    },
+    {
+      "id": "dmT3w24Z",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1188,
+      "opponent_elo": 1081
+    },
+    {
+      "id": "cfYFiGny",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1188,
+      "opponent_elo": 1165
+    },
+    {
+      "id": "GlTRUU7i",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1797,
+      "opponent_elo": 1789
+    },
+    {
+      "id": "9WhD0LP7",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1190,
+      "opponent_elo": 1208
+    },
+    {
+      "id": "pNac7TF6",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1465,
+      "opponent_elo": 1376
+    },
+    {
+      "id": "DI2xYfvl",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 828,
+      "opponent_elo": 732
+    },
+    {
+      "id": "eh4XgkZK",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1521,
+      "opponent_elo": 1530
+    },
+    {
+      "id": "MnCML1ih",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1052,
+      "opponent_elo": 994
+    },
+    {
+      "id": "mLzS4L1b",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 825,
+      "opponent_elo": 744
+    },
+    {
+      "id": "vYOALrDA",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1777,
+      "opponent_elo": 1806
+    },
+    {
+      "id": "yHcUMSYn",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1477,
+      "opponent_elo": 1476
+    },
+    {
+      "id": "FvfljrhD",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1178,
+      "opponent_elo": 1168
+    },
+    {
+      "id": "2r60XHhr",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 839,
+      "opponent_elo": 816
+    },
+    {
+      "id": "Mk1SgSG1",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1044,
+      "opponent_elo": 1109
+    },
+    {
+      "id": "DmQY06AY",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1487,
+      "opponent_elo": 1560
+    },
+    {
+      "id": "EZllf05f",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1169,
+      "opponent_elo": 1084
+    },
+    {
+      "id": "SkwsBVWy",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1182,
+      "opponent_elo": 1147
+    },
+    {
+      "id": "EL1VUt8p",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1562,
+      "opponent_elo": 1680
+    },
+    {
+      "id": "zOaxfQMs",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1784,
+      "opponent_elo": 1782
+    },
+    {
+      "id": "ilYatwMD",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1191,
+      "opponent_elo": 1217
+    },
+    {
+      "id": "mk4vpHJg",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1089,
+      "opponent_elo": 1157
+    },
+    {
+      "id": "uA1uRbm6",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 804,
+      "opponent_elo": 655
+    },
+    {
+      "id": "G4o0onRA",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1642,
+      "opponent_elo": 1659
+    },
+    {
+      "id": "wDJke3C2",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 942,
+      "opponent_elo": 800
+    },
+    {
+      "id": "u12r9lgQ",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1167,
+      "opponent_elo": 1060
+    },
+    {
+      "id": "rAyrDJl1",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1650,
+      "opponent_elo": 1627
+    },
+    {
+      "id": "uKjrecqB",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1148,
+      "opponent_elo": 1128
+    },
+    {
+      "id": "i1OyHHur",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 999,
+      "opponent_elo": 997
+    },
+    {
+      "id": "HiCyuw3i",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1744,
+      "opponent_elo": 1770
+    },
+    {
+      "id": "sETosFPK",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 991,
+      "opponent_elo": 1005
+    },
+    {
+      "id": "4rlSbrZg",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1076,
+      "opponent_elo": 1500
+    },
+    {
+      "id": "nRIEDgCx",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1096,
+      "opponent_elo": 1017
+    },
+    {
+      "id": "gVTtkDS8",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1058,
+      "opponent_elo": 1001
+    },
+    {
+      "id": "njbBecUJ",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 828,
+      "opponent_elo": 864
+    },
+    {
+      "id": "GgXOjq4v",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1673,
+      "opponent_elo": 1500
+    },
+    {
+      "id": "Eg0qrqsK",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1575,
+      "opponent_elo": 1535
+    },
+    {
+      "id": "hhvIMaqX",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1612,
+      "opponent_elo": 1615
+    },
+    {
+      "id": "ooRTdrSN",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1421,
+      "opponent_elo": 1339
+    },
+    {
+      "id": "zRxYuSie",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 859,
+      "opponent_elo": 821
+    },
+    {
+      "id": "kWal6RoI",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1190,
+      "opponent_elo": 1184
+    },
+    {
+      "id": "GIfwDi8u",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1028,
+      "opponent_elo": 1141
+    },
+    {
+      "id": "Yxzh6g6y",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1116,
+      "opponent_elo": 1559
+    },
+    {
+      "id": "TN6qOHpu",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1503,
+      "opponent_elo": 1544
+    },
+    {
+      "id": "qpErjP6I",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1531,
+      "opponent_elo": 1684
+    },
+    {
+      "id": "eEpsuccF",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1686,
+      "opponent_elo": 1674
+    },
+    {
+      "id": "DPogIgYQ",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1052,
+      "opponent_elo": 1024
+    },
+    {
+      "id": "vE7W29xL",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1019,
+      "opponent_elo": 1128
+    },
+    {
+      "id": "lSftnrlv",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 943,
+      "opponent_elo": 1066
+    },
+    {
+      "id": "n9JevxOf",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 818,
+      "opponent_elo": 1714
+    },
+    {
+      "id": "pwUn1voj",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1666,
+      "opponent_elo": 1861
+    },
+    {
+      "id": "fZdpFwAK",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1197,
+      "opponent_elo": 1210
+    },
+    {
+      "id": "pPEzZBVE",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 849,
+      "opponent_elo": 861
+    },
+    {
+      "id": "l8dr9KWC",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1147,
+      "opponent_elo": 1209
+    },
+    {
+      "id": "BgBXvxRX",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1044,
+      "opponent_elo": 1081
+    },
+    {
+      "id": "d1ohT7k5",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1149,
+      "opponent_elo": 1121
+    },
+    {
+      "id": "ufob3V3E",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1079,
+      "opponent_elo": 1104
+    },
+    {
+      "id": "XBkqrtPx",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1087,
+      "opponent_elo": 981
+    },
+    {
+      "id": "RUz6U1T0",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1094,
+      "opponent_elo": 1171
+    },
+    {
+      "id": "2Ouh1spS",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1040,
+      "opponent_elo": 1047
+    },
+    {
+      "id": "OlW2pAuF",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1169,
+      "opponent_elo": 1226
+    },
+    {
+      "id": "Ti4slvbi",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1699,
+      "opponent_elo": 1713
+    },
+    {
+      "id": "hOwQnIHq",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1584,
+      "opponent_elo": 1638
+    },
+    {
+      "id": "8RcyZaSw",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1100,
+      "opponent_elo": 1129
+    },
+    {
+      "id": "D7Y8amJV",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1662,
+      "opponent_elo": 1328
+    },
+    {
+      "id": "CW8abh2L",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1086,
+      "opponent_elo": 1094
+    },
+    {
+      "id": "SAxdburf",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1155,
+      "opponent_elo": 1191
+    },
+    {
+      "id": "8QCPxdKI",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1148,
+      "opponent_elo": 1154
+    },
+    {
+      "id": "c9RDgMNW",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1472,
+      "opponent_elo": 1359
+    },
+    {
+      "id": "J8QVbPXI",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1177,
+      "opponent_elo": 1157
+    },
+    {
+      "id": "eEQv5UZx",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1467,
+      "opponent_elo": 1587
+    },
+    {
+      "id": "Tgxcjys7",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 997,
+      "opponent_elo": 1054
+    },
+    {
+      "id": "HCkTU1Un",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1079,
+      "opponent_elo": 962
+    },
+    {
+      "id": "OJSXuyDZ",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 952,
+      "opponent_elo": 1053
+    },
+    {
+      "id": "iOY1fb0q",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1742,
+      "opponent_elo": 1737
+    },
+    {
+      "id": "YUAu0EZ2",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1728,
+      "opponent_elo": 1735
+    },
+    {
+      "id": "tz3DOMPs",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1626,
+      "opponent_elo": 1618
+    },
+    {
+      "id": "RPC7kw9D",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1044,
+      "opponent_elo": 1118
+    },
+    {
+      "id": "llf7uaos",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1648,
+      "opponent_elo": 1629
+    },
+    {
+      "id": "k3HCsWMn",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1598,
+      "opponent_elo": 1591
+    },
+    {
+      "id": "DWOa6Gm8",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1126,
+      "opponent_elo": 1134
+    },
+    {
+      "id": "rXecqr8R",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 995,
+      "opponent_elo": 974
+    },
+    {
+      "id": "OKaHQ5rM",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1500,
+      "opponent_elo": 1549
+    },
+    {
+      "id": "6ThVTSQ2",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1111,
+      "opponent_elo": 1122
+    },
+    {
+      "id": "j8ERCeL9",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1128,
+      "opponent_elo": 1032
+    },
+    {
+      "id": "US5V7VxO",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1181,
+      "opponent_elo": 1199
+    },
+    {
+      "id": "MtgRzKom",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 809,
+      "opponent_elo": 922
+    },
+    {
+      "id": "qZGgdamG",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1761,
+      "opponent_elo": 1719
+    },
+    {
+      "id": "8AtfUf17",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1173,
+      "opponent_elo": 1152
+    },
+    {
+      "id": "RXBhhEMD",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1192,
+      "opponent_elo": 1203
+    },
+    {
+      "id": "opoyVR6D",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1477,
+      "opponent_elo": 1382
+    },
+    {
+      "id": "v2NVFouJ",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1030,
+      "opponent_elo": 1028
+    },
+    {
+      "id": "NLSe1QwA",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1453,
+      "opponent_elo": 1551
+    },
+    {
+      "id": "sJqwVLuU",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 960,
+      "opponent_elo": 946
+    },
+    {
+      "id": "yirVIp7i",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1797,
+      "opponent_elo": 1715
+    },
+    {
+      "id": "nSffJ77C",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1005,
+      "opponent_elo": 1364
+    },
+    {
+      "id": "LPxqX3VK",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1056,
+      "opponent_elo": 1085
+    },
+    {
+      "id": "HoxfImif",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1178,
+      "opponent_elo": 1130
+    },
+    {
+      "id": "QLcgI6g5",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1557,
+      "opponent_elo": 1876
+    },
+    {
+      "id": "TjrU5cXf",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1058,
+      "opponent_elo": 1134
+    },
+    {
+      "id": "TEYDCLSV",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1081,
+      "opponent_elo": 1102
+    },
+    {
+      "id": "wjK7VzTQ",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1446,
+      "opponent_elo": 1323
+    },
+    {
+      "id": "tD4eUWd8",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1580,
+      "opponent_elo": 1575
+    },
+    {
+      "id": "O1UIF7wc",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1144,
+      "opponent_elo": 1085
+    },
+    {
+      "id": "rVQ26Si7",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 827,
+      "opponent_elo": 850
+    },
+    {
+      "id": "r5vL40dO",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1146,
+      "opponent_elo": 1140
+    },
+    {
+      "id": "6TXL9JA1",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 924,
+      "opponent_elo": 970
+    },
+    {
+      "id": "J0c3HGzl",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1595,
+      "opponent_elo": 1601
+    },
+    {
+      "id": "SdnKtQn8",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1185,
+      "opponent_elo": 1251
+    },
+    {
+      "id": "eviU3O4u",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1149,
+      "opponent_elo": 1275
+    },
+    {
+      "id": "brXWSxvD",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1072,
+      "opponent_elo": 1134
+    },
+    {
+      "id": "i4HZYACC",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 973,
+      "opponent_elo": 926
+    },
+    {
+      "id": "oXJIyEZr",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1171,
+      "opponent_elo": 1062
+    },
+    {
+      "id": "LtgXODa2",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 969,
+      "opponent_elo": 1033
+    },
+    {
+      "id": "nR8XVb6V",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1533,
+      "opponent_elo": 1578
+    },
+    {
+      "id": "CSnoEXN9",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1784,
+      "opponent_elo": 1768
+    },
+    {
+      "id": "4FUmUfwn",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1614,
+      "opponent_elo": 1666
+    },
+    {
+      "id": "iP87uE4d",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1746,
+      "opponent_elo": 1734
+    },
+    {
+      "id": "IS0BhNNf",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1091,
+      "opponent_elo": 795
+    },
+    {
+      "id": "r8vn6Dus",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1752,
+      "opponent_elo": 1800
+    },
+    {
+      "id": "HBz1jGvj",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1088,
+      "opponent_elo": 1120
+    },
+    {
+      "id": "f5JaGdlE",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1410,
+      "opponent_elo": 1340
+    },
+    {
+      "id": "BGmAo3Oo",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1168,
+      "opponent_elo": 1145
+    },
+    {
+      "id": "m1ECmsyY",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 949,
+      "opponent_elo": 931
+    },
+    {
+      "id": "BDVLqDrP",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1792,
+      "opponent_elo": 1688
+    },
+    {
+      "id": "euK7OSdT",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1743,
+      "opponent_elo": 1354
+    },
+    {
+      "id": "ucGSn5ZM",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1787,
+      "opponent_elo": 1863
+    },
+    {
+      "id": "gnKJqWHt",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1014,
+      "opponent_elo": 997
+    },
+    {
+      "id": "dehp6qUu",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1127,
+      "opponent_elo": 1107
+    },
+    {
+      "id": "uxlEqVVe",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1432,
+      "opponent_elo": 1420
+    },
+    {
+      "id": "iwdiWKOn",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 834,
+      "opponent_elo": 773
+    },
+    {
+      "id": "vZPFrona",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 981,
+      "opponent_elo": 1026
+    },
+    {
+      "id": "TGm3vopE",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 986,
+      "opponent_elo": 952
+    },
+    {
+      "id": "mmR8oiZV",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1051,
+      "opponent_elo": 1335
+    },
+    {
+      "id": "yq0ObSSr",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 955,
+      "opponent_elo": 938
+    },
+    {
+      "id": "OifVXhJp",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1163,
+      "opponent_elo": 1067
+    },
+    {
+      "id": "8qLvjHx3",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1014,
+      "opponent_elo": 927
+    },
+    {
+      "id": "4yiiD6nN",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1741,
+      "opponent_elo": 1772
+    },
+    {
+      "id": "ZQFaIYzh",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1718,
+      "opponent_elo": 1712
+    },
+    {
+      "id": "y7X7RFjf",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1044,
+      "opponent_elo": 1072
+    },
+    {
+      "id": "TwtNo9Lr",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1641,
+      "opponent_elo": 1656
+    },
+    {
+      "id": "XvnhnOMh",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1412,
+      "opponent_elo": 1440
+    },
+    {
+      "id": "ClFL9S5d",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 974,
+      "opponent_elo": 905
+    },
+    {
+      "id": "CDf7Hlry",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1004,
+      "opponent_elo": 998
+    },
+    {
+      "id": "CKAKGo0r",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1130,
+      "opponent_elo": 1111
+    },
+    {
+      "id": "LLrAk8xQ",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1724,
+      "opponent_elo": 1720
+    },
+    {
+      "id": "yrbnKkIn",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1642,
+      "opponent_elo": 1681
+    },
+    {
+      "id": "702yk1Kc",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 848,
+      "opponent_elo": 911
+    },
+    {
+      "id": "DZhAhQj8",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1098,
+      "opponent_elo": 1115
+    },
+    {
+      "id": "LWINq4eg",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1187,
+      "opponent_elo": 1230
+    },
+    {
+      "id": "oQoqDHJy",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 894,
+      "opponent_elo": 867
+    },
+    {
+      "id": "YSQcvuF3",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 863,
+      "opponent_elo": 935
+    },
+    {
+      "id": "mzXH5EZ1",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1799,
+      "opponent_elo": 1925
+    },
+    {
+      "id": "lUk20f1C",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 890,
+      "opponent_elo": 906
+    },
+    {
+      "id": "0oi85KrZ",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 811,
+      "opponent_elo": 740
+    },
+    {
+      "id": "ywuFz1BI",
+      "band": "1400-1800",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1523,
+      "opponent_elo": 1534
+    },
+    {
+      "id": "Zm3gKi85",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 862,
+      "opponent_elo": 813
+    },
+    {
+      "id": "n25nMEDu",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1062,
+      "opponent_elo": 682
+    },
+    {
+      "id": "27QcKdmY",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1191,
+      "opponent_elo": 1180
+    },
+    {
+      "id": "NqCew65k",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 877,
+      "opponent_elo": 1020
+    },
+    {
+      "id": "RBF8PePy",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 840,
+      "opponent_elo": 813
+    },
+    {
+      "id": "Lq4T5nK0",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 984,
+      "opponent_elo": 1008
+    },
+    {
+      "id": "MUWPlEx7",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1191,
+      "opponent_elo": 1173
+    },
+    {
+      "id": "5hqmIJ8c",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1148,
+      "opponent_elo": 1237
+    },
+    {
+      "id": "FwNyzPTD",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1162,
+      "opponent_elo": 1236
+    },
+    {
+      "id": "K5RxFUpR",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1157,
+      "opponent_elo": 1162
+    },
+    {
+      "id": "7RKlG03a",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1156,
+      "opponent_elo": 1207
+    },
+    {
+      "id": "tV5WQOdd",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1196,
+      "opponent_elo": 1188
+    },
+    {
+      "id": "cDJnmfaE",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1144,
+      "opponent_elo": 818
+    },
+    {
+      "id": "TRUddMKo",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 847,
+      "opponent_elo": 966
+    },
+    {
+      "id": "JCJFSQfz",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1164,
+      "opponent_elo": 1246
+    },
+    {
+      "id": "wJS2d2R6",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 856,
+      "opponent_elo": 778
+    },
+    {
+      "id": "kg3uJbbh",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1605,
+      "opponent_elo": 1629
+    },
+    {
+      "id": "ETcSWf2z",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1123,
+      "opponent_elo": 1150
+    },
+    {
+      "id": "RIW6Puit",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1439,
+      "opponent_elo": 1457
+    },
+    {
+      "id": "eN1Qrust",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1648,
+      "opponent_elo": 1650
+    },
+    {
+      "id": "177FkhwV",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1134,
+      "opponent_elo": 1173
+    },
+    {
+      "id": "qjplxUqE",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1183,
+      "opponent_elo": 1154
+    },
+    {
+      "id": "RGdXCJDo",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1629,
+      "opponent_elo": 1646
+    },
+    {
+      "id": "12xYuHFq",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1542,
+      "opponent_elo": 1492
+    },
+    {
+      "id": "axOYc0RP",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 863,
+      "opponent_elo": 1278
+    },
+    {
+      "id": "mSk9gypN",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1184,
+      "opponent_elo": 1189
+    },
+    {
+      "id": "9GfFJAnO",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1188,
+      "opponent_elo": 1217
+    },
+    {
+      "id": "oQ78nGpf",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1418,
+      "opponent_elo": 1429
+    },
+    {
+      "id": "BVnmOO6h",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 841,
+      "opponent_elo": 734
+    },
+    {
+      "id": "kEBG2236",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 917,
+      "opponent_elo": 867
+    },
+    {
+      "id": "gCLcp4bJ",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 910,
+      "opponent_elo": 919
+    },
+    {
+      "id": "Qtn3gr6C",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 919,
+      "opponent_elo": 882
+    },
+    {
+      "id": "FbAc65pM",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1037,
+      "opponent_elo": 1040
+    },
+    {
+      "id": "96Ufxpi3",
+      "band": "1400-1800",
+      "speed": "blitz",
+      "side": "b",
+      "elo": 1489,
+      "opponent_elo": 1491
+    },
+    {
+      "id": "Lk7g55a1",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 919,
+      "opponent_elo": 993
+    },
+    {
+      "id": "G3BSAeZh",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1166,
+      "opponent_elo": 1161
+    },
+    {
+      "id": "ORlB65tH",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1072,
+      "opponent_elo": 1138
+    },
+    {
+      "id": "0N74PoOh",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 889,
+      "opponent_elo": 1210
+    },
+    {
+      "id": "kxI5o7xN",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1011,
+      "opponent_elo": 985
+    },
+    {
+      "id": "bryzEGsN",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 940,
+      "opponent_elo": 862
+    },
+    {
+      "id": "bnoggrBW",
+      "band": "800-1200",
+      "speed": "blitz",
+      "side": "w",
+      "elo": 1148,
+      "opponent_elo": 1229
+    }
+  ]
+}
