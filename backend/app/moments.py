@@ -17,7 +17,7 @@ from .games import PLAYED, game_view
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
 from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES,
-                               ADAPTIVE_GOAL, GameState, available, plan_window)
+                               GameState, checked, ranked_candidates, plan_window)
 from .moment_clock import enrich_clock_source
 from .providers import chesscom_import, lichess_import
 
@@ -29,6 +29,13 @@ SYNC_INTERVAL = timedelta(hours=6)
 LEASE = timedelta(minutes=10)
 
 
+def highlight_result():
+    """PGN result is absolute; eligibility must be relative to the owner."""
+    return or_(Game.result == "1/2-1/2",
+               and_(Game.selected_side == "w", Game.result == "1-0"),
+               and_(Game.selected_side == "b", Game.result == "0-1"))
+
+
 async def claim_handle(sessions, config=None):
     """Reserve one account/provider. Never keep a DB transaction open over I/O."""
     async with sessions() as db:
@@ -38,7 +45,7 @@ async def claim_handle(sessions, config=None):
         stale = exists(select(GameMomentScan.game_id).join(Game, Game.id == GameMomentScan.game_id)
                        .where(Game.owner_id == ChessHandle.user_id, Game.provider == ChessHandle.provider,
                               Game.imported_for == ChessHandle.username, Game.hidden_at.is_(None),
-                              Game.source_verified.is_(True), GameMomentScan.version < VERSION)
+                              Game.source_verified.is_(True), highlight_result(), GameMomentScan.version < VERSION)
                        .correlate(ChessHandle))
         # Give an account one immediate catch-up claim per scanner version.
         # Even historical scans outside the provider's recent-game window
@@ -112,7 +119,7 @@ async def budgeted_scan(config, health, pgn, side, raw_pgn=None):
 
 
 def linked_games(uid):
-    return (select(Game.id, Game.provider, GameMomentScan.version, GameMomentScan.suggestions)
+    return (select(Game.id, Game.provider, GameMomentScan.version, GameMomentScan.suggestions, highlight_result().label("eligible"))
             .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
                   (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
             .outerjoin(GameMomentScan, GameMomentScan.game_id == Game.id)
@@ -149,7 +156,7 @@ async def persist_page(db, claim, rows):
 def pending_for(games, window, provider):
     if window.priority == 3:
         return []
-    return [g.id for g in games[:window.target] if g.version != VERSION and g.provider == provider]
+    return [g.id for g in games[:window.target] if not checked(g, VERSION) and g.provider == provider]
 
 
 async def refresh_handle(sessions, config, claim, health):
@@ -283,7 +290,7 @@ async def send_moment_alert(sessions, config, claim, game_ids):
         if not pref or not pref.moments or (pref.moment_alerted_at and pref.moment_alerted_at > now()-timedelta(days=1)):
             return False
         rows = (await db.execute(owner_games(uid).where(Game.id.in_(game_ids),
-                Game.finished_at >= now()-timedelta(days=7)))).all()
+                highlight_result(), Game.finished_at >= now()-timedelta(days=7)))).all()
         published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
             .where(Challenge.owner_id == uid, Challenge.game_id.in_(game_ids)))).all())
         if not any((game.id, item["index"]) not in published
@@ -355,29 +362,18 @@ async def list_moments(request: Request, gameId: UUID | None = None,
         fail(422, "INVALID_SCOPE")
     if gameId:
         rows = (await db.execute(owner_games(user.id).where(Game.id == gameId))).all()
-        games = [GameState(g.id, g.provider, scan.version, scan.suggestions) for g, scan in rows]
+        games = [GameState(g.id, g.provider, scan.version, scan.suggestions,
+                           g.result == "1/2-1/2" or g.result == ("1-0" if g.selected_side == "w" else "0-1"))
+                 for g, scan in rows]
         published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
                          .where(Challenge.owner_id == user.id, Challenge.game_id == gameId))).all())
     else:
         games, published, handles, window = await discovery_state(db, user.id, config)
     recent_ids = {g.id for g in games[:RECENT_GAMES]}
-    game_candidates = []
-    for g in games:
-        if g.version == VERSION:
-            candidates = available(g, published)
-            if candidates:
-                item = min(candidates, key=lambda i: (-i["impact"], i["index"]))
-                game_candidates.append((g.id, item))
-    # Rank by quality within each recency tier; never bump a recent highlight
-    # with an older one, and only fall back when fewer than three recent qualify.
-    order = {g.id: i for i, g in enumerate(games)}
-    game_candidates.sort(key=lambda pair: (-pair[1]["impact"], order[pair[0]]))
-    if not gameId and scope == "home":
-        recent = [pair for pair in game_candidates if pair[0] in recent_ids]
-        older = [pair for pair in game_candidates if pair[0] not in recent_ids]
-        chosen = (recent + (older if len(recent) < ADAPTIVE_GOAL else []))[:MAX_HIGHLIGHTED_GAMES]
-    else:
-        chosen = game_candidates[:1] if gameId else game_candidates
+    # One quality-ranked source for Home and the full highlights collection.
+    game_candidates = ranked_candidates(games, published, VERSION)
+    chosen = game_candidates[:1] if gameId else (
+        game_candidates[:MAX_HIGHLIGHTED_GAMES] if scope == "home" else game_candidates)
     records = {g.id: g for g in (await db.scalars(select(Game).where(
         Game.owner_id == user.id, Game.hidden_at.is_(None), Game.id.in_([gid for gid, _ in chosen])))).all()}
     highlights = []
@@ -388,20 +384,23 @@ async def list_moments(request: Request, gameId: UUID | None = None,
         opponent = game.black_name if game.selected_side == "w" else game.white_name
         highlights.append({**item, "gameId": gid, "opponent": opponent, "provider": game.provider,
                            "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None,
+                           "outcome": "draw" if game.result == "1/2-1/2" else "win",
                            **({"historical": gid not in recent_ids} if not gameId else {})})
-    current = [g for g in games if g.version == VERSION]
-    result = {"ready": bool(current), "moments": highlights}
+    current = [g for g in games if g.eligible and g.version == VERSION]
+    covered = [g for g in games if checked(g, VERSION)]
+    result = {"ready": bool(covered), "moments": highlights}
     if not gameId:
-        result["scanProgress"] = {"scanned": sum(g.id in recent_ids for g in current), "total": len(recent_ids)}
+        result["scanProgress"] = {"scanned": sum(g.id in recent_ids for g in covered), "total": len(recent_ids)}
         phase = ("retrying" if any(h.moment_failures for h in handles) and window.priority < 3
                  else "waiting" if not games and any(h.moment_fetch_after is None for h in handles)
                  else window.phase)
         if (not config.moments_enabled or not config.engine_background_slots) and phase not in {"complete", "paused"}:
             phase = "paused"
         result["discovery"] = {
-            "phase": phase, "scanned": len(current), "imported": len(games), "target": window.target,
+            "phase": phase, "scanned": len(covered), "imported": len(games), "target": window.target,
             "qualified": len(game_candidates), "empty": sum(not g.suggestions for g in current),
-            "stale": sum(g.version is not None and g.version != VERSION for g in games),
+            "excludedResult": sum(not g.eligible for g in games),
+            "stale": sum(g.eligible and g.version is not None and g.version != VERSION for g in games),
             "suppressedDismissed": sum(bool(i.get("dismissed")) for g in current for i in g.suggestions or []),
             "suppressedPublished": sum((g.id, i["index"]) in published and not i.get("dismissed")
                                        for g in current for i in g.suggestions or []),

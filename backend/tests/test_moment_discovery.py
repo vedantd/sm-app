@@ -42,3 +42,25 @@ def test_published_dismissed_and_stale_cannot_satisfy_adaptive_goal():
     assert plan(games, published=[(1,2)]).phase == "adaptive"
     games[3] = GameState(3, "chesscom", VERSION-1, [{"index":2,"impact":99}])
     assert plan(games).phase == "recent"
+
+
+def test_losses_are_checked_without_qualifying_or_requesting_engine_work():
+    from app.moment_discovery import checked, ranked_candidates
+    games = rows(20, 20, [0, 1, 2])
+    games[0] = GameState(0, "chesscom", None, None, eligible=False)
+    games[1] = GameState(1, "chesscom", VERSION, [{"index": 2, "impact": 999}], eligible=False)
+    assert all(checked(game, VERSION) for game in games)
+    assert plan(games).phase == "adaptive"
+    assert [gid for gid, _ in ranked_candidates(games, set(), VERSION)] == [2]
+    losses = [GameState(i, "chesscom", None, None, eligible=False) for i in range(20)]
+    assert plan(losses, exhausted=True).phase == "complete"
+
+
+def test_ranked_candidates_quality_first_with_recency_tiebreak():
+    from app.moment_discovery import ranked_candidates
+    games = rows(25, 25, [0, 1, 2])
+    games[24] = GameState(24, "chesscom", VERSION, [
+        {"index": 4, "impact": 150}, {"index": 2, "impact": 150}])
+    games[23] = GameState(23, "chesscom", VERSION, [{"index": 1, "impact": 150}])
+    assert [(gid, item["index"]) for gid, item in ranked_candidates(games, set(), VERSION)] == [
+        (23, 1), (24, 2), (0, 2), (1, 2), (2, 2)]

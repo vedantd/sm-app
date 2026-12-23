@@ -57,10 +57,11 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
   const [error, setError] = useState("");
   const [saving,setSaving]=useState(false);
   const selecting=useRef(false);
-  const cached = useRecommendedMoments(user?.id, game.id);
-  const fromServer = cached.result?.ready === true;
+  const eligible = game.result !== "LOST";
+  const cached = useRecommendedMoments(eligible ? user?.id : undefined, game.id);
+  const fromServer = !eligible || cached.result?.ready === true;
   const { progress, result, failed } = useMoments((user?.id ?? "") + ":" + side + ":" + game.id + game.pgn + JSON.stringify(game.momentClockBoosts ?? []), moves, side, !cached.loading && !fromServer);
-  const suggestions = (fromServer ? cached.result?.moments ?? [] : result?.suggestions ?? [])
+  const suggestions = (!eligible ? [] : fromServer ? cached.result?.moments ?? [] : result?.suggestions ?? [])
     .filter(s => moves[s.index]?.color === side && !momentRecommendationCache.isConsumed(user?.id ?? "",game.id,s.index));
   const ready = fromServer || !!result;
   const marks=Object.fromEntries(suggestions.map(s=>[s.index,tagStyle[s.tag].color]));
@@ -167,7 +168,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     >
       <section className="suggestions" aria-label="Suggested moments">
         <p className="eyebrow" role="status">
-          {unavailable
+          {!eligible ? "Pick any move. Automatic highlights come from wins and draws." : unavailable
             ? "Automatic suggestions unavailable. Pick any move."
             : ready
             ? suggestions.length ? "Your highlights" : "No highlights yet. Pick any move."

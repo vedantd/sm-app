@@ -80,7 +80,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             </Link>)}</div>
           </section>}
           {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
-          <MomentRecommendations limit={5}/>
+          <MomentRecommendations/>
           {quiet&&<section className={"home-quiet"+(next.kind==="resume"?" home-resume":"")} aria-label="Next step">
             <h2>{next.title}</h2>
             <p>{next.description}</p>

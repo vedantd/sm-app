@@ -13,6 +13,7 @@ export type RecommendedMoment = Suggestion & {
   finishedAt: number | null;
   reason: string;
   historical?: boolean;
+  outcome?: "win" | "draw";
 };
 export type RecommendationResult = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: ScanProgress; discovery?: DiscoveryProgress; games?: Game[] };
 type Snapshot = { result?: RecommendationResult; unavailable:boolean; revision:number };

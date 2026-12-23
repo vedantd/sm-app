@@ -444,3 +444,54 @@ async def test_signup_burst_claims_recent_before_history_and_two_providers_are_s
         async with app.state.sessions() as db:
             await db.execute(delete(User).where(User.id.in_(ids)))
             await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_home_and_history_share_global_rank_and_never_recommend_losses(app):
+    """Reproduce the mismatch: three recent picks, a stronger older win, and cached losses."""
+    suffix = uuid.uuid4().hex[:7]
+    async with client(app) as a:
+        uid = uuid.UUID(await login(a, "rank_" + suffix, "rank_" + suffix))
+        await a.patch("/api/v1/me", json={"chesscom": "alice"})
+        ids = []
+        start = now()
+        async with app.state.sessions() as db:
+            for i in range(25):
+                side = "b" if i in (5, 22) else "w"
+                result = "0-1" if i in (0, 22) else "1/2-1/2" if i == 2 else "1-0"
+                white, black = ("alice", "bob") if side == "w" else ("bob", "alice")
+                pgn = f'[White "{white}"]\n[Black "{black}"]\n[Result "{result}"]\n\n1. e4 e5 2. Nf3 Nc6 {result}'
+                game = Game(owner_id=uid, provider="chesscom", imported_for="alice",
+                            raw_pgn=pgn, external_key=f"rank:{suffix}:{i}", source_verified=True,
+                            finished_at=start-timedelta(minutes=i), **parse_game(pgn, "alice"))
+                db.add(game)
+                await db.flush()
+                ids.append(str(game.id))
+                if i == 5:  # unscanned black-side loss: no background engine job needed
+                    continue
+                impact = {0: 999, 1: 50, 2: 60, 3: 70, 22: 95}.get(i)
+                db.add(GameMomentScan(game_id=game.id, version=moments.VERSION, scanned_at=start,
+                    suggestions=[{"index": 1 if side == "b" else 0, "impact": impact,
+                                  "tag":"sacrifice", "side":side, "fen":chess.Board().fen(),
+                                  "moveNumber":1, "playedSan":"e5" if side == "b" else "e4",
+                                  "reason":"Fixture", "question":"Find the move.", "note":""}] if impact else []))
+            handle = await db.scalar(select(ChessHandle).where(ChessHandle.user_id == uid))
+            handle.moment_archive_done = True
+            await db.commit()
+
+        home = (await a.get("/api/v1/moments")).json()
+        history = (await a.get("/api/v1/moments", params={"scope":"history"})).json()
+        expected = [ids[i] for i in (22, 3, 2, 1)]
+        assert [m["gameId"] for m in home["moments"]] == expected
+        assert [m["gameId"] for m in history["moments"]] == expected
+        assert home["moments"][0]["historical"]
+        assert home["moments"][0]["outcome"] == "win"
+        assert home["moments"][2]["outcome"] == "draw"
+        assert home["scanProgress"] == {"scanned":20,"total":20}
+        assert history["discovery"]["excludedResult"] == 2
+        assert history["discovery"]["scanned"] == 25
+        assert history["discovery"]["phase"] == "complete"
+        for i in (0, 5):
+            assert not (await a.get("/api/v1/moments", params={"gameId":ids[i]})).json()["moments"]
+        library = (await a.get("/api/v1/games")).json()["games"]
+        assert {ids[0], ids[5]} <= {g["id"] for g in library}

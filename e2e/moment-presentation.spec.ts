@@ -100,10 +100,10 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}`);
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
-  await expect(page.getByRole("button",{name:"Highlights · 1"})).toHaveAttribute("aria-pressed","true");
-  await expect(page.getByText("vs @older_opponent",{exact:true})).toBeVisible();
-  await expect(page.locator(".game-highlight-badge")).toHaveCount(1);
-  await expect(page.locator(".game-highlight-badge svg")).toBeVisible();
+  const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
+  await expect(gallery.getByText("vs older_opponent",{exact:true})).toBeVisible();
+  await expect(gallery.locator(".highlight-card-board")).toHaveCount(1);
+  await expect(gallery.locator(".moment-discovery-share svg")).toBeVisible();
 });
 
 test("picker animates legal pieces forward and backward, but not flips or reduced motion",async({page})=>{
@@ -145,4 +145,66 @@ test("picker animates legal pieces forward and backward, but not flips or reduce
   await page.getByRole("button",{name:/^After /}).click();
   await expect(page.locator(`[data-square="${from}"] [data-board-piece]`)).toHaveCount(0);
   expect(await moves()).toEqual([to,from]);
+});
+
+test("Home features one highest-ranked board and collection preserves rank, not date",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const ranked=Array.from({length:13},(_,i)=>({
+    ...highlight,gameId:"00000000-0000-4000-8000-"+String(100+i).padStart(12,"0"),
+    opponent:"ranked_"+i,impact:150-i,finishedAt:1700000000000+i*100000,historical:i===0,outcome:"win",
+  }));
+  const losses={...game,id:"00000000-0000-4000-8000-000000000090",white:"lost_opponent",result:"1-0",
+    pgn:'[White "lost_opponent"]\n[Black "fixture_owner"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0'};
+  let dismissed=false;
+  const requests:string[]=[];
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
+      workspace:{games:[game,losses],draft:null,revision:0},features:{engineChallenges:true}}});
+    if(url.pathname.endsWith("/moments/dismiss")){
+      expect(route.request().postDataJSON()).toMatchObject({gameId:ranked[0].gameId,index:ranked[0].index});
+      dismissed=true;
+      return route.fulfill({json:{ok:true}});
+    }
+    if(url.pathname.endsWith("/moments")){
+      requests.push(url.search);
+      const moments=ranked.filter((_,i)=>!dismissed||i>0);
+      return route.fulfill({json:{ready:true,moments:url.searchParams.get("scope")==="history"?moments:moments.slice(0,5),
+        scanProgress:{scanned:20,total:20},discovery:{phase:"complete",scanned:100,imported:100,target:100,
+          qualified:moments.length,empty:86,stale:0,suppressedDismissed:dismissed?1:0,suppressedPublished:0,failures:0}}});
+    }
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto("/home");
+  const shelf=page.getByRole("region",{name:"Your highlights"});
+  await expect(shelf.locator(".highlight-card")).toHaveCount(1);
+  const featured=shelf.getByRole("link",{name:/vs ranked_0,/});
+  const href=await featured.getAttribute("href");
+  expect(href).toContain(ranked[0].gameId);
+  await expect(shelf.getByText("See more",{exact:true})).toBeVisible();
+  expect(await shelf.locator(".highlight-card-board").evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(140);
+  await page.screenshot({path:test.info().outputPath("mobile-featured-highlight.png"),fullPage:true});
+  await shelf.getByRole("link",{name:"See all highlights"}).click();
+  const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
+  await expect(gallery.locator(".highlight-card")).toHaveCount(12);
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",href!);
+  await expect(gallery.getByRole("link").nth(1)).toHaveAttribute("href",new RegExp(ranked[1].gameId));
+  await expect(page.getByRole("heading",{name:"Your highlights."})).toBeVisible();
+  await expect(page.getByRole("textbox",{name:"Chess.com username"})).toHaveCount(0);
+  await page.getByRole("button",{name:"See more highlights"}).click();
+  await expect(gallery.locator(".highlight-card")).toHaveCount(13);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.screenshot({path:test.info().outputPath("mobile-highlight-gallery.png"),fullPage:true});
+  await gallery.getByRole("button",{name:"Dismiss suggestion vs ranked_0",exact:true}).click();
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(ranked[1].gameId));
+  await page.goto("/home");
+  await expect(shelf.locator(".highlight-card")).toHaveCount(1);
+  await expect(shelf.getByRole("link",{name:/vs ranked_1,/})).toBeVisible();
+  await page.goto("/games");
+  await expect(page.getByRole("link",{name:/game against lost_opponent/i})).toBeVisible();
+  await page.getByRole("link",{name:/game against lost_opponent/i}).click();
+  await expect(page.getByText(/Automatic highlights come from wins and draws/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Use this position"})).toBeEnabled();
+  expect(requests.some(q=>q.includes("gameId="+losses.id))).toBeFalsy();
 });

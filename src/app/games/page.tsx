@@ -1,11 +1,12 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
 import { UiIcon } from "@/components/UiIcon";
+import { HighlightCard } from "@/components/HighlightCard";
 import { MomentScanStatus } from "@/components/MomentScanStatus";
 import { momentPresentation } from "@/lib/moment-presentation";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
@@ -38,9 +39,10 @@ export default function GamesPage() {
 
 function GamesContent() {
   const params = useSearchParams();
+  const router = useRouter();
   const query = {circle: params.get("circle") ?? undefined, friend: params.get("friend") ?? undefined, from: params.get("from") ?? undefined};
   const { games, user, save, editProfile, refresh, players, circles, friends } = useApp();
-  const { result: recommendationResult, loading: recommendationsLoading, unavailable: recommendationsUnavailable } = useRecommendedMoments(user?.id, undefined, "history");
+  const { result: recommendationResult, loading: recommendationsLoading, unavailable: recommendationsUnavailable, dismiss: dismissHighlight } = useRecommendedMoments(user?.id, undefined, "history");
   const highlights = new Map<string, RecommendedMoment>();
   for (const moment of recommendationResult?.moments ?? []) {
     if (!highlights.has(moment.gameId)) highlights.set(moment.gameId, moment);
@@ -75,10 +77,6 @@ function GamesContent() {
     ...games,
     ...(older?.games || []).filter((g) => !games.some((x) => x.id === g.id)),
   ].sort((a, b) => (b.finishedAt ?? Infinity) - (a.finishedAt ?? Infinity));
-  const highlightedGames = [
-    ...allGames,
-    ...(recommendationResult?.games ?? []).filter(g => !allGames.some(x => x.id === g.id)).map(gameDto),
-  ].filter(g => highlights.has(g.id)).sort((a,b) => (b.finishedAt ?? 0)-(a.finishedAt ?? 0));
   const cursor = older
     ? older.cursor
     : games.length === 100
@@ -186,6 +184,21 @@ function GamesContent() {
     // remains a reply-intent so the share screen leads with the external link.
     storeIntent(uid ? makeIntent(uid,{circle:groupId,friend:friendId,from:reply?"reply":undefined}) : undefined);
   }, [uid, groupId, friendId, reply]);
+  const highlightsHref = continuation + (continuation.includes("?") ? "&" : "?") + "filter=highlights";
+  if (params.get("filter") === "highlights") return (
+    <PhoneShell className="wide">
+      <main className="flow dashboard highlight-collection">
+        <TabHeader/>
+        <header className="home-title-row">
+          <h1 className="title">Your <em>highlights.</em></h1>
+          <Link href={continuation} className="chip">All games</Link>
+        </header>
+        <MomentScanStatus progress={recommendationResult?.scanProgress} discovery={recommendationResult?.discovery} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
+        <HighlightGallery moments={[...highlights.values()]} dismissHighlight={dismissHighlight} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
+      </main>
+      <BottomNav/>
+    </PhoneShell>
+  );
   return (
     <PhoneShell className="wide">
       <main className="dashboard games-layout px-5 pb-4">
@@ -318,8 +331,8 @@ function GamesContent() {
             <MomentScanStatus progress={recommendationResult?.scanProgress} discovery={recommendationResult?.discovery} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
           )}
           {busy && <GameSkeleton />}
-          {games.length || highlightedGames.length ? (
-            <FilteredGames key={params.get("filter") || "all"} initialFilter={params.get("filter") === "highlights" ? "highlights" : "all"} games={allGames} highlights={highlights} highlightedGames={highlightedGames} />
+          {games.length || highlights.size ? (
+            <FilteredGames games={allGames} highlights={highlights} onHighlights={()=>router.push(highlightsHref)} />
           ) : (
             <div className="panel mt-3 space-y-2">
               <h2 className="text-lg font-extrabold">Your games will appear here.</h2>
@@ -364,56 +377,42 @@ const categories: TimeCategory[] = [
   "daily",
 ];
 
-function FilteredGames({ games, highlights, highlightedGames, initialFilter }: { games: Game[]; highlights: Map<string, RecommendedMoment>; highlightedGames: Game[]; initialFilter: Filter }) {
-  const [filter, setFilter] = useState<Filter>(initialFilter);
-  const match = (g: Game, f: Filter) => f === "highlights" ? highlights.has(g.id) : matches(g, f);
-  const count = (f: Filter) =>
-    f === "all" ? games.length : f === "highlights" ? highlightedGames.length : games.filter((g) => match(g, f)).length;
-  const highlightCount = count("highlights");
-  const chips: [Filter, string][] = [
-    ["all", "All"],
-    ...(highlightCount || filter === "highlights" ? [["highlights", "Highlights · " + highlightCount] as [Filter,string]] : []),
-    ...categories
-      .filter((c) => count(c) > 0)
-      .map((c): [Filter, string] => [c, categoryName[c]]),
-    ...(["won", "lost"] as const)
-      .filter((f) => count(f) > 0)
-      .map((f): [Filter, string] => [f, f === "won" ? "Won" : "Lost"]),
+function HighlightGallery({moments, dismissHighlight, loading, unavailable}: {
+  moments: RecommendedMoment[]; dismissHighlight: (moment:RecommendedMoment)=>Promise<void>; loading:boolean; unavailable:boolean;
+}) {
+  const [shownCount, setShownCount] = useState(12);
+  const [dismissBusy, setDismissBusy] = useState(false);
+  const [dismissError, setDismissError] = useState("");
+  return <>
+    {moments.length ? <section className="highlight-gallery" aria-label="Highlights ranked by quality">
+      {moments.slice(0, shownCount).map(moment => <HighlightCard key={moment.gameId + ":" + moment.index} moment={moment} busy={dismissBusy} onDismiss={async () => {
+        setDismissBusy(true); setDismissError("");
+        try { await dismissHighlight(moment); } catch(e) { setDismissError(errorMessage(e)); } finally { setDismissBusy(false); }
+      }}/>)}
+    </section> : <p className="sub mt-4 text-center">{loading ? "Loading highlights…" : unavailable ? "Highlights temporarily unavailable." : "No highlights yet."}</p>}
+    {moments.length > shownCount && <Button variant="secondary" onClick={()=>setShownCount(n=>n+12)}>See more highlights</Button>}
+    {dismissError && <p className="sub" role="alert">{dismissError}</p>}
+  </>;
+}
+
+function FilteredGames({games, highlights, onHighlights}: {games:Game[]; highlights:Map<string,RecommendedMoment>; onHighlights:()=>void}) {
+  const [filter, setFilter] = useState<Exclude<Filter,"highlights">>("all");
+  const count = (f: Filter) => f === "highlights" ? highlights.size : games.filter(g=>matches(g,f)).length;
+  const chips: [Filter,string][] = [
+    ["all","All"],
+    ...(highlights.size ? [["highlights", "Highlights · " + highlights.size] as [Filter,string]] : []),
+    ...categories.filter(c=>count(c)>0).map((c):[Filter,string]=>[c,categoryName[c]]),
+    ...(["won","lost"] as const).filter(f=>count(f)>0).map((f):[Filter,string]=>[f,f==="won"?"Won":"Lost"]),
   ];
-  const shown = filter === "highlights" ? highlightedGames : games.filter((g) => match(g, filter));
-  return (
-    <>
-      {(chips.length > 2 || highlightCount > 0 || filter === "highlights") && (
-        <div className="chat-filters games-filters" aria-label="Filter games">
-          {chips.map(([id, label]) => (
-            <button
-              key={id}
-              aria-pressed={filter === id}
-              className={id === "highlights" ? "game-highlight-filter" : undefined}
-              onClick={() => setFilter(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {shown.length ? (
-        <GameList games={shown} grouped highlights={highlights} />
-      ) : (
-        <p className="sub mt-4 text-center">
-          {filter === "highlights" ? "No highlights yet." : <>No{" "}
-          {filter === "won"
-            ? "wins"
-            : filter === "lost"
-              ? "losses"
-              : filter === "all"
-                ? ""
-                : categoryName[filter as TimeCategory].toLowerCase()}{" "}
-          games yet.</>}
-        </p>
-      )}
-    </>
-  );
+  const shown = games.filter(g=>matches(g,filter));
+  return <>
+    {(chips.length > 2 || highlights.size > 0) && <div className="chat-filters games-filters" aria-label="Filter games">
+      {chips.map(([id,label])=><button key={id} aria-pressed={filter===id}
+        className={id==="highlights"?"game-highlight-filter":undefined}
+        onClick={()=>id==="highlights"?onHighlights():setFilter(id)}>{label}</button>)}
+    </div>}
+    {shown.length ? <GameList games={shown} grouped highlights={highlights}/> : <p className="sub mt-4 text-center">No {filter === "won" ? "wins" : filter === "lost" ? "losses" : filter === "all" ? "" : categoryName[filter as TimeCategory].toLowerCase()} games yet.</p>}
+  </>;
 }
 
 function matches(game: Game, filter: Exclude<Filter, "highlights">) {
