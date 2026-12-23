@@ -153,6 +153,8 @@ test("Home features one highest-ranked board and collection preserves rank, not 
     ...highlight,gameId:"00000000-0000-4000-8000-"+String(100+i).padStart(12,"0"),
     opponent:"ranked_"+i,impact:150-i,finishedAt:1700000000000+i*100000,historical:i===0,outcome:"win",
   }));
+  const legacyMiss={...ranked[0],gameId:"00000000-0000-4000-8000-000000000091",tag:"missedMate",motif:undefined,
+    opponent:"legacy_missed_mate",impact:195};
   const losses={...game,id:"00000000-0000-4000-8000-000000000090",white:"lost_opponent",result:"1-0",
     pgn:'[White "lost_opponent"]\n[Black "fixture_owner"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0'};
   let dismissed=false;
@@ -169,7 +171,7 @@ test("Home features one highest-ranked board and collection preserves rank, not 
     }
     if(url.pathname.endsWith("/moments")){
       requests.push(url.search);
-      const moments=ranked.filter((_,i)=>!dismissed||i>0);
+      const moments=[legacyMiss,...ranked.filter((_,i)=>!dismissed||i>0)];
       return route.fulfill({json:{ready:true,moments:url.searchParams.get("scope")==="history"?moments:moments.slice(0,5),
         scanProgress:{scanned:20,total:20},discovery:{phase:"complete",scanned:100,imported:100,target:100,
           qualified:moments.length,empty:86,stale:0,suppressedDismissed:dismissed?1:0,suppressedPublished:0,failures:0}}});
@@ -179,6 +181,7 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   await page.goto("/home");
   const shelf=page.getByRole("region",{name:"Your highlights"});
   await expect(shelf.locator(".highlight-card")).toHaveCount(1);
+  await expect(shelf.getByText(/Missed mating combination/)).toHaveCount(0);
   const featured=shelf.getByRole("link",{name:/vs ranked_0,/});
   const href=await featured.getAttribute("href");
   expect(href).toContain(ranked[0].gameId);
@@ -188,6 +191,7 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
   await expect(gallery.locator(".highlight-card")).toHaveCount(12);
+  await expect(gallery.getByText(/legacy_missed_mate/)).toHaveCount(0);
   await expect(gallery.getByRole("link").first()).toHaveAttribute("href",href!);
   await expect(gallery.getByRole("link").nth(1)).toHaveAttribute("href",new RegExp(ranked[1].gameId));
   await expect(page.getByRole("heading",{name:"Your highlights."})).toBeVisible();

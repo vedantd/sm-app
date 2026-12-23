@@ -1,4 +1,4 @@
-import type { Suggestion } from "./moments";
+import { isPositiveHighlight, type Suggestion } from "./moments";
 import type { Game } from "./api/v1";
 import type { ScanProgress, DiscoveryProgress } from "./moment-presentation";
 
@@ -56,7 +56,7 @@ export class MomentRecommendationCache {
   commit(owner:string, gameId:string|undefined, id:number, result:RecommendationResult) {
     const entry=this.owners.get(owner),scope=gameId ?? "all";
     if (!entry || entry.requests.get(scope)!==id) return;
-    const moments=result.moments.filter(m=>!this.isConsumed(owner,m.gameId,m.index));
+    const moments=result.moments.filter(m=>isPositiveHighlight(m) && !this.isConsumed(owner,m.gameId,m.index));
     entry.scopes.set(scope,{result:{...result,moments},unavailable:false,revision:++this.sequence});
     this.notify(owner);
   }
@@ -73,7 +73,7 @@ export class MomentRecommendationCache {
     for (const [scope,snapshot] of entry.scopes) {
       const result=snapshot.result;
       entry.scopes.set(scope,{...snapshot,revision:++this.sequence,result:result && {
-        ...result,moments:result.moments.filter(m=>!this.isConsumed(owner,m.gameId,m.index)),
+        ...result,moments:result.moments.filter(m=>isPositiveHighlight(m) && !this.isConsumed(owner,m.gameId,m.index)),
       }});
     }
     this.notify(owner);

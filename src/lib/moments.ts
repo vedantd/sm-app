@@ -4,10 +4,9 @@
  * evals computed by lib/engine.ts (see lib/use-moments.ts for the wiring).
  *
  * Tags follow common engine-review conventions (Lichess / chess.com style):
- * The active selection gates mirror the server: missed/found mate, major
- * turning points, material offers, standout moves and tempting alternatives.
- * Historical tags remain readable but weak generic mistakes and automatic
- * "punish" tags are no longer emitted. Results are ranked by decision quality.
+ * Automatic Highlights celebrate the played move: found mate, material
+ * offers and standout moves. Historical review tags remain readable, but
+ * never enter the quick or deep recommendation pool.
  */
 import { classifyMove, temptingCapture } from "./moment-quality";
 import { motifFor, type MomentMotif } from "./moment-presentation";
@@ -25,6 +24,10 @@ export type MomentTag =
   | "sacrifice"
   | "onlyMove"
   | "punish";
+export function isPositiveHighlight(item: { tag: string }): boolean {
+  return item.tag === "foundMate" || item.tag === "sacrifice" || item.tag === "onlyMove";
+}
+
 export type Suggestion = {
   index: number;
   tag: MomentTag;
@@ -105,24 +108,18 @@ const copy: Record<
 /** Same precision-first gate as the server; never fill a per-game quota. */
 export function shareable(
   tag: MomentTag, kind: string, mate: number | undefined, secondMate: number | undefined,
-  gap: number, drop: number, distractor: boolean,
+  gap: number, _drop: number, distractor: boolean,
 ): boolean {
   const tactical = tacticalKinds.includes(kind);
   switch (tag) {
     case "foundMate":
-    case "missedMate":
       return mate !== undefined && mate >= 2 && mate <= 3 &&
-        !(secondMate !== undefined && secondMate > 0 && secondMate <= 3) &&
-        (tag === "foundMate" || drop >= 22);
+        !(secondMate !== undefined && secondMate > 0 && secondMate <= 3);
     case "sacrifice":
       return gap >= 18;
     case "onlyMove":
       return (tactical && gap >= 18) || (distractor && gap >= 24) ||
         (kind === "recaptureChoice" && gap >= 35);
-    case "missedWin":
-    case "blunder":
-      return drop >= 35 && (tactical || (distractor && gap >= 24) ||
-        (kind === "recaptureChoice" && gap >= 35));
     default:
       return false;
   }
@@ -164,15 +161,9 @@ export function suggestMoments(
     const gap = top[1] ? winChance(best) - winChance(scoreOf(top[1])) : 0;
     let tag: MomentTag | undefined,
       impact = 0;
-    if (top[0]?.mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && !(playedMate !== undefined && playedMate > 0)) {
-      tag = "missedMate";
-      impact = 90 + drop;
-    } else if (top[0].mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedMate !== undefined && playedMate > 0 && playedMate <= 3) {
+    if (top[0].mate !== undefined && top[0].mate > 0 && top[0].mate <= 3 && playedMate !== undefined && playedMate > 0 && playedMate <= 3) {
       tag = "foundMate";
       impact = 80 + top[0].mate;
-    } else if (!engineMove && drop >= 25 && best >= -50 && playedScore < 250) {
-      tag = best >= 250 && playedScore <= 100 ? "missedWin" : "blunder";
-      impact = 45 + drop;
     } else if (engineMove && gap >= 22 && best >= -150 && best <= 400) {
       tag = "onlyMove";
       impact = 45 + gap;
@@ -223,7 +214,7 @@ type EpisodeCandidate = Suggestion & { kind: string; pv: string[]; playedBest: b
 /** Mirror the backend: link only evidence-backed setup and mating execution. */
 export function rankEpisodes(candidates: EpisodeCandidate[], moves: Moment[]): Suggestion[] {
   const groups: EpisodeCandidate[][] = [];
-  for (const candidate of [...candidates].sort((a,b)=>a.index-b.index)) {
+  for (const candidate of candidates.filter(isPositiveHighlight).sort((a,b)=>a.index-b.index)) {
     const target = candidate.tag === "foundMate" && candidate.playedBest
       ? groups.find(group => group.some(earlier => {
         const distance = candidate.index-earlier.index;
@@ -263,7 +254,7 @@ export function confirmMoment(
   previous?: Pick<Moment, "before" | "uci">,
 ) {
   const played = e.moves.find((x) => x.uci === m.uci);
-  if (!played || !e.moves.length) return false;
+  if (!isPositiveHighlight({tag}) || !played || !e.moves.length) return false;
   const quality = classifyMove(m.before, e.moves[0].uci, previous, e.moves[0].mate, e.moves[0].pv);
   if (quality.routine) return false;
   const best = scoreOf(e.moves[0]),
@@ -299,7 +290,7 @@ export function confirmMoment(
 
 /** Reclassify using deep evidence, requiring the same exact root solution. */
 export function confirmSuggestion(s: Suggestion, m: Moment, e: PositionEval, previous?: Moment): Suggestion | undefined {
-  if (!s.bestUci || e.moves[0]?.uci !== s.bestUci || !e.moves.some(x=>x.uci===m.uci)) return;
+  if (!isPositiveHighlight(s) || !s.bestUci || e.moves[0]?.uci !== s.bestUci || !e.moves.some(x=>x.uci===m.uci)) return;
   const local = previous ? [{...previous,index:0},{...m,index:1}] : [{...m,index:0}];
   const index = local.length-1;
   const deep = suggestMoments(local,m.color,Array.from({length:local.length+1},()=>({cp:0})),

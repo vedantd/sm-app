@@ -1,5 +1,6 @@
 """Cheap, deterministic scheduling policy. Never changes engine quality thresholds."""
 from dataclasses import dataclass
+from .moment_policy import positive_highlight
 
 RECENT_GAMES = 20
 ADAPTIVE_LIMIT = 100
@@ -28,12 +29,22 @@ def available(game, published):
     if not game.eligible:
         return []
     return [item for item in game.suggestions or []
-            if not item.get("dismissed") and (game.id, item["index"]) not in published]
+            if positive_highlight(item) and not item.get("dismissed") and (game.id, item["index"]) not in published]
+
+
+def current_scan(game, version):
+    if game.version == version:
+        return True
+    # V7 only narrows eligibility, so previously verified positive picks and
+    # empty V6 scans can be reused. Rescan games where a missed tactic won the
+    # V6 ranking, including dismissed ones, to recover displaced positives.
+    return (version == 7 and game.version == 6
+            and all(positive_highlight(item) for item in game.suggestions or []))
 
 
 def checked(game, version):
     """Final losses count as checked without spending Stockfish nodes."""
-    return not game.eligible or game.version == version
+    return not game.eligible or current_scan(game, version)
 
 
 def ranked_candidates(games, published, version):
@@ -44,7 +55,7 @@ def ranked_candidates(games, published, version):
     """
     candidates = []
     for game in games:
-        if game.version == version:
+        if current_scan(game, version):
             items = available(game, published)
             if items:
                 candidates.append((game.id, min(items, key=lambda i: (-i["impact"], i["index"]))))

@@ -135,7 +135,7 @@ SHARE_BAR = json.loads((Path(__file__).parent / "fixtures/moment_share_bar.json"
 @pytest.mark.parametrize("f", SHARE_BAR, ids=lambda f: f["name"])
 def test_shared_share_bar(f):
     assert shareable(f["tag"], f["kind"], f["mate"], f["secondMate"], f["gap"], f["drop"],
-                     f["distractor"]) == f["share"]
+                     f["distractor"]) == (f["share"] and f["tag"] in {"foundMate", "sacrifice", "onlyMove"})
 
 
 EPISODE = json.loads((Path(__file__).parent / "fixtures/moment_episodes.json").read_text())
@@ -166,8 +166,8 @@ def test_episode_rep_prefers_verified_setup_even_if_payoff_ranks_higher():
     # Acceptance of the material offer establishes the link even when the
     # opponent's actual reply was not Stockfish's best defensive PV.
     assert [r["index"] for r in rank_episodes([mate, setup], moves)] == [47]
-    # A nearby missed mating opportunity is a separate decision.
-    assert [r["index"] for r in rank_episodes([{**mate, "tag": "missedMate"}, setup], moves)] == [49, 47]
+    # A missed mating opportunity must not displace the played setup.
+    assert [r["index"] for r in rank_episodes([{**mate, "tag": "missedMate"}, setup], moves)] == [47]
     # Proximity alone (unrelated opponent response / no matching PV) is not a link.
     other = moves.copy()
     other[48] = chess.Move.from_uci("g2g4")
@@ -192,3 +192,14 @@ def test_new_motifs_require_strong_engine_evidence(kind):
     assert describe(board, best, [top, alt], top)["tag"] == (
         "sacrifice" if kind == "exchangeSacrifice" else "onlyMove"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", json.loads((Path(__file__).parent / "fixtures/moment_positive_recovery.json").read_text()), ids=lambda c: c["id"])
+async def test_real_engine_recovers_positive_highlight_previously_displaced_by_miss(case):
+    import os
+    binary = os.getenv("STOCKFISH_TEST_PATH", "/usr/games/stockfish")
+    if not Path(binary).is_file():
+        pytest.skip("requires Stockfish")
+    suggestions = await scan_game(binary, case["pgn"], case["side"])
+    assert [(s["index"], s["tag"]) for s in suggestions] == [(case["expectedIndex"], case["expectedTag"])]

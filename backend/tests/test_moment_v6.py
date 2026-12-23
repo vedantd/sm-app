@@ -22,7 +22,7 @@ def test_v6_shared(case):
         rows=case[field];lines=[evidence(board,r) for r in rows]
         actual=next(l for l in lines if l["pv"][0]==played)
         result=describe(board,played,lines[:2],actual)
-        assert (result or {}).get("tag")==expected
+        assert (result or {}).get("tag") == (expected if expected in {"foundMate", "sacrifice", "onlyMove"} else None)
         assert classify_move(board,lines[0]["pv"][0],mate=rows[0].get("mate"),pv=lines[0]["pv"]).kind==case["kind"]
         if result:
             piece=board.piece_type_at(lines[0]["pv"][0].from_square)

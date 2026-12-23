@@ -45,8 +45,7 @@ def test_mover_relative_mate_and_different_move():
         actual = {"pv": [alternatives[0]], "score": chess.engine.PovScore(chess.engine.Cp(0), color)}
         assert describe(board, move, [line], line)["tag"] == "foundMate"
         missed = describe(board, alternatives[0], [line], actual)
-        assert missed["tag"] == "missedMate" and missed["best"] > missed["played"]
-        assert "Q" not in missed["question"]
+        assert missed is None
 
 
 @pytest.mark.asyncio
@@ -182,12 +181,12 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
 
 
 def test_dismissal_survives_missing_and_returning_suggestions():
-    saved = [{"index": 2, "impact": 90, "dismissed": True}, {"index": 4, "impact": 80}]
-    absent = moments.carry_dismissals(saved, [{"index": 6, "impact": 99}])
-    assert moments.visible_suggestions(absent) == [{"index": 6, "impact": 99}]
-    returned = moments.carry_dismissals(absent, [{"index": 2, "impact": 95}, {"index": 4, "impact": 60}])
-    assert returned[0] == {"index": 2, "impact": 95, "dismissed": True}
-    assert moments.visible_suggestions(returned) == [{"index": 4, "impact": 60}]
+    saved = [{"index": 2, "impact": 90, "tag": "onlyMove", "dismissed": True}, {"index": 4, "impact": 80, "tag": "onlyMove"}]
+    absent = moments.carry_dismissals(saved, [{"index": 6, "impact": 99, "tag": "onlyMove"}])
+    assert moments.visible_suggestions(absent) == [{"index": 6, "impact": 99, "tag": "onlyMove"}]
+    returned = moments.carry_dismissals(absent, [{"index": 2, "impact": 95, "tag": "onlyMove"}, {"index": 4, "impact": 60, "tag": "onlyMove"}])
+    assert returned[0] == {"index": 2, "impact": 95, "tag": "onlyMove", "dismissed": True}
+    assert moments.visible_suggestions(returned) == [{"index": 4, "impact": 60, "tag": "onlyMove"}]
     assert moments.visible_suggestions(moments.carry_dismissals(saved, [])) == []
 
 
@@ -470,10 +469,10 @@ async def test_home_and_history_share_global_rank_and_never_recommend_losses(app
                 ids.append(str(game.id))
                 if i == 5:  # unscanned black-side loss: no background engine job needed
                     continue
-                impact = {0: 999, 1: 50, 2: 60, 3: 70, 22: 95}.get(i)
-                db.add(GameMomentScan(game_id=game.id, version=moments.VERSION, scanned_at=start,
+                impact = {0: 999, 1: 50, 2: 60, 3: 70, 4: 999, 6: 999, 22: 95}.get(i)
+                db.add(GameMomentScan(game_id=game.id, version=6 if i in (1, 4, 7) else moments.VERSION, scanned_at=start,
                     suggestions=[{"index": 1 if side == "b" else 0, "impact": impact,
-                                  "tag":"sacrifice", "side":side, "fen":chess.Board().fen(),
+                                  "tag":"missedMate" if i in (4, 6) else "sacrifice", "side":side, "fen":chess.Board().fen(),
                                   "moveNumber":1, "playedSan":"e5" if side == "b" else "e4",
                                   "reason":"Fixture", "question":"Find the move.", "note":""}] if impact else []))
             handle = await db.scalar(select(ChessHandle).where(ChessHandle.user_id == uid))
@@ -488,11 +487,16 @@ async def test_home_and_history_share_global_rank_and_never_recommend_losses(app
         assert home["moments"][0]["historical"]
         assert home["moments"][0]["outcome"] == "win"
         assert home["moments"][2]["outcome"] == "draw"
-        assert home["scanProgress"] == {"scanned":20,"total":20}
+        assert home["scanProgress"] == {"scanned":19,"total":20}
         assert history["discovery"]["excludedResult"] == 2
-        assert history["discovery"]["scanned"] == 25
-        assert history["discovery"]["phase"] == "complete"
-        for i in (0, 5):
+        assert history["discovery"]["scanned"] == 24
+        assert history["discovery"]["stale"] == 1
+        assert history["discovery"]["phase"] == "recent"
+        for i in (0, 4, 5, 6):
             assert not (await a.get("/api/v1/moments", params={"gameId":ids[i]})).json()["moments"]
         library = (await a.get("/api/v1/games")).json()["games"]
         assert {ids[0], ids[5]} <= {g["id"] for g in library}
+
+        async with app.state.sessions() as db:
+            games, _, _, window = await moments.discovery_state(db, uid, app.state.config)
+            assert moments.pending_for(games, window, "chesscom") == [uuid.UUID(ids[4])]

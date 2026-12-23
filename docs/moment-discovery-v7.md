@@ -12,13 +12,26 @@ It does not force a suggestion, lower the acceptance threshold, or run Maia.
 | History | Continue toward the latest 500 verified games (or archive exhaustion) | Lowest |
 | Maintenance | Refresh latest games every six hours; reuse current-version scan rows | Highest when due |
 
-Home keeps at most five games, one confirmed moment per game. When fewer
-than three recent games qualify, older confirmed games can fill remaining
-space, explicitly labeled earlier games. When three or more recent games
-qualify, older games do not displace them. Games → Worth sharing includes
-every qualifying game in the discovery window, not just Home's five.
-Missing, dismissed, published, trivial and failed analyses are not treated
-as shareable moments. Empty completed scans are cached.
+Home features one board, with the full Highlights gallery using the same
+quality-first ordering and recency as a tie-break. Losing games are skipped
+before scanning. Missing, dismissed, published, trivial and failed analyses
+are not treated as shareable moments. Empty completed scans are cached.
+
+### Positive-only automatic Highlights (scanner version 7)
+
+Only found mates, confirmed sacrifices and standout played moves qualify.
+Missed mates, missed wins, blunders and other historical review tags are
+excluded before quick candidates compete for confirmation, again after
+confirmation, and in every recommendation read and notification. Manual
+sharing remains unrestricted by moment tags or game result.
+
+The change narrows eligibility without lowering any tactical quality gate.
+V6 positive and empty scans remain compatible; V6 scans containing a missed
+tactic are immediately hidden and become pending work, retaining dismissed
+indices when replaced. Existing worker priority and batch limits apply.
+This targeted catch-up avoids rescanning every historical game; it may not
+recover a positive candidate from a formerly empty scan until a future full
+scanner revision. No schema migration is needed.
 
 ## Durability and resource controls
 
@@ -85,5 +98,17 @@ retries. The queue deliberately drains older history over days rather
 than scaling resources to complete it in a six-hour signup burst.
 
 Migration 0019 preserves existing scan rows and wakes linked accounts.
-The engine cache version stays at V6. Runtime flags permit a history-only
-pause or an entire-background pause without deleting completed work.
+The discovery-only rollout kept the engine cache at V6. The positive-only
+policy subsequently advances it to V7 with the selective compatibility
+described above. Runtime flags permit a history-only pause or an
+entire-background pause without deleting completed work.
+
+### Positive-only replay validation
+
+Replayed all 71 previously recommended wins/draws from the frozen 600-game
+Lichess holdout, using the same Stockfish node limits. All 50 previous
+positive highlights remained at exactly the same ply. Of 21 previous
+negative recommendations, two produced a verified replacement positive
+(one mating combination and one standout move); the other 19 returned
+nothing. Zero misses were recommended. This targeted positive-set replay
+is not a new estimate of overall recommendation density or live latency.

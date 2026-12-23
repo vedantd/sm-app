@@ -306,7 +306,7 @@ async def test_moment_alert_opt_in_and_cooldown(push_app):
             await db.flush()
             gid = game.id
             db.add(GameMomentScan(game_id=gid, version=moments.VERSION, scanned_at=auth.now(),
-                                  suggestions=[{"index":2,"impact":90}]))
+                                  suggestions=[{"index":2,"impact":90,"tag":"onlyMove"}]))
             await db.commit()
         claim=(uid, "chesscom", "alice", lease)
         async def alert():
@@ -320,7 +320,12 @@ async def test_moment_alert_opt_in_and_cooldown(push_app):
         async with push_app.state.sessions() as db:
             assert (await db.get(Preference, uid)).moment_alerted_at is None
             scan = await db.get(GameMomentScan, gid)
-            scan.suggestions = [{"index": 4, "impact": 95}]
+            scan.suggestions = [{"index": 4, "impact": 195, "tag":"missedMate"}]
+            await db.commit()
+        assert not await alert()
+        async with push_app.state.sessions() as db:
+            scan = await db.get(GameMomentScan, gid)
+            scan.suggestions = [{"index": 4, "impact": 95, "tag":"onlyMove"}]
             await db.commit()
         assert await alert()
         assert not await alert()

@@ -168,7 +168,7 @@ const shareBar = JSON.parse(readFileSync("backend/tests/fixtures/moment_share_ba
 for (const f of shareBar) {
   test("shared share bar: " + f.name, () => {
     assert.equal(shareable(f.tag,f.kind,f.mate ?? undefined,f.secondMate ?? undefined,
-      f.gap,f.drop,f.distractor),f.share);
+      f.gap,f.drop,f.distractor),f.share && ["foundMate","sacrifice","onlyMove"].includes(f.tag));
   });
 }
 
@@ -192,7 +192,7 @@ test("episode ranking links an accepted offer to its payoff, not unrelated nearb
   const mate={index:49,tag:"foundMate" as const,kind:"mate",impact:94,pv:["g7e5"],
     playedBest:true,question:"",note:"",best:9997,played:9997};
   assert.deepEqual(rankEpisodes([mate,setup],moves).map(s=>s.index),[47]);
-  assert.deepEqual(rankEpisodes([{...mate,tag:"missedMate"},setup],moves).map(s=>s.index),[49,47]);
+  assert.deepEqual(rankEpisodes([{...mate,tag:"missedMate"},setup],moves).map(s=>s.index),[47]);
   const other=moves.map(m=>m.index===48?{...m,to:"g4" as const}:m);
   assert.deepEqual(rankEpisodes([mate,setup],other).map(s=>s.index),[49,47]);
   const fork={...setup,tag:"onlyMove" as const,kind:"quietFork",pv:moves.slice(47,50).map(m=>m.uci)};
@@ -243,7 +243,7 @@ for (const f of v6Fixtures) {
     const [m]=moves;
     assert.equal(classifyMove(f.fen,f.top[0].uci,undefined,f.top[0].mate,f.top[0].pv).kind,f.kind);
     const [result]=suggestMoments(moves,m.color,flat(moves.length),new Map([[0,f.top]]));
-    assert.equal(result?.tag??null,f.expected);
+    assert.equal(result?.tag??null,f.expected && ["foundMate","sacrifice","onlyMove"].includes(f.expected) ? f.expected : null);
     if (f.deep && result) {
       const full={engine:"test",depth:16,best:f.deep[0].uci,moves:f.deep};
       const deep=confirmSuggestion(result,m,full);
@@ -337,4 +337,15 @@ test("recommendation cache consumes all scopes immediately and masks late polls"
   const afterLogout=cache.begin("a");
   cache.clear("a");cache.commit("a",undefined,afterLogout,data);
   assert.equal(cache.get("a"),undefined);
+});
+
+test("legacy missed tactics cannot enter recommendation cache or deep confirmation",()=>{
+  const cache=new MomentRecommendationCache();
+  const missed:RecommendedMoment={index:4,tag:"missedMate",impact:195,question:"Find mate",note:"",best:9998,played:0,
+    gameId:"g",fen:start,side:"w",opponent:"opponent",moveNumber:3,playedSan:"Nf3",provider:"chesscom",finishedAt:null,reason:""};
+  const positive={...missed,tag:"sacrifice" as const,impact:80,gameId:"other"};
+  for (const scope of [undefined,"history","g"]) {
+    cache.commit("owner",scope,cache.begin("owner",scope),{ready:true,moments:[missed,positive]});
+    assert.deepEqual(cache.get("owner",scope)?.result?.moments,[positive]);
+  }
 });

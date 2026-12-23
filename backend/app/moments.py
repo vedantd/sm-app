@@ -17,8 +17,9 @@ from .games import PLAYED, game_view
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
 from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES,
-                               GameState, checked, ranked_candidates, plan_window)
+                               GameState, checked, current_scan, ranked_candidates, plan_window)
 from .moment_clock import enrich_clock_source
+from .moment_policy import positive_highlight
 from .providers import chesscom_import, lichess_import
 
 router = APIRouter()
@@ -330,7 +331,7 @@ async def run_refresher(sessions, config, health):
 
 
 def visible_suggestions(suggestions):
-    return [item for item in suggestions if not item.get("dismissed")]
+    return [item for item in suggestions if positive_highlight(item) and not item.get("dismissed")]
 
 
 def carry_dismissals(previous, fresh):
@@ -349,7 +350,7 @@ def owner_games(uid):
         .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
               (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
         .join(GameMomentScan, GameMomentScan.game_id == Game.id)
-        .where(Game.owner_id == uid, Game.hidden_at.is_(None), Game.source_verified.is_(True), GameMomentScan.version == VERSION)
+        .where(Game.owner_id == uid, Game.hidden_at.is_(None), Game.source_verified.is_(True), GameMomentScan.version.in_([6, 7] if VERSION == 7 else [VERSION]))
     )
 
 
@@ -386,7 +387,7 @@ async def list_moments(request: Request, gameId: UUID | None = None,
                            "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None,
                            "outcome": "draw" if game.result == "1/2-1/2" else "win",
                            **({"historical": gid not in recent_ids} if not gameId else {})})
-    current = [g for g in games if g.eligible and g.version == VERSION]
+    current = [g for g in games if g.eligible and current_scan(g, VERSION)]
     covered = [g for g in games if checked(g, VERSION)]
     result = {"ready": bool(covered), "moments": highlights}
     if not gameId:
@@ -400,7 +401,7 @@ async def list_moments(request: Request, gameId: UUID | None = None,
             "phase": phase, "scanned": len(covered), "imported": len(games), "target": window.target,
             "qualified": len(game_candidates), "empty": sum(not g.suggestions for g in current),
             "excludedResult": sum(not g.eligible for g in games),
-            "stale": sum(g.eligible and g.version is not None and g.version != VERSION for g in games),
+            "stale": sum(g.eligible and g.version is not None and not current_scan(g, VERSION) for g in games),
             "suppressedDismissed": sum(bool(i.get("dismissed")) for g in current for i in g.suggestions or []),
             "suppressedPublished": sum((g.id, i["index"]) in published and not i.get("dismissed")
                                        for g in current for i in g.suggestions or []),

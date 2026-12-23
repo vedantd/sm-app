@@ -14,8 +14,9 @@ import chess.pgn
 from .engine_health import ENGINE_ERRORS, open_engine
 from .moment_quality import classify_move, tempting_capture, exchange_gain, captures_on
 from .moment_clock import clock_boosts
+from .moment_policy import positive_highlight
 
-VERSION = 6
+VERSION = 7
 MAX_PLIES = 160
 QUICK_NODES = 12_000
 CONFIRM_NODES = 120_000
@@ -39,20 +40,16 @@ def shareable(tag, kind, mate, second_mate, gap, drop, distractor):
     not a measured human solve probability or a target number of suggestions.
     """
     tactical = kind in TACTICAL_KINDS
-    if tag in {"foundMate", "missedMate"}:
+    if tag == "foundMate":
         # The setup is the puzzle, not the last automatic check. Avoid boards
         # with several equally short mating alternatives.
         return (mate is not None and 2 <= mate <= 3
-                and not (second_mate is not None and 0 < second_mate <= 3)
-                and (tag == "foundMate" or drop >= 22))
+                and not (second_mate is not None and 0 < second_mate <= 3))
     if tag == "sacrifice":
         return gap >= 18
     if tag == "onlyMove":
         return ((tactical and gap >= 18) or (distractor and gap >= 24)
                 or (kind == "recaptureChoice" and gap >= 35))
-    if tag in {"missedWin", "blunder"}:
-        return drop >= 35 and (tactical or (distractor and gap >= 24)
-                               or (kind == "recaptureChoice" and gap >= 35))
     return False
 
 
@@ -83,18 +80,12 @@ def describe(board, played, lines, played_line, *, allow_partial=False):
     gap = chance(b) - chance(second)
     san, best_san = board.san(played), board.san(best)
     tag = None
-    if mate is not None and 0 < mate <= 3 and (actual_mate is None or actual_mate <= 0):
-        tag, rank = "missedMate", 90 + drop
-        reason = f"{best_san} starts a mate in {mate}; {san} misses that forced mate."
-        question = "Can you find the forced mate?"
-    elif mate is not None and 0 < mate <= 3 and actual_mate is not None and 0 < actual_mate <= 3:
+    # Celebrate the played move, not the engine's unplayed alternative.
+    # This gate runs in both passes, before the confirmation shortlist.
+    if mate is not None and 0 < mate <= 3 and actual_mate is not None and 0 < actual_mate <= 3:
         tag, rank = "foundMate", 80 + mate
         reason = f"You found a move leading to mate in {actual_mate}. See if friends spot it too."
         question = "How would you finish this?"
-    elif drop >= 25 and b >= -50 and a < 250 and best != played:
-        tag, rank = "missedWin" if b >= 250 and a <= 100 else "blunder", 45 + drop
-        reason = f"{best_san} keeps a much better position than {san} in the engine's search."
-        question = "What would you have played here?"
     elif best == played and gap >= 22 and -150 <= b <= 400:
         tag, rank = "onlyMove", 45 + gap
         reason = f"{san} is far ahead of the next option in this search. A tough decision worth comparing."
@@ -169,10 +160,10 @@ def rank_episodes(candidates, moves):
     Link only actual played, engine-backed setups to a later found mate.
     Either the confirmed PV contains the played continuation or the very next
     opponent move accepts the offered piece. Never group merely by proximity,
-    never hide a missed tactic, and never promote rejected positions.
+    never promote rejected positions or missed tactics.
     """
     groups = []
-    for candidate in sorted(candidates, key=lambda item: item["index"]):
+    for candidate in sorted(filter(positive_highlight, candidates), key=lambda item: item["index"]):
         target = None
         if candidate["tag"] == "foundMate" and candidate["bestSan"] == candidate["playedSan"]:
             for group in groups:
@@ -294,14 +285,14 @@ async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, time
             for i, move in enumerate(moves):
                 if board.turn == (side == "w") and board.legal_moves.count() > 1:
                     result = await assess(engine, board, move, QUICK_NODES)
-                    if result:
+                    if result and positive_highlight(result):
                         candidates.append((round(result["impact"] + bonuses[i], 1), i, board.copy(), move, result["_pv"][0]))
                 board.push(move)
             confirmed = []
             positions = {}
             for _, i, pos, move, quick_best in shortlist(candidates):
                 result = await assess(engine, pos, move, CONFIRM_NODES)
-                if not result or result["_pv"][0] != quick_best:
+                if not result or not positive_highlight(result) or result["_pv"][0] != quick_best:
                     continue
                 confirmed.append({**result, "index": i, "fen": pos.fen(), "side": side,
                                   "impact": round(result["impact"] + bonuses[i], 1),
