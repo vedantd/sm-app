@@ -1492,6 +1492,11 @@ button.results-search { margin:0; width:min(100%,290px); }
 .highlight-card { position:relative; min-width:0; padding:12px; border:1.5px solid #8eac39; border-radius:16px; background:#f2fad7; }
 .highlight-card-link { display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); align-items:center; gap:12px; text-decoration:none; }
 .highlight-card-board { display:block; width:100%; max-width:240px; aspect-ratio:1; height:auto; border-radius:9px; }
+/* The preview is a decorative mini-board, not a second interactive surface. */
+.highlight-preview { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); grid-template-rows:repeat(8,minmax(0,1fr)); overflow:hidden; border:2px solid var(--ink); }
+.highlight-preview-square { position:relative; min-width:0; }
+.highlight-preview-piece { position:absolute; inset:7%; pointer-events:none; }
+.highlight-preview-last { background:#d4ff45; }
 .highlight-card-info { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:18px 8px 0 0; }
 .highlight-card-info strong { font-size:clamp(17px, 2.3vw, 23px); line-height:1.12; font-weight:900; letter-spacing:-.025em; overflow-wrap:anywhere; }
 .highlight-card-opponent { font-size:13px; font-weight:700; overflow-wrap:anywhere; }

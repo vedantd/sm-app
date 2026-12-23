@@ -73,3 +73,17 @@ export function boardSlides(previousFen: string, nextFen: string, replayPosition
     ...second.map(move => ({...move, delay: 85})),
   ];
 }
+
+/** Replay only the owner's recorded legal move, never an engine alternative. */
+export function highlightReplay(fen: string, side: "w" | "b", playedSan: string) {
+  try {
+    const chess = new Chess(fen);
+    if (chess.turn() !== side || !playedSan) return null;
+    const move = chess.move(playedSan);
+    const slides = pieceSlides(fen, move.after);
+    if (!slides.length) return null;
+    return {fen: move.after, from: move.from, to: move.to, slides};
+  } catch {
+    return null;
+  }
+}

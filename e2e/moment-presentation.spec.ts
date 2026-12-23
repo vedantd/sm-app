@@ -20,6 +20,18 @@ const highlight={gameId:game.id,index:episode.expectedIndex,fen,side:"b",moveNum
 for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
   test(`confirmed moments: discovery and dismissal at ${viewport.width}px`,async({page})=>{
     await page.setViewportSize(viewport);
+    await page.emulateMedia({reducedMotion:viewport.width===390 ? "reduce" : "no-preference"});
+    await page.addInitScript(()=>{
+      const animate=Element.prototype.animate;
+      Element.prototype.animate=function(frames,options){
+        if(this.hasAttribute("data-board-piece") && this.closest(".highlight-preview")){
+          const moves=JSON.parse(document.documentElement.dataset.highlightMotion || "[]");
+          moves.push(this.parentElement?.getAttribute("data-square"));
+          document.documentElement.dataset.highlightMotion=JSON.stringify(moves);
+        }
+        return animate.call(this,frames,options);
+      };
+    });
     let phase:"scanning"|"complete"|"unavailable"="scanning";
     let dismissed=false;
     const errors:string[]=[];
@@ -54,6 +66,15 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(shelf.locator(".moment-discovery-share svg")).toBeVisible();
     await expect(shelf.getByText("Review & share →",{exact:true})).toHaveCount(0);
     await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}`);
+    const preview=shelf.locator(".highlight-preview");
+    await preview.scrollIntoViewIfNeeded();
+    await expect(preview).toHaveAttribute("data-preview-state","played");
+    await expect(preview.locator('[data-square="e8"] [data-board-piece]')).toHaveCount(0);
+    await expect(preview.locator('[data-square="e5"] [data-board-piece]')).toHaveCount(1);
+    await expect(preview.locator(".highlight-preview-last")).toHaveCount(2);
+    expect(await page.evaluate(()=>JSON.parse(document.documentElement.dataset.highlightMotion || "[]")))
+      .toEqual(viewport.width===390 ? [] : ["e8"]);
+    await expect(preview.locator("button")).toHaveCount(0);
     await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
     await expect(page.getByRole("region",{name:"Suggested moments"}).getByText("Exchange sacrifice",{exact:true})).toBeVisible();
     await expect(page.getByRole("button",{name:"Use this position"})).toBeEnabled();

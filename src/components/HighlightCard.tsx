@@ -1,6 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
-import { boardSvg } from "@/lib/board-svg";
+import { HighlightPreview } from "./HighlightPreview";
 import type { RecommendedMoment } from "@/lib/use-recommended-moments";
 import { momentPresentation } from "@/lib/moment-presentation";
 import { formatWhen } from "@/lib/when";
@@ -14,13 +13,12 @@ export function HighlightCard({moment: m, onDismiss, busy = false}: {
   return <article className="highlight-card">
     <Link href={"/create/moment/" + m.gameId + "?ply=" + m.index}
       prefetch={false} className="highlight-card-link"
-      aria-label={"Review and share: " + presentation.label + " vs " + m.opponent + ", move " + m.moveNumber}>
-      <Image className="highlight-card-board" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(boardSvg(m.fen, m.side))}
-        width={240} height={240} unoptimized alt="" />
+      aria-label={"Review and share: " + presentation.label + " vs " + m.opponent + ", move " + m.moveNumber + ", played " + m.playedSan}>
+      <HighlightPreview key={m.fen + m.side + m.playedSan} fen={m.fen} side={m.side} playedSan={m.playedSan}/>
       <span className="highlight-card-info">
         <strong>{presentation.label}</strong>
         <span className="highlight-card-opponent">vs {m.opponent}</span>
-        <span className="highlight-card-meta">Move {m.moveNumber}{m.outcome && " · " + (m.outcome === "win" ? "Won" : "Draw")}</span>
+        <span className="highlight-card-meta">Move {m.moveNumber} · {m.playedSan}{m.outcome && " · " + (m.outcome === "win" ? "Won" : "Draw")}</span>
         {m.historical && <span className="highlight-card-meta">Earlier game{m.finishedAt ? " · " + formatWhen(m.finishedAt) : ""}</span>}
         <span className="moment-discovery-share" title="Review and share"><UiIcon name="share" width="20" height="20"/></span>
       </span>

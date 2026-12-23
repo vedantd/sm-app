@@ -1,3 +1,4 @@
+import { highlightReplay } from "../src/lib/board-motion";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { Chess } from "chess.js";
@@ -348,4 +349,27 @@ test("legacy missed tactics cannot enter recommendation cache or deep confirmati
     cache.commit("owner",scope,cache.begin("owner",scope),{ready:true,moments:[missed,positive]});
     assert.deepEqual(cache.get("owner",scope)?.result?.moments,[positive]);
   }
+});
+
+test("highlight replays only the move actually played, including black exchange sacrifices", () => {
+  const position = JSON.parse(readFileSync("backend/tests/fixtures/moment_episodes.json", "utf8"));
+  const chess = new Chess(position.start);
+  for (const uci of position.moves.slice(0, position.expectedIndex)) chess.move(uci);
+  const fen = chess.fen();
+  const move = chess.move("Rxe5");
+  const replay = highlightReplay(fen, "b", "Rxe5");
+  assert.deepEqual(replay, {fen: move.after, from: "e8", to: "e5", slides: [{from:"e8", to:"e5"}]});
+  assert.equal(highlightReplay(fen, "w", "Rxe5"), null);
+  assert.equal(highlightReplay(fen, "b", "Qh9"), null);
+  const after = new Chess(replay!.fen);
+  assert.equal(after.get("e8"), undefined);
+  assert.deepEqual(after.get("e5"), {type:"r", color:"b"});
+});
+
+test("highlight replays quiet moves, castling and promotion without guessing", () => {
+  const castle = highlightReplay("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "w", "O-O");
+  assert.deepEqual(castle?.slides, [{from:"e1",to:"g1"},{from:"h1",to:"f1"}]);
+  const promotion = highlightReplay("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "w", "a8=Q+");
+  assert.equal(new Chess(promotion!.fen).get("a8")?.type, "q");
+  assert.deepEqual(highlightReplay(start, "w", "Nf3")?.slides, [{from:"g1",to:"f3"}]);
 });
