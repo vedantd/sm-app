@@ -262,3 +262,79 @@ test("truncated intermezzo earns a confirmation slot but cannot publish",()=>{
   assert.equal(confirmSuggestion(quick,m,{engine:"test",depth:16,best:short[0].uci,moves:short}),undefined);
   assert.equal(confirmSuggestion(quick,m,{engine:"test",depth:16,best:f.top[0].uci,moves:f.top})?.tag,"onlyMove");
 });
+
+import { discoveryStatus, motifFor, momentPresentation } from "../src/lib/moment-presentation";
+import { MomentRecommendationCache, type RecommendedMoment } from "../src/lib/moment-recommendation-cache";
+import { verifyQuickMoment } from "../src/lib/moment-confirmation";
+
+test("discovery never mistakes pending or unavailable scans for completed empty scans",()=>{
+  assert.equal(discoveryStatus(undefined,true,false),"loading");
+  assert.equal(discoveryStatus({scanned:0,total:0},false,false),"waiting");
+  assert.equal(discoveryStatus({scanned:0,total:20},false,false),"scanning");
+  assert.equal(discoveryStatus({scanned:19,total:20},false,false),"scanning");
+  assert.equal(discoveryStatus({scanned:20,total:20},false,false),"complete");
+  assert.equal(discoveryStatus({scanned:20,total:20},false,true),"unavailable");
+});
+
+test("owner-facing motifs use actual best-piece identity and safe legacy fallbacks",()=>{
+  assert.equal(motifFor("quietFork","n"),"knightFork");
+  assert.equal(motifFor("checkFork","b"),"bishopFork");
+  assert.equal(motifFor("provisionalIntermezzo"),undefined);
+  assert.equal(momentPresentation({tag:"sacrifice",motif:"exchangeSacrifice"}).label,"Exchange sacrifice");
+  assert.equal(momentPresentation({tag:"missedWin",motif:"knightFork"}).label,"Missed knight fork");
+  assert.equal(momentPresentation({tag:"onlyMove"}).label,"Standout move");
+  const moves=lineMoments(episode.start,episode.moves);
+  const tops=new Map(episode.quick.map(q=>[q.index,q.top]));
+  const [quick]=suggestMoments(moves,episode.side,flat(moves.length),tops);
+  assert.equal(quick.motif,"exchangeSacrifice");
+  const m=moves[quick.index];
+  assert.equal(confirmSuggestion(quick,m,{engine:"test",depth:16,best:m.uci,moves:tops.get(m.index)!},moves[m.index-1])?.motif,"exchangeSacrifice");
+});
+
+test("fallback exposes only deep-verified candidates and distinguishes failure",async()=>{
+  const f=v6Fixtures.find(x=>x.kind==="intermezzo")!;
+  const moves=lineMoments(f.fen,[f.played]), m=moves[0];
+  const short=[{...f.top[0],pv:f.top[0].pv!.slice(0,2)},f.top[1]];
+  const [quick]=suggestMoments(moves,m.color,flat(moves.length),new Map([[0,short]]));
+  const evidence=(top:MoveEval[])=>({engine:"test",depth:16,best:top[0].uci,moves:top});
+  assert.deepEqual(await verifyQuickMoment(undefined,moves,async()=>{throw Error("unexpected search")}),{suggestions:[]});
+  assert.deepEqual(await verifyQuickMoment(quick,moves,async()=>evidence(short)),{suggestions:[]});
+  assert.deepEqual(await verifyQuickMoment(quick,moves,async()=>evidence([f.top[1],f.top[0]])),{suggestions:[]});
+  assert.deepEqual(await verifyQuickMoment(quick,moves,async()=>{throw Error("engine unavailable")}),{suggestions:[],verificationFailed:true});
+  const verified=await verifyQuickMoment(quick,moves,async()=>evidence(f.top));
+  assert.equal(verified.suggestions[0]?.motif,"intermezzo");
+});
+
+test("recommendation cache consumes all scopes immediately and masks late polls",()=>{
+  const cache=new MomentRecommendationCache();
+  const highlight:RecommendedMoment={index:4,tag:"onlyMove",impact:75,question:"What would you play?",note:"",best:200,played:200,
+    gameId:"g",fen:start,side:"w",opponent:"opponent",moveNumber:3,playedSan:"Nf3",provider:"chesscom",finishedAt:null,reason:""};
+  const other={...highlight,gameId:"other"};
+  const data={ready:true,moments:[highlight,other],scanProgress:{scanned:20,total:20}};
+  const commit=(owner:string,gameId?:string)=>cache.commit(owner,gameId,cache.begin(owner,gameId),gameId?{ready:true,moments:[highlight]}:data);
+  commit("a");commit("a","g");commit("b");
+  let notified=0,invalidated=0;
+  cache.subscribe("a",()=>notified++);cache.onInvalidate("a",()=>invalidated++);
+  const pending=cache.begin("a");
+  cache.consume("a","g",4);
+  assert.equal(notified,1);assert.equal(invalidated,1);
+  assert.deepEqual(cache.get("a")?.result?.moments,[other]);
+  assert.deepEqual(cache.get("a","g")?.result?.moments,[]);
+  assert.equal(cache.get("b")?.result?.moments.length,2);
+  cache.commit("a",undefined,pending,data);
+  assert.deepEqual(cache.get("a")?.result?.moments,[other]);
+  const old=cache.begin("a"),next=cache.begin("a");
+  cache.commit("a",undefined,next,{...data,moments:[]});
+  cache.commit("a",undefined,old,data);
+  assert.deepEqual(cache.get("a")?.result?.moments,[]);
+  cache.fail("a",undefined,cache.begin("a"));
+  assert.equal(cache.get("a")?.unavailable,true);
+  assert.deepEqual(cache.get("a")?.result?.scanProgress,data.scanProgress);
+  const stale=cache.begin("a");
+  cache.refreshOwner("a");cache.commit("a",undefined,stale,data);
+  assert.equal(cache.get("a"),undefined);
+  commit("a");assert.deepEqual(cache.get("a")?.result?.moments,[other]);
+  const afterLogout=cache.begin("a");
+  cache.clear("a");cache.commit("a",undefined,afterLogout,data);
+  assert.equal(cache.get("a"),undefined);
+});

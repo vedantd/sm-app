@@ -36,6 +36,7 @@ import {
   type Bootstrap,
 } from "./api/compat";
 import { disablePush, registerWorker, setBadge, syncPush } from "./push";
+import { momentRecommendationCache } from "./moment-recommendation-cache";
 
 const ACTIVE = "samemove-demo-session";
 /** sessionStorage key for the friend or group a new position should be sent to. */
@@ -120,6 +121,7 @@ function useSocialApp() {
       applySession(v as Bootstrap);
       const w = (v as Bootstrap).workspace;
       if (currentId.current !== id) {
+        if (currentId.current) momentRecommendationCache.clear(currentId.current);
         currentId.current = id;
         draftQueue.current = Promise.resolve();
         draftPending.current = 0;
@@ -267,6 +269,7 @@ function useSocialApp() {
     ): Promise<T> => {
       ++seq.current;
       const requestPath = pathRef.current;
+      const requestOwner = currentId.current;
       if (v1Mode) {
         if (action === "logout" || action === "logoutAll")
           await disablePush().catch(() => undefined);
@@ -294,7 +297,13 @@ function useSocialApp() {
               ?.replies || [],
             key,
           );
-          if (action === "publish") publishReceipt.current = null;
+          if (action === "publish") {
+            publishReceipt.current = null;
+            const draft = input.draft as Draft;
+            if (requestOwner === currentId.current) momentRecommendationCache.consume(requestOwner,draft.game.id,draft.plyIndex);
+          }
+          if (action === "profile" && requestOwner === currentId.current &&
+              ("chesscom" in input || "lichess" in input)) momentRecommendationCache.refreshOwner(requestOwner);
           await refresh();
           return (result ?? true) as T;
         } catch (e) {

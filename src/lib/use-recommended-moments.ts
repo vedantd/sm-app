@@ -1,58 +1,51 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { v1Mode, v1Request } from "./api/compat";
-import type { Suggestion } from "./moments";
+import { momentRecommendationCache as cache, type RecommendationResult, type RecommendedMoment } from "./moment-recommendation-cache";
+export type { RecommendedMoment } from "./moment-recommendation-cache";
 
-export type RecommendedMoment = Suggestion & {
-  gameId: string;
-  fen: string;
-  opponent: string;
-  side: "w" | "b";
-  moveNumber: number;
-  playedSan: string;
-  provider: "chesscom" | "lichess";
-  finishedAt: number | null;
-  reason: string;
-};
-type Result = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: { scanned: number; total: number } };
+const serverSnapshot=()=>undefined;
 
 export function useRecommendedMoments(owner?: string, gameId?: string) {
-  const key = owner ? owner + ":" + (gameId ?? "all") : "";
-  const [state, setState] = useState<{ key: string; result: Result }>();
-  const [revision, setRevision] = useState(0);
+  const subscribe=useCallback((listener:()=>void)=>owner ? cache.subscribe(owner,listener) : ()=>{},[owner]);
+  const snapshot=useSyncExternalStore(subscribe,useCallback(()=>owner ? cache.get(owner,gameId) : undefined,[owner,gameId]),serverSnapshot);
   useEffect(() => {
-    if (!v1Mode || !key) return;
-    let active = true;
+    if (!v1Mode || !owner) return;
+    let active = true, pending=false;
     let controller: AbortController | undefined;
     const load = async () => {
-      if (controller || document.visibilityState === "hidden") return;
+      if (!active || document.visibilityState === "hidden") return;
+      if (controller) {pending=true;return;}
       controller = new AbortController();
+      const request=cache.begin(owner,gameId);
       try {
-        const result = await v1Request<Result>("/moments" + (gameId ? "?gameId=" + encodeURIComponent(gameId) : ""), "GET", undefined, undefined, controller.signal);
-        if (active) setState({ key, result });
+        const result = await v1Request<RecommendationResult>("/moments" + (gameId ? "?gameId=" + encodeURIComponent(gameId) : ""), "GET", undefined, undefined, controller.signal);
+        if (active) cache.commit(owner,gameId,request,result);
       } catch {
-        // Rolling deploy, disabled service, or network failure: manual picker
-        // and ordinary Inbox must work even without recommendation data.
-        if (active) setState(old => old?.key === key ? old : { key, result: { ready: false, moments: [] } });
+        // Preserve manual picking and distinguish an outage from an empty scan.
+        if (active) cache.fail(owner,gameId,request);
       } finally {
         controller = undefined;
+        if (active && pending) {pending=false;void load();}
       }
     };
     void load();
-    const timer = gameId ? undefined : window.setInterval(load, 30_000);
-    window.addEventListener("focus", load);
+    const invalidate=cache.onInvalidate(owner,load);
+    const timer = window.setInterval(load,30_000);
+    window.addEventListener("focus",load);
     return () => {
       active = false;
       controller?.abort();
       window.clearInterval(timer);
-      window.removeEventListener("focus", load);
+      window.removeEventListener("focus",load);
+      invalidate();
     };
-  }, [key, gameId, revision]);
-  const result = state?.key === key ? state.result : undefined;
+  }, [owner,gameId]);
   async function dismiss(moment: RecommendedMoment) {
+    if (!owner) return;
     await v1Request("/moments/dismiss", "POST", { gameId: moment.gameId, index: moment.index });
-    setState(old => old?.key === key ? {...old, result: {...old.result, moments: old.result.moments.filter(m => m.gameId !== moment.gameId || m.index !== moment.index)}} : old);
-    setRevision(n => n + 1);
+    cache.consume(owner,moment.gameId,moment.index);
   }
-  return { result, loading: v1Mode && !!key && !result, dismiss };
+  return { result:snapshot?.result, unavailable:snapshot?.unavailable ?? false,
+    loading:v1Mode && !!owner && !snapshot, dismiss };
 }

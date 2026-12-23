@@ -84,6 +84,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
           </section>}
           {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
           <Link href="/inbox" className="text-sm font-bold underline self-start">View all activity →</Link>
+          <MomentRecommendations limit={5}/>
           {quiet&&<section className={"home-quiet"+(next.kind==="resume"?" home-resume":"")} aria-label="Next step">
             <h2>{next.title}</h2>
             <p>{next.description}</p>
@@ -105,7 +106,6 @@ function Home({owner,handle}:{owner:string;handle:string}) {
         </div>
         <aside className="home-secondary">
           <PuzzleShelf dailyOnly/>
-          <MomentRecommendations limit={5}/>
           <WeeklyRecap owner={owner} handle={handle} compact={!quiet}/>
         </aside>
       </div>

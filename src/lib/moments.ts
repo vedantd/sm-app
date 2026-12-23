@@ -10,6 +10,8 @@
  * "punish" tags are no longer emitted. Results are ranked by decision quality.
  */
 import { classifyMove, temptingCapture } from "./moment-quality";
+import { motifFor, type MomentMotif } from "./moment-presentation";
+import { Chess, type Square } from "chess.js";
 import type { Moment } from "./chess-utils";
 import { scoreOf, winChance } from "./grading";
 import type { MoveEval, PositionEval } from "./mock-data";
@@ -34,6 +36,7 @@ export type Suggestion = {
   played: number;
   bestSan?: string;
   bestUci?: string;
+  motif?: MomentMotif;
   reason?: string;
 };
 type Score = { cp?: number; mate?: number };
@@ -206,6 +209,7 @@ export function suggestMoments(
         played: playedScore,
         bestSan: top[0]?.san,
         bestUci: top[0].uci,
+        motif: motifFor(quality.kind, new Chess(m.before).get(top[0].uci.slice(0,2) as Square)?.type),
         kind: quality.kind,
         pv: top[0].pv ?? [],
         playedBest: engineMove,
@@ -237,8 +241,8 @@ export function rankEpisodes(candidates: EpisodeCandidate[], moves: Moment[]): S
   const impact = (group: EpisodeCandidate[]) => Math.max(...group.map(c=>c.impact));
   return groups.sort((a,b)=>impact(b)-impact(a)||a[0].index-b[0].index)
     .map(group=>{
-      const {index,tag,question,note,best,played,bestSan,bestUci,reason}=group[0];
-      return {index,tag,question,note,best,played,bestSan,bestUci,reason,impact:impact(group)};
+      const {index,tag,question,note,best,played,bestSan,bestUci,reason,motif}=group[0];
+      return {index,tag,question,note,best,played,bestSan,bestUci,reason,motif,impact:impact(group)};
     });
 }
 

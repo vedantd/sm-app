@@ -688,25 +688,26 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     const a=await context.newPage();
     await a.goto(origin+"/home");
     const shelf=a.getByRole("region",{name:"Worth sharing"});
-    await expect(shelf.getByText("Found mate")).toBeVisible();
+    await expect(shelf.getByText("Mating combination",{exact:true})).toBeVisible();
     await expect(a.getByRole("region",{name:"Next step"})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
     await a.goto(origin+"/games");
-    const highlight=a.getByRole("link",{name:/game against sampleopponent.*worth sharing, move 16/i});
+    const highlight=a.getByRole("link",{name:/game against sampleopponent.*worth sharing, mating combination, move 16/i});
     await expect(highlight).toBeVisible();
-    await expect(highlight.getByText("Worth sharing · Move 16")).toBeVisible();
+    await expect(highlight.getByText("Worth sharing · Mating combination · Move 16")).toBeVisible();
     await a.getByRole("button",{name:"Worth sharing · 1"}).click();
     await expect(highlight).toBeVisible();
     await highlight.click();
     await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=30$/);
-    await expect(a.getByRole("button",{name:/Found mate/})).toHaveAttribute("aria-pressed","true");
+    await expect(a.getByRole("button",{name:/Mating combination/})).toHaveAttribute("aria-pressed","true");
     await a.screenshot({path:test.info().outputPath("mobile-recommended-picker.png")});
     await a.getByRole("button",{name:"Use this position"}).click();
     await expect(a.getByPlaceholder("What would you play?")).toHaveValue("How would you finish this?");
     await a.getByRole("button",{name:"Continue"}).click();
     await expect(a).toHaveURL(/\/create\/share\?token=/);
     await a.goto(origin+"/home");
-    await expect(shelf).toHaveCount(0);
+    await expect(shelf.getByText(/No highlights waiting right now/)).toBeVisible();
+    await expect(shelf.getByText("Mating combination",{exact:true})).toHaveCount(0);
   } finally {await context.close();}
 });
 

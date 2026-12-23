@@ -10,25 +10,12 @@ import { readGame } from "@/lib/chess-utils";
 import { mockGames, type Game } from "@/lib/mock-data";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
-import { confirmSuggestion, neutralPrompt, tagStyle, whyShare, type Suggestion } from "@/lib/moments";
+import { tagStyle, whyShare } from "@/lib/moments";
+import { momentPresentation } from "@/lib/moment-presentation";
+import { momentRecommendationCache } from "@/lib/moment-recommendation-cache";
 import { useRecommendedMoments } from "@/lib/use-recommended-moments";
 import { useMoments } from "@/lib/use-moments";
-import { analyzePosition } from "@/lib/engine";
 import { formatScore, whiteScore } from "@/lib/grading";
-import type { PositionEval } from "@/lib/mock-data";
-
-type Check = "checking" | "yes" | "no" | "failed";
-const deep = new Map<string, Promise<PositionEval>>();
-/** Full-depth analysis of a position, once per session. */
-function deepCheck(fen: string) {
-  let job = deep.get(fen);
-  if (!job) {
-    job = analyzePosition(fen, { includePv: true });
-    deep.set(fen, job);
-    job.catch(() => deep.delete(fen));
-  }
-  return job;
-}
 
 export default function Page({
   params, searchParams,
@@ -61,7 +48,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     () => moves.filter((m) => m.color === side),
     [moves, side],
   );
-  const [index, setIndex] = useState(own.some(m => m.index === requested) ? requested! : previous?.plyIndex ?? own[0]?.index ?? 0);
+  const [index, setIndex] = useState(own.some(m => m.index === requested) ? requested! : (own.some(m=>m.index===previous?.plyIndex) ? previous!.plyIndex : own[0]?.index ?? 0));
   const [after, setAfter] = useState(false),
     [mine, setMine] = useState(true),
     [flip, setFlip] = useState(false);
@@ -70,47 +57,20 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
   const selecting=useRef(false);
   const cached = useRecommendedMoments(user?.id, game.id);
   const fromServer = cached.result?.ready === true;
-  const { progress, result, failed } = useMoments(game.id + game.pgn + JSON.stringify(game.momentClockBoosts ?? []), moves, side, !cached.loading && !fromServer);
-  const suggestions = useMemo(() => fromServer
-    ? (cached.result?.moments ?? []).filter(s => moves[s.index]?.color === side)
-    : result?.suggestions ?? [], [fromServer, cached.result, result, moves, side]);
+  const { progress, result, failed } = useMoments((user?.id ?? "") + ":" + side + ":" + game.id + game.pgn + JSON.stringify(game.momentClockBoosts ?? []), moves, side, !cached.loading && !fromServer);
+  const suggestions = (fromServer ? cached.result?.moments ?? [] : result?.suggestions ?? [])
+    .filter(s => moves[s.index]?.color === side && !momentRecommendationCache.isConsumed(user?.id ?? "",game.id,s.index));
   const ready = fromServer || !!result;
-  const verified = useRef<Record<number, Suggestion>>({});
-  const [confirmed, setConfirmed] = useState<Record<number, Suggestion>>({});
-  const [checks, setChecks] = useState<Record<number, Check>>({});
-  const marks = useMemo(
-    () => Object.fromEntries(suggestions.filter(s=>checks[s.index]!=="no").map(s=>
-      [s.index, tagStyle[(confirmed[s.index] ?? s).tag].color])),
-    [suggestions,checks,confirmed],
-  );
-  const [openAny, setOpenAny] = useState<boolean | null>(null);
-  const anyMove = openAny ?? (failed || (ready && !suggestions.length));
-  const m = moves[index];
+  const marks=Object.fromEntries(suggestions.map(s=>[s.index,tagStyle[s.tag].color]));
+  const [openAny,setOpenAny]=useState<boolean | null>(null);
+  const unavailable=failed || (!fromServer && !!result?.verificationFailed);
+  const anyMove=openAny ?? (unavailable || (ready && !suggestions.length));
+  const m=moves[index];
   const strip=useRef<HTMLDivElement>(null);
   useEffect(()=>{
-    const rail=strip.current, active=rail?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
-    if(rail&&active) rail.scrollLeft=active.offsetLeft - rail.offsetLeft - (rail.clientWidth-active.offsetWidth)/2;
+    const rail=strip.current,active=rail?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if(rail&&active)rail.scrollLeft=active.offsetLeft-rail.offsetLeft-(rail.clientWidth-active.offsetWidth)/2;
   },[index]);
-  async function verify(i: number): Promise<Check | undefined> {
-    const s = suggestions.find((x) => x.index === i);
-    if (!s) return;
-    if (fromServer) return "yes";
-    if (checks[i] && checks[i] !== "checking") return checks[i];
-    setChecks((c) => ({ ...c, [i]: "checking" }));
-    const move = moves[i];
-    const outcome: Check = await deepCheck(move.before)
-      .then((e) => {
-        const updated = confirmSuggestion(s, move, e, moves[i - 1]);
-        if (updated) {
-          verified.current[i] = updated;
-          setConfirmed(c=>({...c,[i]:updated}));
-        }
-        return (updated ? "yes" : "no") as Check;
-      })
-      .catch(() => "failed" as Check);
-    setChecks((c) => ({ ...c, [i]: outcome }));
-    return outcome;
-  }
   if (!own.length)
     return (
       <Notice
@@ -125,15 +85,12 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     if(selecting.current)return;
     setIndex(i);
     setAfter(false);
-    void verify(i);
   }
   async function choosePosition() {
     if(selecting.current)return;
     selecting.current=true;setSaving(true);setError("");
     try {
-      const found = suggestions.find((s) => s.index === index);
-      const check = found ? await verify(index) : undefined;
-      const picked = found && check === "no" ? { ...found, ...neutralPrompt } : verified.current[index] ?? found;
+      const picked = suggestions.find((s) => s.index === index);
       const same = previous?.plyIndex === index;
       await save({
         draft: {
@@ -201,67 +158,33 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
       }
     >
       <section className="suggestions" aria-label="Suggested moments">
-        <p className="eyebrow">
-          {failed
-            ? "Choose any move. Automatic suggestions unavailable."
+        <p className="eyebrow" role="status">
+          {unavailable
+            ? "Automatic suggestions unavailable. Pick any move."
             : ready
-            ? suggestions.length
-              ? "Worth sharing"
-              : "Nothing stood out. Pick any move."
-            : "Finding good positions" +
-              (progress
-                ? ` · ${Math.round((progress[0] / progress[1]) * 100)}%`
-                : "…")}
+            ? suggestions.length ? "Worth sharing" : "No confirmed highlight. Pick any move."
+            : progress?.stage === "confirming" ? "Checking the tactic with Stockfish…"
+            : "Finding good positions" + (progress ? " · "+Math.round(progress.done/progress.total*100)+"%" : "…")}
         </p>
-        {suggestions.map((quick) => {
-          const s = confirmed[quick.index] ?? quick;
-          const check = fromServer ? "yes" : checks[s.index];
-          const downgraded = check === "no";
-          const style = tagStyle[s.tag];
-          const prompt = downgraded ? neutralPrompt : s;
+        {suggestions.map(s=>{
+          const style=tagStyle[s.tag];
+          const presentation=momentPresentation(s);
           return (
-            <button
-              key={s.index}
-              className="moment-card"
-              aria-pressed={index === s.index}
-              onClick={() => select(s.index)}
-            >
+            <button key={s.index} className="moment-card" aria-pressed={index===s.index} onClick={()=>select(s.index)}>
               <span className="moment-card-head">
-                <span
-                  className="suggestion-glyph"
-                  style={{ background: downgraded ? "#8a8a8a" : style.color }}
-                  aria-hidden
-                >
-                  {downgraded ? "·" : style.glyph}
-                </span>
-                <strong>{downgraded ? "Interesting moment" : style.label}</strong>
+                <span className="suggestion-glyph" style={{background:style.color}} aria-hidden>{style.glyph}</span>
+                <strong>{presentation.label}</strong>
                 <span className="font-mono text-sm">{moves[s.index].label}</span>
               </span>
               <span className="moment-evidence">
-                <span className="moment-kicker">
-                  Why share this?
-                </span>
-                {!downgraded && <span className="block mb-1">{whyShare(s)}</span>}
-                {s.bestSan && s.bestSan !== moves[s.index].san
-                  ? `${s.bestSan} ${formatScore(whiteScore(s.best, moves[s.index].color))} was available · ${moves[s.index].san} ${formatScore(whiteScore(s.played, moves[s.index].color))}`
-                  : `${moves[s.index].san} keeps ${formatScore(whiteScore(s.played, moves[s.index].color))}`}
-                <span className="text-ink/50">
-                  {" · "}
-                  {check === "yes"
-                    ? fromServer ? "cached engine search" : "confirmed by deeper search"
-                    : check === "no"
-                      ? "not confirmed at full depth"
-                      : check === "checking"
-                        ? "checking at full depth…"
-                        : "quick scan"}
-                </span>
+                <span className="block mb-1">{presentation.description}</span>
+                <span className="block mb-1">{whyShare(s)}</span>
+                {s.bestSan && s.bestSan!==moves[s.index].san
+                  ? `${s.bestSan} ${formatScore(whiteScore(s.best,moves[s.index].color))} was available · ${moves[s.index].san} ${formatScore(whiteScore(s.played,moves[s.index].color))}`
+                  : `${moves[s.index].san} keeps ${formatScore(whiteScore(s.played,moves[s.index].color))}`}
+                <span className="text-ink/50"> · Confirmed by Stockfish</span>
               </span>
-              {prompt.question && (
-                <span className="moment-prompt">
-                  <span className="moment-kicker">Suggested prompt · edit next</span>
-                  “{prompt.question}”
-                </span>
-              )}
+              <span className="moment-prompt">“{s.question}”</span>
             </button>
           );
         })}
@@ -320,8 +243,8 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
         )}
       </p>
       <Feedback error={error} />
-      <Button disabled={saving || m.color !== side || checks[index] === "checking"} onClick={() => void choosePosition()}>
-        {saving ? "Saving position…" : checks[index] === "checking" ? "Checking with Stockfish…" : "Use this position"}
+      <Button disabled={saving || m.color !== side} onClick={() => void choosePosition()}>
+        {saving ? "Saving position…" : "Use this position"}
       </Button>
     </Flow>
   );

@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
+import { MomentScanStatus } from "@/components/MomentScanStatus";
+import { momentPresentation } from "@/lib/moment-presentation";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
 import { categoryName, type TimeCategory } from "@/lib/time-control";
 import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
@@ -37,7 +39,7 @@ function GamesContent() {
   const params = useSearchParams();
   const query = {circle: params.get("circle") ?? undefined, friend: params.get("friend") ?? undefined, from: params.get("from") ?? undefined};
   const { games, user, save, editProfile, refresh, players, circles, friends } = useApp();
-  const { result: recommendationResult } = useRecommendedMoments(user?.id);
+  const { result: recommendationResult, loading: recommendationsLoading, unavailable: recommendationsUnavailable } = useRecommendedMoments(user?.id);
   const highlights = new Map<string, RecommendedMoment>();
   for (const moment of recommendationResult?.moments ?? []) {
     if (!highlights.has(moment.gameId)) highlights.set(moment.gameId, moment);
@@ -307,10 +309,8 @@ function GamesContent() {
               </span>
             )}
           </div>
-          {recommendationResult?.scanProgress && recommendationResult.scanProgress.total > recommendationResult.scanProgress.scanned && (
-            <p className="sub mt-2" role="status">
-              Checking for share-worthy moments · {recommendationResult.scanProgress.scanned}/{recommendationResult.scanProgress.total} games
-            </p>
+          {v1Mode && (user?.chesscom || user?.lichess || highlights.size>0) && (
+            <MomentScanStatus progress={recommendationResult?.scanProgress} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
           )}
           {busy && <GameSkeleton />}
           {games.length ? (
@@ -478,7 +478,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
     resultWord[game.result] +
     (ending ? " by " + ending : "") +
     (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "") +
-    (highlight ? ", worth sharing, move " + highlight.moveNumber : "");
+    (highlight ? ", worth sharing, " + momentPresentation(highlight).label + ", move " + highlight.moveNumber : "");
   return (
     <Link
       href={`/create/moment/${game.id}` + (highlight ? "?ply=" + highlight.index : "")}
@@ -514,7 +514,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
             .filter(Boolean)
             .join(" · ")}
         </span>
-        {highlight && <span className="game-highlight-badge"><span aria-hidden>✦</span> Worth sharing · Move {highlight.moveNumber}</span>}
+        {highlight && <span className="game-highlight-badge"><span aria-hidden>✦</span> Worth sharing · {momentPresentation(highlight).label} · Move {highlight.moveNumber}</span>}
         <span className="block truncate text-[11px] font-semibold text-ink/45">
           {sample
             ? "Sample game"

@@ -1448,3 +1448,22 @@ button.results-search { margin:0; width:min(100%,290px); }
 .chat-filters .game-highlight-filter:not([aria-pressed="true"]) { background:#edfad1; color:#28370a; border-color:#9fbd36; }
 @keyframes moment-halo { 0%,100% { box-shadow:0 0 3px #bde748; } 50% { box-shadow:0 0 12px 2px #bde748; } }
 @media (prefers-reduced-motion: reduce) { .game-highlight-badge { animation:none; } }
+
+/* Confirmed owner highlights: front and center, without a forced quota. */
+.moment-discovery { gap:8px; }
+.moment-discovery .moment-heading-icon { color:#537015; background:transparent; padding:0; font-size:1.1em; }
+.moment-discovery-card { border:1.5px solid #9bb93e; background:#f2fad7; padding:10px; }
+.moment-discovery-card:hover { border-color:#6d8c20; background:#edf8c8; }
+.moment-discovery-link { padding-right:34px; }
+.moment-discovery-board img { border-radius:7px; }
+.moment-discovery-reason { color:#414a27; }
+.moment-discovery-action { color:#344a10; }
+.moment-discovery-dismiss { width:44px;height:44px; right:2px;top:2px; }
+.moment-discovery-dismiss:hover { background:#e3f2b8; }
+.moment-scan-status { display:grid; gap:5px; color:#625a4d; font-size:.76rem; font-weight:650; }
+.moment-scan-status progress { width:100%; height:5px; border:0; border-radius:6px; overflow:hidden; accent-color:#78972a; background:#e5dece; }
+.moment-scan-status progress::-webkit-progress-bar { background:#e5dece; }
+.moment-scan-status progress::-webkit-progress-value { background:#78972a; }
+.moment-discovery-empty { margin:0; padding:12px; border:1px solid var(--ui-border); border-radius:12px; font-size:.8rem; color:#625a4d; background:#fffdf5; }
+.game-highlight-badge { white-space:normal; }
+@media(max-width:360px) { .moment-discovery-board { width:76px; } }

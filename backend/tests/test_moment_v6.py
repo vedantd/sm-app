@@ -4,7 +4,7 @@ from pathlib import Path
 import chess
 import chess.engine
 import pytest
-from app.moment_engine import describe
+from app.moment_engine import describe, presentation_motif
 from app.moment_quality import classify_move
 
 CASES=json.loads((Path(__file__).parent/"fixtures/moment_v6.json").read_text())
@@ -24,6 +24,9 @@ def test_v6_shared(case):
         result=describe(board,played,lines[:2],actual)
         assert (result or {}).get("tag")==expected
         assert classify_move(board,lines[0]["pv"][0],mate=rows[0].get("mate"),pv=lines[0]["pv"]).kind==case["kind"]
+        if result:
+            piece=board.piece_type_at(lines[0]["pv"][0].from_square)
+            assert result.get("motif")==presentation_motif(case["kind"],piece)
         assert board.fen()==case["fen"]
 
 
@@ -36,3 +39,10 @@ def test_truncated_intermezzo_is_only_provisional():
     assert describe(board,played,[short,alt],short,allow_partial=True)["_kind"]=="provisionalIntermezzo"
     assert describe(board,played,[short,alt],short) is None
     assert describe(board,played,[best,alt],best)["_kind"]=="intermezzo"
+
+def test_presentation_motif_is_specific_and_never_provisional():
+    assert presentation_motif("quietFork",chess.KNIGHT)=="knightFork"
+    assert presentation_motif("checkFork",chess.BISHOP)=="bishopFork"
+    assert presentation_motif("exchangeSacrifice",chess.ROOK)=="exchangeSacrifice"
+    assert presentation_motif("provisionalIntermezzo",chess.ROOK) is None
+    assert presentation_motif("quiet",chess.KING) is None

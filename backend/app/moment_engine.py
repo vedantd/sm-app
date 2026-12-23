@@ -56,6 +56,19 @@ def shareable(tag, kind, mate, second_mate, gap, drop, distractor):
     return False
 
 
+def presentation_motif(kind, piece):
+    """Stable presentation metadata only; no additional search or ranking."""
+    if kind in {"quietFork", "checkFork"}:
+        return {chess.KNIGHT: "knightFork", chess.BISHOP: "bishopFork",
+                chess.ROOK: "rookFork", chess.QUEEN: "queenFork"}.get(piece, "fork")
+    if kind == "mate":
+        return "matingCombination"
+    if kind in {"exchangeSacrifice", "sacrifice", "skewer", "intermezzo",
+                "removalOfDefender", "mateThreat", "underpromotion", "recaptureChoice"}:
+        return kind
+    return None
+
+
 def describe(board, played, lines, played_line, *, allow_partial=False):
     """Return a conservative, spoiler-free question and private explanation."""
     top = lines[0]
@@ -115,7 +128,8 @@ def describe(board, played, lines, played_line, *, allow_partial=False):
         return None
     if tag == "onlyMove" and board.fullmove_number <= 2 and interest.kind == "quiet":
         return None  # routine opening-development noise at shallow depth
-    return {"tag": tag, "impact": round(rank + interest.bonus + (10 if distractor else 0), 1), "question": question,
+    motif = presentation_motif(interest.kind, board.piece_type_at(best.from_square))
+    return {**({"motif": motif} if motif else {}), "tag": tag, "impact": round(rank + interest.bonus + (10 if distractor else 0), 1), "question": question,
             "note": f"I played {san}.", "reason": reason, "best": b, "played": a,
             "bestSan": best_san, "playedSan": san,
             # Private evidence for episode ranking, removed before publishing.
