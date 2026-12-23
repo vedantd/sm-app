@@ -262,8 +262,8 @@ async def test_twenty_game_backfill_is_batched_and_highlights_are_not_a_quota(ap
         async with app.state.sessions() as db:
             handle = await db.get(ChessHandle, (uid, "chesscom"))
             assert handle.moment_sync_after > now()+timedelta(hours=5)
-            # An older, high-impact scan cannot push a recent game out of
-            # the window, even if there are fewer than five highlights.
+            # A stronger older highlight should outrank recent games, even
+            # when three or more recent games already qualify.
             old = Game(owner_id=uid, provider="chesscom", imported_for="alice",
                        **{**rows[0], "external_key": "old:"+suffix,
                           "finished_at": now()-timedelta(days=90)})
@@ -273,8 +273,9 @@ async def test_twenty_game_backfill_is_batched_and_highlights_are_not_a_quota(ap
                                   scanned_at=now(), suggestions=[candidate(2, 999)]))
             old_id = str(old.id)
             await db.commit()
-        assert len((await a.get("/api/v1/moments")).json()["moments"]) == 4
-        # More eligible games still never exceed a five-game shelf.
+        items = (await a.get("/api/v1/moments")).json()["moments"]
+        assert len(items) == 5 and items[0]["gameId"] == old_id
+        # The Home API still returns at most five distinct games.
         async with app.state.sessions() as db:
             records = (await db.execute(select(GameMomentScan).join(Game)
                        .where(Game.owner_id == uid, Game.id != uuid.UUID(old_id)))).scalars().all()
@@ -284,7 +285,7 @@ async def test_twenty_game_backfill_is_batched_and_highlights_are_not_a_quota(ap
             await db.commit()
         items = (await a.get("/api/v1/moments")).json()["moments"]
         assert len(items) == len({item["gameId"] for item in items}) == 5
-        assert all(item["gameId"] != old_id for item in items)
+        assert items[0]["gameId"] == old_id
 
 
 @pytest.mark.asyncio
