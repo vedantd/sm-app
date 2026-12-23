@@ -80,15 +80,19 @@ export function PositionReview({c, mine, selected, request, onRequest, social}: 
   const complete = lineSummary(mine).sound;
   return <>
     <header className={`review-hero ${matched ? "good" : "neutral"}`}>
-      <div className="review-hero-meta"><span>POSITION REVEAL</span><span className="review-locked">✓ Locked in</span></div>
       <h1>{matched ? "Same move!" : "Different moves!"}</h1>
-      <p>{matched ? `You and @${c.creator} both played ${mine.san}.` : `You played ${mine.san}. @${c.creator} played ${c.answerSan}.`}{mine.line?.length ? " First moves compared." : ""}</p>
+      {mine.line?.length ? <p className="review-caption">First moves compared</p> : null}
       <div className="review-move-grid"><ReviewMoveCard side={c.sideToMove} label="You" san={mine.san} onClick={()=>boardRequest("you",1)}/><ReviewMoveCard side={c.sideToMove} label={"@"+c.creator} san={c.answerSan} onClick={()=>boardRequest("game",1)}/></div>
-      {mine.line?.length ? <div><h2 className="font-bold text-base">{headline.title}</h2><p>{headline.detail}</p></div> : null}
+      {mine.line?.length ? <div><h2 className="font-bold text-base">{headline.title}</h2><p>{headline.detail}</p></div> : yours ? <p className="review-verdict">{headline.title}</p> : null}
     </header>
     <section className="result-board-panel review-board-panel" id="position-review-board" aria-label="Position review">
       {practice ? <PracticeDefense c={c} initiallyOpen onClose={()=>setPracticeAt(null)}/> : <>
-        <AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets} initial={request?.id ?? "game"} request={request} compact guided autoplay exploring={exploring} engineInitially={false} label="Challenge analysis"/>
+        <div className="review-best-quick">
+          {chosen ? <button type="button" onClick={()=>boardRequest("engine",0,true)}><span>Best move <strong className="font-mono">{chosen.san}</strong></span><UiIcon name="play"/></button>
+            : root.failed ? <button type="button" onClick={root.retry}>Engine unavailable · Retry</button>
+            : <p role="status">Finding the best move…</p>}
+        </div>
+        <AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets} initial={request?.id ?? "game"} request={request} compact guided autoplay autoStart={false} exploring={exploring} engineInitially={false} label="Challenge analysis"/>
         <button className="review-explore" type="button" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v); if(exploring) onRequest("game",1);}}>{exploring ? "Back to guided review" : "Explore position freely"}<UiIcon name={exploring ? "up" : "external"}/></button>
       </>}
     </section>

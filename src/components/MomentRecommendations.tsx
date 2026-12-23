@@ -26,7 +26,7 @@ export function MomentRecommendations({ limit = 5 }: { limit?: number }) {
     <section className="moment-discovery home-section" aria-label="Your highlights">
       <div className="home-section-heading">
         <h2>Your highlights</h2>
-        <Link href="/games">Your games →</Link>
+        {moments.length ? <Link href="/games?filter=highlights" aria-label="See all highlights">See all</Link> : <Link href="/games">Your games</Link>}
       </div>
       <MomentScanStatus progress={result?.scanProgress} discovery={result?.discovery} loading={loading} unavailable={unavailable}/>
       {moments.slice(0,limit).map(m => {

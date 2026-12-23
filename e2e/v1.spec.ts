@@ -104,6 +104,9 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await visitor.goto(link+"?s=wa");
     await expect(visitor.locator(".position-invitation.bg-lime")).toBeVisible();
     await expect(visitor.getByRole("button",{name:"Lock in move"})).toBeDisabled();
+    await expect(visitor.getByText("You play White",{exact:true})).toBeVisible();
+    await expect(visitor.getByText("1 move",{exact:true})).toBeVisible();
+    expect(await visitor.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await expect(visitor).toHaveURL(link);
     await expect(visitor.getByText("I wanted to control the center.",{exact:false})).toHaveCount(0);
     const preview=await visitor.request.get(origin+"/api/v1/bootstrap?token="+share);
@@ -134,13 +137,19 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
     await expect(b.getByText("I wanted to control the center.",{exact:false})).toBeVisible();
-    await expect(b.getByText(/You played d4/)).toBeVisible();
+    await expect(b.getByRole("button",{name:"Replay your move"})).toContainText("d4");
     const analysis = b.getByRole("region",{name:"Challenge analysis"});
     await expect(analysis).toBeVisible();
     await expect(analysis.locator("[data-square]")).toHaveCount(64);
     await expect(analysis.getByRole("button",{name:"Their game",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(analysis.getByRole("button",{name:"Pause",exact:true})).toHaveCount(0);
+    await expect(analysis.getByRole("list",{name:"Moves"}).getByRole("button").first()).toHaveAttribute("aria-pressed","true");
     await expect(b.getByRole("heading",{name:"Different moves!"})).toBeVisible();
     await expect(b.getByRole("region",{name:"Recommended continuations"})).toBeHidden();
+    const bestQuick=b.getByRole("button",{name:/^Best move /});
+    await expect(bestQuick).toBeVisible({timeout:25000});
+    await bestQuick.click();
+    await expect(analysis.getByRole("button",{name:"Best line",exact:true})).toHaveAttribute("aria-pressed","true");
     await b.getByText("Engine analysis · Stockfish",{exact:true}).click();
     const recommendations=b.getByRole("region",{name:"Recommended continuations"});
     await expect(recommendations.getByText(/^Depth /)).toBeVisible({timeout:25000});
@@ -244,9 +253,8 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
 
     // A second visit to the same link can only show the locked move.
     await b.goto(link);
-    await expect(b.getByRole("link",{name:"See your move"})).toBeVisible();
-    await b.getByRole("link",{name:"See your move"}).click();
-    await expect(b.getByText(/You played d4/)).toBeVisible();
+    await expect(b).toHaveURL(/\/reveal\//);
+    await expect(b.getByRole("button",{name:"Replay your move"})).toContainText("d4");
 
     // Disabling the link turns it into a closed page that still points newcomers at making their own.
     await a.getByRole("button",{name:"Disable all links"}).click();
@@ -361,8 +369,8 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await card.getByRole("link",{name:"Play position"}).click();
     await expect(b).toHaveURL(/\/inbox\/position\//);
     await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
-    await expect(b.getByRole("heading",{name:"Your move."})).toBeVisible();
-    await expect(b.getByText(/sent this to Browser chess group/)).toBeVisible();
+    await expect(b.getByRole("heading",{name:"Group puzzle"})).toBeVisible();
+    await expect(b.getByText(/sent a position · Browser chess group/)).toBeVisible();
     const privateId=b.url().split("/").at(-1)!;
     const privateView=await (await b.request.get(origin+"/api/v1/bootstrap?token="+privateId)).json();
     expect(privateView.current.answerUci).toBe("");
@@ -372,7 +380,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await b.getByRole("button",{name:"d4",exact:true}).click();
     await expect(b).toHaveURL(origin+"/inbox/position/"+privateId);
     await b.getByRole("button",{name:"Lock in d4"}).click();
-    await expect(b.getByText(/You played d4/)).toBeVisible();
+    await expect(b.getByRole("button",{name:"Replay your move"})).toContainText("d4");
     await b.getByText("Engine analysis · Stockfish",{exact:true}).click();
     await expect(b.getByRole("region",{name:"Recommended continuations"}).getByText(/^Depth /)).toBeVisible({timeout:25000});
     await b.screenshot({path:test.info().outputPath("desktop-review.png"),fullPage:true});
@@ -525,18 +533,17 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await b.screenshot({path:test.info().outputPath("mobile-direct-picked.png")});
     await b.getByRole("button",{name:"Lock in d4"}).click();
     await expect(b).toHaveURL(origin+"/reveal/"+directToken);
-    await expect(b.getByText(/You played d4/)).toBeVisible();
+    await expect(b.getByRole("button",{name:"Replay your move"})).toContainText("d4");
     const senderPage=await contexts[0].newPage();
     await senderPage.goto(origin+"/responses/"+challenge);
     await expect(senderPage.getByText("d4",{exact:true}).first()).toBeVisible();
     await expect(senderPage.locator(".result-status-new").first()).toBeVisible();
     await senderPage.goto(origin+"/responses");
     await expect(senderPage.getByRole("article").filter({hasText:"Direct puzzle"}).locator(".result-status-played")).toBeVisible();
-    // An old notification URL is also green, but the locked board cannot be replayed.
+    // An old notification URL goes straight to the saved reveal, never a second attempt.
     await b.goto(origin+"/play/"+directToken);
-    await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
-    await expect(b.getByRole("link",{name:"See your move"})).toBeVisible();
-    await expect(b.getByRole("button",{name:"e2",exact:true})).toBeDisabled();
+    await expect(b).toHaveURL(origin+"/reveal/"+directToken);
+    await expect(b.getByRole("heading",{name:"Different moves!"})).toBeVisible();
     await expect(b.getByRole("button",{name:/Lock in/})).toHaveCount(0);
   } finally{
     for(const context of contexts)await context.close().catch(()=>{});
@@ -840,8 +847,8 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await a.setViewportSize({width:390,height:844});
     const optional=a.getByRole("region",{name:"Advanced options"});
     const toggle=optional.getByRole("button",{name:/^Advanced options/});
+    await a.getByRole("region",{name:"Challenge format"}).getByRole("button",{name:"Prove your idea"}).click();
     if(await toggle.getAttribute("aria-expanded")==="false") await toggle.click();
-    await optional.getByRole("button",{name:/Prove your idea/}).click();
     await a.getByRole("button",{name:"+ Record line"}).click();
     await expect(a.getByRole("button",{name:"e2",exact:true})).toBeVisible();
     await expect(a.getByRole("button",{name:"Done",exact:true})).toHaveCount(1);
@@ -866,7 +873,7 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     const share = link.split("/").at(-1)!;
     const cid = new URL(a.url()).searchParams.get("token")!;
     await b.goto(link);
-    await expect(b.getByRole("heading",{name:"Prove your idea."})).toBeVisible();
+    await expect(b.getByRole("heading",{name:"Can you prove your idea?"})).toBeVisible();
     const lineUrl = origin+"/api/v1/shares/"+share+"/line";
     await expect.poll(async()=> (await b.request.get(lineUrl)).status()).toBe(200);
     await b.getByRole("button",{name:"d2",exact:true}).click();
@@ -929,7 +936,7 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
     await expect(b.getByText("“I wanted central control.”")).toBeVisible();
     await expect(b.getByRole("button",{name:"Play against best defense"})).toBeVisible();
     await c.goto(link);
-    await expect(c.getByRole("heading",{name:"Prove your idea."})).toBeVisible();
+    await expect(c.getByRole("heading",{name:"Can you prove your idea?"})).toBeVisible();
     await expect.poll(async()=> (await c.request.get(lineUrl)).status()).toBe(200);
     // An ambiguous/busy request must retry the same selection, not permit a takeback.
     let blocked = false;
@@ -1015,7 +1022,6 @@ test("named external circles, independent public publishing and scoped outcome",
     await c.getByRole("button",{name:"Lock in e4"}).click();
     await expect(c.getByRole("region",{name:"Other players’ responses"})).toContainText("d4");
     await b.goto(pub);
-    await b.getByRole("link",{name:"See your move"}).click();
     await expect(b).toHaveURL(/\/reveal\//);
     await a.goto(origin+"/responses/"+id);
     await a.getByText("Share the outcome",{exact:true}).click();

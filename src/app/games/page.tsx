@@ -319,7 +319,7 @@ function GamesContent() {
           )}
           {busy && <GameSkeleton />}
           {games.length || highlightedGames.length ? (
-            <FilteredGames games={allGames} highlights={highlights} highlightedGames={highlightedGames} />
+            <FilteredGames key={params.get("filter") || "all"} initialFilter={params.get("filter") === "highlights" ? "highlights" : "all"} games={allGames} highlights={highlights} highlightedGames={highlightedGames} />
           ) : (
             <div className="panel mt-3 space-y-2">
               <h2 className="text-lg font-extrabold">Your games will appear here.</h2>
@@ -364,8 +364,8 @@ const categories: TimeCategory[] = [
   "daily",
 ];
 
-function FilteredGames({ games, highlights, highlightedGames }: { games: Game[]; highlights: Map<string, RecommendedMoment>; highlightedGames: Game[] }) {
-  const [filter, setFilter] = useState<Filter>("all");
+function FilteredGames({ games, highlights, highlightedGames, initialFilter }: { games: Game[]; highlights: Map<string, RecommendedMoment>; highlightedGames: Game[]; initialFilter: Filter }) {
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const match = (g: Game, f: Filter) => f === "highlights" ? highlights.has(g.id) : matches(g, f);
   const count = (f: Filter) =>
     f === "all" ? games.length : f === "highlights" ? highlightedGames.length : games.filter((g) => match(g, f)).length;

@@ -98,8 +98,9 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
   await expect(shelf.getByText(/Earlier game/)).toBeVisible();
   await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}`);
-  await shelf.getByRole("link",{name:"Your games"}).click();
-  await page.getByRole("button",{name:"Highlights · 1"}).click();
+  await shelf.getByRole("link",{name:"See all highlights"}).click();
+  await expect(page).toHaveURL(/\/games\?filter=highlights$/);
+  await expect(page.getByRole("button",{name:"Highlights · 1"})).toHaveAttribute("aria-pressed","true");
   await expect(page.getByText("vs @older_opponent",{exact:true})).toBeVisible();
   await expect(page.locator(".game-highlight-badge")).toHaveCount(1);
   await expect(page.locator(".game-highlight-badge svg")).toBeVisible();

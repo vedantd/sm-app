@@ -66,6 +66,7 @@ export function AnalysisBoard({
   guided = false,
   exploring = false,
   autoplay = false,
+  autoStart = true,
 }: {
   fen: string;
   orientation: "w" | "b";
@@ -91,11 +92,13 @@ export function AnalysisBoard({
   /** Play each line from its start as soon as it is shown: on first view, when
    * switching lines, and when an engine line is chosen. Pause/step still work. */
   autoplay?: boolean;
+  /** Keep the first view paused while allowing explicit line playback. */
+  autoStart?: boolean;
 }) {
   const [active, setActive] = useState<string | undefined>(initial ?? presets[0]?.id);
   const [custom, setCustom] = useState<string[] | null>(null);
   // With no explicit request on first view, the opening line plays itself.
-  const firstAuto = autoplay && !request;
+  const firstAuto = autoplay && autoStart && !request;
   const [cursor, setCursor] = useState<number | null>(
     request?.ply ?? (firstAuto ? presets.find((p) => p.id === (initial ?? presets[0]?.id))?.startPly ?? 0 : null),
   );
@@ -267,7 +270,7 @@ export function AnalysisBoard({
             setPlayTo(target);
           }}
         >
-          <UiIcon name={playing ? "pause" : "play"}/> {playing ? "Pause" : "Play"}
+          <UiIcon name={playing ? "pause" : "play"}/> {!compact && (playing ? "Pause" : "Play")}
         </button>
         <button className="chip" aria-label="Next move" aria-keyshortcuts="ArrowRight" disabled={at >= last} onClick={() => go(at + 1)}>→</button>
         {!compact && <button className="chip" aria-label="Last move" disabled={at >= last} onClick={() => go(last)}>»</button>}

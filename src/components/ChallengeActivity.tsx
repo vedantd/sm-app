@@ -4,13 +4,10 @@ import { useApp } from "@/lib/store";
 import { PhoneShell } from "./PhoneShell";
 import { TabHeader } from "./TabHeader";
 import { BottomNav } from "./BottomNav";
-import { PositionThumbnail } from "./social/PositionThumbnail";
+import { IncomingPositionCard } from "./IncomingPositionCard";
 import { ChatAvatar } from "./social/ChatAvatar";
 import { Button } from "./Button";
-import { resultDate } from "@/lib/when";
 import type { DeliveryView } from "@/lib/social-types";
-
-const href=(d:DeliveryView)=>d.played ? "/reveal/"+d.share : (d.audience==="Public link"?"/c/":"/inbox/position/")+d.share;
 
 export function ChallengeActivity(){
   const app=useApp();
@@ -31,11 +28,7 @@ export function ChallengeActivity(){
   });
   const card=(d:DeliveryView)=>{
     const c=challenges.find(c=>c.token===d.share);
-    return <Link className="home-action-card" href={href(d)} key={d.challenge}>
-      {c?<PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>:<ChatAvatar title={d.creator.handle}/>}
-      <span className="home-action-text"><strong>{d.question}</strong><small>@{d.creator.handle} · {resultDate(d.at)}</small></span>
-      <span className="home-action-cta">{d.played?"Review":"Play"} →</span>
-    </Link>;
+    return <IncomingPositionCard key={d.challenge} delivery={d} challenge={c} showDate/>;
   };
   return <PhoneShell className="wide"><main className="flow dashboard">
     <TabHeader/>

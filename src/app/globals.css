@@ -1458,3 +1458,33 @@ button.results-search { margin:0; width:min(100%,290px); }
 .moment-discovery-empty { margin:0; padding:12px; border:1px solid var(--ui-border); border-radius:12px; font-size:.8rem; color:#625a4d; background:#fffdf5; }
 .game-highlight-badge { white-space:normal; }
 @media(max-width:360px) { .moment-discovery-board { width:76px; } }
+
+/* Incoming challenges: the actual question, side, and next action before decoration. */
+.incoming-position { width:100%; max-width:420px; margin:0 auto; padding:10px 16px 24px; display:flex; flex-direction:column; gap:12px; }
+.incoming-header { background:var(--cream); border:2px solid var(--ink); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:7px; }
+.incoming-sender { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 7px; font-size:13px; font-weight:800; overflow-wrap:anywhere; }
+.incoming-sender > span { font-size:12px; font-weight:600; color:#514a41; }
+.incoming-header h1 { font-size:clamp(20px,5.6vw,26px); line-height:1.15; font-weight:900; letter-spacing:-.025em; overflow-wrap:anywhere; }
+.incoming-header p { font-size:13px; line-height:1.35; font-weight:600; }
+.incoming-meta { display:flex; flex-wrap:wrap; gap:5px; }
+.incoming-meta > span { display:flex; align-items:center; gap:5px; border:1px solid #d1c4af; background:#fffdf7; border-radius:7px; padding:4px 7px; font-size:11px; font-weight:800; white-space:nowrap; }
+.incoming-meta i { width:11px; height:11px; border:1px solid var(--ink); border-radius:50%; }
+.incoming-meta i.white { background:white; }
+.incoming-meta i.black { background:var(--ink); }
+.incoming-board,.incoming-actions { min-width:0; }
+.incoming-actions { display:flex; flex-direction:column; gap:8px; }
+.incoming-change { min-height:44px; padding-inline:8px; font-size:14px; font-weight:800; text-decoration:underline; }
+.incoming-position-card .incoming-card-sender { color:#504664; font-weight:800; }
+.incoming-position-card .home-action-cta { background:#d9f99b; padding:8px 10px; border:1px solid #b7cb90; border-radius:8px; }
+.review-best-quick { min-width:0; }
+.review-best-quick > button { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; padding:8px 12px; border:1px solid #84a85a; border-radius:10px; background:#e7f5cb; text-align:left; font-size:14px; font-weight:800; }
+.review-best-quick strong { margin-left:8px; font-size:17px; }
+.review-best-quick > p { font-size:12px; color:#625b51; padding:4px 0; }
+.review-verdict { font-weight:800; }
+.review-board-panel .analysis-toolbar .chip { min-height:44px; min-width:44px; }
+.review-board-panel .analysis-presets .chip { min-height:44px; }
+.review-explore { min-height:44px; }
+.social-move-group li button { min-height:44px; }
+@media (max-width:360px) { .incoming-position { padding-inline:12px; gap:8px; } .incoming-header { padding:10px; } .review-board-panel .analysis-toolbar { flex-wrap:wrap; } }
+.response-quick-select > span { display:block; font-size:12px; font-weight:800; margin-bottom:4px; }
+.response-quick-select select { min-height:44px; font-size:14px; }

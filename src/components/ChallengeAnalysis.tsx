@@ -39,7 +39,7 @@ export function ChallengeAnalysis({
   if (practice) return <PracticeDefense c={c} initiallyOpen onClose={() => setPracticeAt(null)}/>;
   return <><AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets}
     initial={request?.id ?? (owner && selected ? "friend" : "engine")} request={request}
-    engineInitially={!owner} compact autoplay label="Challenge analysis" />
+    engineInitially={!owner} compact autoplay autoStart={!owner} label="Challenge analysis" />
     {!owner && mine?.line && <button className="text-sm font-bold text-ink/70 underline underline-offset-2 self-start" onClick={() => setPracticeAt(request?.n ?? 0)}>Play against best defense</button>}
   </>;
 }

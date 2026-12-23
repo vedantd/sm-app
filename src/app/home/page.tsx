@@ -10,7 +10,7 @@ import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { WeeklyRecap } from "@/components/WeeklyRecap";
 import { PublicPositionCard } from "@/components/public-social/PositionCard";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
-import { ChatAvatar } from "@/components/social/ChatAvatar";
+import { IncomingPositionCard } from "@/components/IncomingPositionCard";
 import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
@@ -67,11 +67,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2>{waiting.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedWaiting} onClick={()=>setExpandedWaiting(v=>!v)}>{expandedWaiting?"Show less":"Show all"}</button>}</div>
             <div className="home-action-list">{waiting.slice(0,expandedWaiting?waiting.length:2).map(d=>{
               const c=app.challenges.find(c=>c.token===d.share);
-              return <Link href={(d.audience==="Public link"?"/c/":"/inbox/position/")+d.share} className="home-action-card pending" key={d.challenge}>
-                {c?<PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>:<ChatAvatar title={d.creator.handle}/>}
-                <span className="home-action-text"><strong>{d.question||"What would you play?"}</strong><small>@{d.creator.handle}{d.circleId?" · "+d.audience:""}</small></span>
-                <span className="home-action-cta">Play →</span>
-              </Link>;
+              return <IncomingPositionCard key={d.challenge} delivery={d} challenge={c}/>;
             })}</div>
           </section>}
           {replies.length>0&&<section aria-label="New responses" className="home-section">
@@ -99,8 +95,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
           </section>}
           <section className="home-section home-create-tools" aria-label="Create a challenge">
-            <div className="home-section-heading"><h2>Create a challenge</h2></div>
-            <Link href="/games" className="home-connect"><span><strong>Pick from your games</strong><small>Find an interesting moment.</small></span><b aria-hidden>→</b></Link>
+            <div className="home-section-heading"><h2>{quiet && next.href === "/games" ? "Other import options" : "Create a challenge"}</h2></div>
+            {(!quiet || next.href !== "/games") && <Link href="/games" className="home-connect"><span><strong>Pick from your games</strong><small>Find an interesting moment.</small></span><b aria-hidden>→</b></Link>}
             <div className="home-import-links"><Link href="/create/import?source=chesscom">Chess.com</Link><Link href="/create/import?source=lichess">Lichess</Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
           </section>
         </div>

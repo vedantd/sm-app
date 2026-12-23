@@ -48,7 +48,7 @@ export default function QuestionPage() {
   const m = readGame(draft.game.pgn).moves[draft.plyIndex];
   const next = { ...draft, question, note, includeLink, challengeMode: mode, intendedLine: intended };
   const line = lineFrom(m.before, intended, 12);
-  const contextSummary = [mode === "engine" ? "Prove your idea" : "", note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
+  const contextSummary = [note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
   async function edit() {
     if(busy)return;
     setBusy(true);setError("");
@@ -147,24 +147,24 @@ export default function QuestionPage() {
           ))}
         </div>
       </details>
+      {v1Mode && <section className="space-y-2" aria-label="Challenge format">
+        <p className="eyebrow">How should friends respond?</p>
+        <div className="question-format">
+          <button type="button" aria-pressed={mode === "move"} onClick={() => setMode("move")}>Find the move</button>
+          {engineReady && <button type="button" aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>Prove your idea</button>}
+        </div>
+        <p className="sub">{mode === "engine" ? "Up to three moves against Stockfish’s defense. No hints or takebacks; friends can stop early." : "One move, then compare."}</p>
+        {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
+      </section>}
       <section className="reveal-more question-context" aria-label="Advanced options">
         <button type="button" className="question-context-toggle" aria-expanded={contextOpen} aria-controls="question-context-fields" onClick={() => setContextOpen(v => !v)}>
           <span className="min-w-0">
             <strong>Advanced options</strong>
-            <small>{contextSummary || "Response format, your thinking, intended line"}</small>
+            <small>{contextSummary || "Your thinking, intended line, original game"}</small>
           </span>
           <span aria-hidden="true">{contextOpen ? "−" : "+"}</span>
         </button>
         <div id="question-context-fields" hidden={!contextOpen} className="question-context-fields">
-          {v1Mode && <section className="space-y-2" aria-label="Challenge format">
-            <p className="eyebrow">How should friends respond?</p>
-            <div className="question-format">
-              <button type="button" aria-pressed={mode === "move"} onClick={() => setMode("move")}>Find the move</button>
-              {engineReady && <button type="button" aria-pressed={mode === "engine"} onClick={() => setMode("engine")}>Prove your idea</button>}
-            </div>
-            <p className="sub">{mode === "engine" ? "Up to three moves against Stockfish’s defense. No hints or takebacks; friends can stop early." : "One move, then compare."}</p>
-            {!engineReady && chosenMode === "engine" && <p className="sub">Prove your idea is unavailable right now, so this will be a one-move challenge.</p>}
-          </section>}
           <label>
             <span className="eyebrow">What were you thinking? Shown after they play · optional</span>
             <textarea

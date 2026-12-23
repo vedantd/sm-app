@@ -40,10 +40,17 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
       <TopBar center={<Logo />} right={<IconButton label="Close" href="/home">✕</IconButton>} />
       <main className="flow reveal-social text-center">
         <PositionReview c={c} mine={mine} selected={friend} request={request} onRequest={loadReview} social={<>
+        {mine.reasoning && <blockquote className="reveal-note text-left"><p className="eyebrow">Your reasoning</p><p className="mt-1 font-semibold">“{mine.reasoning}”</p></blockquote>}
+        {c.note && (
+          <blockquote className="reveal-note text-left">
+            <p className="eyebrow">@{c.creator}’s note</p>
+            <p className="mt-1 font-semibold">{c.note}</p>
+          </blockquote>
+        )}
         {others.length > 0 && <section className="reveal-group-moves text-left" aria-label="Other players’ responses">
           <div className="review-subheading"><h2>Other players’ responses</h2><span>{others.length} {others.length === 1 ? "player" : "players"}</span></div>
           {others.some(r => differentContinuation(mine,r)) && <p className="review-comparison-note">Someone found your first move, but calculated a different continuation.</p>}
-          {groupResponses(others,"moves").map(group => <details key={group.key} className="social-move-group">
+          {groupResponses(others,"moves").map(group => <details key={group.key} className="social-move-group" open={others.length <= 4}>
             <summary><strong className="font-mono">{group.label}</strong><span>{group.replies.length} {group.replies.length === 1 ? "player" : "players"}{group.key === mine.uci ? " · Same as you" : ""}</span></summary>
           <ul>
             {group.replies.map(r => {
@@ -58,25 +65,18 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           </details>)}
           {friend?.reasoning && <p className="sub mt-2">@{friend.handle}: “{friend.reasoning}”</p>}
         </section>}
-        {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
-        </>}/>
-        {mine.reasoning && <blockquote className="reveal-note text-left"><p className="eyebrow">Your reasoning</p><p className="mt-1 font-semibold">“{mine.reasoning}”</p></blockquote>}
-        {c.note && (
-          <blockquote className="reveal-note text-left">
-            <p className="eyebrow">@{c.creator}’s note</p>
-            <p className="mt-1 font-semibold">{c.note}</p>
-          </blockquote>
-        )}
         <Link className="reveal-replay" href={"/ending/" + c.token}>
           <span className="replay-symbol" aria-hidden>▶</span>
           <span className="text-left flex-1"><strong>See how the game ended</strong><small>Replay the actual game</small></span>
           <span aria-hidden>→</span>
         </Link>
-        {thread && !app.guest && <PositionDiscussion key={thread.id} thread={thread}/>}
-        {app.guest && <GuestClaim next={sendBack}/>}
-        <Link href={app.guest ? "/sign-in?next="+encodeURIComponent(sendBack) : sendBack} className="reveal-sendback">
+        {!app.guest && <Link href={sendBack} className="reveal-sendback">
           <span className="min-w-0"><strong>Send one back</strong><small>{app.games.length ? "Pick a moment from your own games." : "Import your own game and challenge a friend."}</small></span><span aria-hidden>→</span>
-        </Link>
+        </Link>}
+        {app.guest && <GuestClaim next={sendBack}/>}
+        {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
+        </>}/>
+        {thread && !app.guest && <PositionDiscussion key={thread.id} thread={thread}/>}
         {v1Mode && !c.owner.startsWith("sample-") && <Link className="text-sm font-bold underline" href={publicProfileHref(c.creator)}>@{c.creator}’s profile</Link>}
       </main>
     </PhoneShell>

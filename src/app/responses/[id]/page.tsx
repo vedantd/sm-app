@@ -186,7 +186,16 @@ function Results({
         <Feedback error={error} />
         <div className="results-detail-grid">
           <div className="flex min-w-0 flex-col gap-4" ref={boardRef}>
-            <button className="results-text-link mobile-only self-start" onClick={()=>responsesRef.current?.scrollIntoView({block:"start"})}>Jump to responses ↓</button>
+            {results.responses.length > 1 && <label className="response-quick-select mobile-only">
+              <span>Review a response</span>
+              <select className="field" value={player?.person.id ?? ""} onChange={e => {
+                const next = results.responses.find(p => p.person.id === e.target.value);
+                if (next) choose(next);
+              }}>
+                {results.responses.map(p => <option key={p.person.id} value={p.person.id}>@{p.person.handle} · {p.reply.san}</option>)}
+              </select>
+            </label>}
+            {results.responses.length > 0 && <button className="results-text-link mobile-only self-start" onClick={()=>responsesRef.current?.scrollIntoView({block:"start"})}>All responses ↓</button>}
             {player && (
               <FriendMoment
                 key={player.person.id}
@@ -224,7 +233,7 @@ function Results({
               {results.responses.length > 0 && <div className="chat-filters !p-0" aria-label="Response views">
                 {(["people","moves",...(engineChallenge ? ["lines" as const] : [])] as const).map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}
               </div>}
-              {tab !== "people" && groups.map(g => <details key={g.key} className="social-move-group card">
+              {tab !== "people" && groups.map(g => <details key={g.key} className="social-move-group card" open={results.responses.length <= 4}>
                 <summary><strong className="font-mono break-words">{g.label}</strong><span>{g.replies.length} {g.replies.length === 1 ? "player" : "players"}{g.replies[0]?.uci === c.answerUci ? " · Same as you" : ""}</span></summary>
                 <div className="h-2 rounded-full bg-ink/10 overflow-hidden"><div className="h-full bg-violet" style={{width: (g.replies.length / Math.max(1,c.replies.length)*100)+"%"}}/></div>
                 <div className="flex flex-wrap gap-1">{g.replies.map(r => <button className="chip" key={r.playerId} onClick={() => {const p = results.responses.find(x=>x.person.id===r.playerId); if(p) choose(p,true);}}>@{r.handle}</button>)}</div>

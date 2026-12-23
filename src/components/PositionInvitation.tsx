@@ -10,9 +10,8 @@ import { InAppNotice } from "@/components/InAppNotice";
 import { trackShare } from "@/lib/share-events";
 import { Button } from "@/components/Button";
 import { Logo } from "@/components/Logo";
-import { PhoneShell, TopBar, IconButton } from "@/components/PhoneShell";
-import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
-import { Sparkle } from "@/components/Sparkles";
+import { PhoneShell, TopBar, IconButton, PageLoading } from "@/components/PhoneShell";
+import { ChessBoard } from "@/components/ChessBoard";
 import { Unavailable } from "@/components/ChallengeAccess";
 import { useChallenge } from "@/lib/use-challenge";
 import { Feedback } from "@/components/Flow";
@@ -26,6 +25,7 @@ import type { ChallengeView } from "@/lib/social-types";
 export function PositionInvitation({ id, privatePreview = false }: { id: string; privatePreview?: boolean }) {
   const { challenge, owner, attempt, problem, user, sender } = useChallenge(id);
   const app = useApp();
+  const router = useRouter();
   const { act } = app;
   const isPrivate = privatePreview || !!(challenge?.audience && challenge.audience !== "Public link");
   const publicVisitor = !!challenge && !owner && !attempt && challenge.audience === "Public link" && !privatePreview;
@@ -49,6 +49,13 @@ export function PositionInvitation({ id, privatePreview = false }: { id: string;
       history.replaceState(history.state, "", location.pathname + (q ? "?" + q : ""));
     }
   }, [publicVisitor, id]);
+  useEffect(() => {
+    if (challenge && attempt && !owner && !problem) {
+      clearPending(id);
+      router.replace("/reveal/" + challenge.token);
+    }
+  }, [challenge, attempt, owner, problem, id, router]);
+  if (challenge && attempt && !owner && !problem) return <PageLoading/>;
   if (!challenge || (problem && !owner))
     return <Unavailable problem={problem} sender={sender} id={id} />;
   return <InvitationBoard key={id + ":" + (user?.id || "guest")} challenge={challenge} owner={owner} played={!!attempt} publicVisitor={publicVisitor} back={isPrivate ? back : undefined} />;
@@ -223,39 +230,28 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   const last = progress?.moves.at(-1);
   const san = move?.san;
   const selected = playable ? move : null;
-  const kicker = owner || played ? null : challenge.audience === "Personal chat"
-    ? "@" + challenge.creator + " sent you a position"
-    : challenge.audience && challenge.audience !== "Public link"
-      ? "@" + challenge.creator + " sent this to " + challenge.audience
-      : null;
+  const side = challenge.sideToMove === "w" ? "White" : "Black";
+  const audience = challenge.audience && challenge.audience !== "Personal chat" && challenge.audience !== "Public link" ? challenge.audience : undefined;
 
   return (
     <PhoneShell bg="lime" className="position-invitation">
       <TopBar center={<Logo />} left={back ? <IconButton href={back} label="Back to activity">←</IconButton> : undefined} />
-      <div className="flex flex-1 flex-col items-center px-5 pb-8 pt-4">
-        {kicker && (
-          <p className="mt-1 max-w-full truncate rounded-full border-2 border-ink bg-cream px-3 py-1 text-[13px] font-extrabold text-ink shadow-hard-sm" title={kicker}>
-            {kicker}
-          </p>
-        )}
-        <div className="relative mb-1 mt-2 flex items-center justify-center">
-          <Sparkle className="absolute -left-7 -top-1" size={14} />
-          <h1 className="rotate-[-3deg] text-center font-display text-[40px] font-extrabold leading-[0.95] tracking-tight text-ink">
-            {engineMode ? "Prove your idea." : "Your move."}
-          </h1>
-          <Sparkle className="absolute -right-6 top-3" size={11} />
-        </div>
-
-        <div className="mt-3 w-full max-w-[380px] rounded-2xl border-[2.5px] border-ink bg-cream px-4 py-3 shadow-hard-sm">
-          <p className="truncate font-mono text-[11px] font-semibold tracking-[0.12em] text-ink/70">
-            {v1Mode && !challenge.owner.startsWith("sample-") ? <Link href={publicProfileHref(challenge.creator)} className="underline underline-offset-2">@{challenge.creator}</Link> : "@"+challenge.creator}
-            {challenge.audience && challenge.audience !== "Personal chat" && challenge.audience !== "Public link" ? " · " + challenge.audience : ""}
-          </p>
-          <p className="text-[18px] font-extrabold text-ink">{challenge.question}</p>
+      <main className="incoming-position">
+        <header className="incoming-header">
+          <div className="incoming-sender">
+            {v1Mode && !challenge.owner.startsWith("sample-") ? <Link href={publicProfileHref(challenge.creator)} className="underline underline-offset-2">@{challenge.creator}</Link> : "@" + challenge.creator}
+            <span>{owner ? "Your position" : "sent a position"}{audience ? " · " + audience : ""}</span>
+          </div>
+          <h1>{challenge.question || "What would you play?"}</h1>
+          <div className="incoming-meta">
+            <span><i className={challenge.sideToMove === "w" ? "white" : "black"} aria-hidden="true"/>{owner || shareExisting ? side + " to move" : "You play " + side}</span>
+            <span>{engineMode ? "Up to 3 moves" : "1 move"}</span>
+            <span>Move {challenge.moveNumber}</span>
+          </div>
+          {playable && <p>{engineMode ? "Choose and confirm your move. Stockfish will defend; you can finish early." : "Choose a move, then lock it in to see what the sender played."}</p>}
           {challenge.sourceUnverified && playable && <p className="sub">Shared from a user-provided game record.</p>}
-        </div>
-
-        <div className="mt-3 w-full max-w-[380px]">
+        </header>
+        <div className="incoming-board">
           {engineMode && playable && <div className="mb-2 flex items-center justify-between gap-3">
             <p className="text-sm font-extrabold" role="status">
               {loadingLine ? "Opening position…" : ready ? "Line complete" : busy ? step + 1 >= (progress?.target ?? 3) ? "Locking final move…" : "Stockfish is defending…" : error && selected ? "Move pending — retry below" : step ? last?.by === "engine" ? `Engine replied ${last.san} — your turn (${step+1}/${progress?.target ?? 3})` : "Your turn" : "Find your first move"}
@@ -265,7 +261,6 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
               <span className="text-xs font-bold tabular-nums">{step}/{progress?.target ?? 3} moves</span>
             </div>
           </div>}
-          {engineMode && playable && !step && !selected && !busy && user && <p className="mb-2 text-xs font-semibold">Preview your move, then press Play. No takebacks after confirmation.</p>}
           <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove}
             interactive={playable && !selected && !busy && !loadingLine && !ready && !needsAccept}
             readOnly={!playable || !!selected || busy || loadingLine || ready || needsAccept}
@@ -273,15 +268,15 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
           {selected ? (
             <div className="flex items-center justify-between gap-2 pt-2">
               <p className="text-sm font-extrabold" role="status">Your move: {san}</p>
-              <button type="button" className="text-sm font-bold underline" onClick={change} disabled={busy || guestBusy || (engineMode && !!error)}>Change</button>
+              <button type="button" className="incoming-change" onClick={change} disabled={busy || guestBusy || (engineMode && !!error)}>Change</button>
             </div>
-          ) : !engineMode && <MoveMeta sideToMove={challenge.sideToMove} moveNumber={challenge.moveNumber} />}
+          ) : null}
           {engineMode && progress && step > 0 && <div className="mt-2 flex flex-wrap items-center gap-1" aria-label="Your committed line">
             {progress.moves.map((m, i) => <span key={i} className={"rounded-md px-2 py-1 font-mono text-xs font-bold " + (m.by === "player" ? "bg-cream border border-ink" : "bg-ink/10")} title={m.by === "player" ? "Your move" : "Stockfish defense"}>{m.san}</span>)}
           </div>}
         </div>
 
-        <div className="mt-auto w-full max-w-[380px] space-y-3 pt-5">
+        <div className="incoming-actions">
           {v1Mode && publicVisitor && playable && !user && !needsName && selected && challenge.linkScope !== "legacy" && <GuestPlay onBusyChange={setGuestBusy} share={token} label={engineMode ? "Continue as guest" : "Play as guest"} onReady={async()=>{
             if(engineMode){
               await v1Request<LineState>(`/shares/${token}/line`,"POST",{step:0,uci:selected.uci});
@@ -302,24 +297,17 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
             : needsAccept && acceptError ? <Button onClick={retryAccept} disabled={busy}>Try again</Button>
             : engineMode && lineLoadError ? <Button onClick={() => {setLineLoadError(""); setLineRefreshing(true); setLineRetry(n => n + 1);}}>Reload challenge</Button>
             : engineMode && ready ? <Button onClick={finish} disabled={busy || loadingLine}>{busy ? "Submitting…" : "Submit my line"}</Button>
-            : !engineMode || !user || shareExisting || (selected && !busy) ? <Button variant={!user && selected && publicVisitor && v1Mode && !needsName && challenge.linkScope !== "legacy" ? "secondary" : undefined} onClick={() => void onLock()} disabled={busy || guestBusy || needsAccept || loadingLine || (!selected && !shareExisting)}>
-                {busy ? "Locking…" : needsAccept || loadingLine ? "Opening position…" : shareExisting ? "Share my move"
-                  : error ? "Retry submission" : !selected ? "Lock in move"
+            : <Button variant={!user && selected && publicVisitor && v1Mode && !needsName && challenge.linkScope !== "legacy" ? "secondary" : undefined} onClick={() => void onLock()} disabled={busy || guestBusy || needsAccept || loadingLine || (!selected && !shareExisting)}>
+                {busy ? (engineMode ? "Waiting for defense…" : "Locking…") : needsAccept || loadingLine ? "Opening position…" : shareExisting ? "Share my move"
+                  : error && selected ? "Retry submission" : !selected ? engineMode ? "Choose a move" : "Lock in move"
                     : user ? (engineMode ? "Play " : "Lock in ") + san : "Sign in to lock in " + san}
-              </Button> : null}
+              </Button>}
           {publicVisitor && playable && <p className="sub text-center">{challenge.linkScope==="default"||challenge.linkScope==="named"?(engineMode ? "Your moves and optional reasoning are" : "Your move is") + " visible to the creator and others who play this link after they submit.":challenge.publicListed?"Your move is sent to the creator and contributes to public community totals.":"Your move is sent to the creator."}</p>}
           {engineMode && playable && step > 0 && !ready && !selected && !busy && !loadingLine && <button type="button" className="block w-full py-2 text-center text-sm font-extrabold underline underline-offset-4" onClick={() => void finish()}>{step === 1 ? "Submit first move only" : "Submit partial line"}</button>}
-          <p className="text-center text-[13px] font-bold text-ink">
-            {engineMode ? user ? "No hints or takebacks." : "Play as a guest or sign in to lock in your first move." : <>
-            {owner || played ? "One move. No takebacks."
-              : shareExisting ? "You already played. Share that move here instead of playing again."
-              : !selected ? "Tap a piece and its destination. One move. No takebacks."
-                : !user ? "Your move stays hidden until you lock it in."
-                  : restored && selected === restored ? "You picked this before signing in. Lock it in, or change it."
-                    : "One move. No takebacks after locking it in."}</>}
-          </p>
+          {shareExisting ? <p className="sub text-center">You already played. Share that move here instead of playing again.</p>
+            : playable && <p className="sub text-center">{restored && selected === restored && user ? "You picked this before signing in. Lock it in, or change it." : selected || engineMode ? "No takebacks after confirmation." : "Tap a piece and its destination."}</p>}
         </div>
-      </div>
+      </main>
     </PhoneShell>
   );
 }
