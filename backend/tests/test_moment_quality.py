@@ -136,3 +136,58 @@ SHARE_BAR = json.loads((Path(__file__).parent / "fixtures/moment_share_bar.json"
 def test_shared_share_bar(f):
     assert shareable(f["tag"], f["kind"], f["mate"], f["secondMate"], f["gap"], f["drop"],
                      f["distractor"]) == f["share"]
+
+
+EPISODE = json.loads((Path(__file__).parent / "fixtures/moment_episodes.json").read_text())
+
+
+@pytest.mark.asyncio
+async def test_real_exchange_sacrifice_before_mating_sequence():
+    import os
+    binary = os.getenv("STOCKFISH_TEST_PATH", "/usr/games/stockfish")
+    if not Path(binary).is_file():
+        pytest.skip("requires Stockfish")
+    suggestions = await scan_game(binary, EPISODE["pgn"], EPISODE["side"])
+    assert len(suggestions) == 1
+    assert suggestions[0]["index"] == EPISODE["expectedIndex"]
+    assert suggestions[0]["playedSan"] == "Rxe5"
+    assert suggestions[0]["tag"] == "sacrifice"
+    assert not any(key.startswith("_") for key in suggestions[0])
+
+
+def test_episode_rep_prefers_verified_setup_even_if_payoff_ranks_higher():
+    from app.moment_engine import rank_episodes
+    moves = [chess.Move.from_uci(m) for m in EPISODE["moves"]]
+    setup = {"index": 47, "tag": "sacrifice", "_kind": "exchangeSacrifice",
+             "bestSan": "Rxe5", "playedSan": "Rxe5", "impact": 85, "_pv": ["e8e5", "g2g4"]}
+    mate = {"index": 49, "tag": "foundMate", "_kind": "mate", "bestSan": "Bxe5+",
+            "playedSan": "Bxe5+", "impact": 94, "_pv": ["g7e5"]}
+    # Acceptance of the material offer establishes the link even when the
+    # opponent's actual reply was not Stockfish's best defensive PV.
+    assert [r["index"] for r in rank_episodes([mate, setup], moves)] == [47]
+    # A nearby missed mating opportunity is a separate decision.
+    assert [r["index"] for r in rank_episodes([{**mate, "tag": "missedMate"}, setup], moves)] == [49, 47]
+    # Proximity alone (unrelated opponent response / no matching PV) is not a link.
+    other = moves.copy()
+    other[48] = chess.Move.from_uci("g2g4")
+    assert [r["index"] for r in rank_episodes([mate, setup], other)] == [49, 47]
+    # A linked tactical setup can be non-sacrificial, but a generic quiet move
+    # or a rejected setup must not steal the later mating moment.
+    fork = {**setup, "tag": "onlyMove", "_kind": "quietFork",
+            "_pv": [m.uci() for m in moves[47:50]]}
+    assert [r["index"] for r in rank_episodes([mate, fork], moves)] == [47]
+    assert [r["index"] for r in rank_episodes([mate, {**fork, "_kind": "quiet"}], moves)] == [49, 47]
+    assert [r["index"] for r in rank_episodes([mate], moves)] == [49]
+
+
+@pytest.mark.parametrize("kind", ["exchangeSacrifice", "quietFork", "mateThreat"])
+def test_new_motifs_require_strong_engine_evidence(kind):
+    f = next(f for f in FIXTURES if f["kind"] == kind)
+    board, best = position(f)
+    second = next(m for m in board.legal_moves if m != best)
+    top, weak = line(board, best, 100), line(board, second, 95)
+    assert describe(board, best, [top, weak], top) is None
+    top, alt = line(board, best, 100), line(board, second, -300)
+    assert describe(board, best, [top, alt], top)["tag"] == (
+        "sacrifice" if kind == "exchangeSacrifice" else "onlyMove"
+    )

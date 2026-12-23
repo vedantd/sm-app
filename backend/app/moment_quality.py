@@ -54,6 +54,79 @@ def exchange_gain(board, move):
         board.pop()
 
 
+# A rook-for-minor exchange can be a real offer even if a subsequent pawn
+# recapture makes the net local SEE loss smaller than a pawn. Require a legal
+# acceptance and a residual material cost, not merely an expensive attacker.
+def exchange_offer(board, move, see):
+    piece = board.piece_type_at(move.from_square)
+    victim = board.piece_type_at(move.to_square)
+    if piece != chess.ROOK or victim not in (chess.KNIGHT, chess.BISHOP) or see > -50:
+        return False
+    board.push(move)
+    try:
+        return bool(captures_on(board, move.to_square))
+    finally:
+        board.pop()
+
+
+def has_quiet_fork(board, move):
+    """A safe non-capture newly attacks at least two credible targets.
+
+    Include a checked king, but not pawns, and require valuable or undefended
+    targets. Merely attacking two defended low-value pieces is not a fork.
+    """
+    old_targets = board.attacks(move.from_square)
+    mover = board.turn
+    piece = board.piece_type_at(move.from_square)
+    if piece not in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+        return False
+    board.push(move)
+    try:
+        targets = [square for square in board.attacks(move.to_square)
+                   if board.color_at(square) == (not mover)
+                   and board.piece_type_at(square) != chess.PAWN
+                   and (piece_value(board.piece_type_at(square)) >= piece_value(piece)
+                        or not board.attackers(not mover, square))]
+        return len(targets) >= 2 and any(square not in old_targets for square in targets)
+    finally:
+        board.pop()
+
+
+def creates_mate_threat(board, move):
+    """Detect a newly created mate-in-one threat if the opponent could pass.
+
+    This is a geometric threat, NOT proof that an actual reply cannot defend.
+    Skip checks and positions where the mover is in check: no null-move story.
+    """
+    if board.is_check() or board.gives_check(move):
+        return False
+
+    def mate_in_one(pos):
+        for candidate in pos.generate_legal_moves():
+            if not pos.gives_check(candidate):
+                continue
+            pos.push(candidate)
+            try:
+                if pos.is_checkmate():
+                    return True
+            finally:
+                pos.pop()
+        return False
+
+    # Only run the more expensive check for moves that actually create a
+    # threat. A hypothetical null move switches the turn and clears ep.
+    board.push(move)
+    try:
+        board.push(chess.Move.null())
+        try:
+            after = mate_in_one(board)
+        finally:
+            board.pop()
+    finally:
+        board.pop()
+    return after and not mate_in_one(board)
+
+
 def removal_of_defender(board, move):
     """Recover a real tactic hidden in a material-neutral exchange.
 
@@ -145,6 +218,8 @@ def classify_move(board, best, *, mate=None):
                 return MoveInterest("recaptureChoice", bonus=4)
         if see <= -150:
             return MoveInterest("sacrifice", bonus=18)
+        if exchange_offer(board, best, see):
+            return MoveInterest("exchangeSacrifice", bonus=18)
         if check and see >= -50 and has_check_fork(board, best):
             return MoveInterest("checkFork", bonus=14)
         if -50 <= see <= 100 and removal_of_defender(board, best):
@@ -177,6 +252,8 @@ def classify_move(board, best, *, mate=None):
         loss = -exchange_gain(board, best)
         if loss >= 150:
             return MoveInterest("sacrifice", bonus=18)
+        if loss <= 50 and has_quiet_fork(board, best):
+            return MoveInterest("quietFork", bonus=14)
         # Obvious retreat from the previous mover's attack, especially a queen
         # fleeing a pawn/knight. Do not blanket-filter tactical retreats.
         if previous and not check and piece in (chess.ROOK, chess.QUEEN):
@@ -184,6 +261,8 @@ def classify_move(board, best, *, mate=None):
             if (previous.to_square in board.attackers(not board.turn, best.from_square)
                     and piece_value(attacker) + 150 <= piece_value(piece) and loss <= 0):
                 return MoveInterest("pieceEscape", True)
+    if piece in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN) and not check and creates_mate_threat(board, best):
+        return MoveInterest("mateThreat", bonus=15)
     return MoveInterest("quiet" if not check else "check", bonus=10 if not check else 4)
 
 def tempting_capture(board, alternative):

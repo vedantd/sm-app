@@ -51,6 +51,8 @@ export type Reply = {
 export type MoveEval = {
   uci: string;
   san: string;
+  /** Optional quick principal variation for local episode ranking. */
+  pv?: string[];
   cp?: number;
   mate?: number;
 };

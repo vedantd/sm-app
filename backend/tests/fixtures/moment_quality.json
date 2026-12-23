@@ -150,5 +150,45 @@
     "best": "e5c6",
     "kind": "removalOfDefender",
     "routine": false
+  },
+  {
+    "name": "rook exchange offer with pawn compensation",
+    "fen": "4r1k1/p4pbp/6p1/2BpNb2/3P4/1P6/P4PPP/K1R5 b - - 2 24",
+    "history": [],
+    "best": "e8e5",
+    "kind": "exchangeSacrifice",
+    "routine": false
+  },
+  {
+    "name": "rook capture recovers full material",
+    "fen": "4k3/1r6/8/1n6/P7/8/8/1R2K3 w - - 0 20",
+    "history": [],
+    "best": "b1b5",
+    "kind": "materialGrab",
+    "routine": true
+  },
+  {
+    "name": "noncapturing knight king queen fork",
+    "fen": "1q3k2/8/8/4N3/8/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "e5d7",
+    "kind": "quietFork",
+    "routine": false
+  },
+  {
+    "name": "noncapturing check without fork",
+    "fen": "1q3k2/8/8/4N3/8/8/8/4K3 w - - 0 20",
+    "history": [],
+    "best": "e5g6",
+    "kind": "check",
+    "routine": false
+  },
+  {
+    "name": "quiet move creates new mate threat",
+    "fen": "6k1/4Q3/2p5/8/6p1/2R5/2p2K2/8 w - - 0 20",
+    "history": [],
+    "best": "c3d3",
+    "kind": "mateThreat",
+    "routine": false
   }
 ]

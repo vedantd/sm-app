@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import { classifyMove } from "../src/lib/moment-quality";
 import * as assert from "node:assert/strict";
 import { lineMoments } from "../src/lib/chess-utils";
-import { confirmMoment, isSacrifice, suggestMoments, tagStyle, shareable, type MomentTag } from "../src/lib/moments";
+import { confirmMoment, isSacrifice, rankEpisodes, suggestMoments, tagStyle, shareable, type MomentTag } from "../src/lib/moments";
 import type { MoveEval } from "../src/lib/mock-data";
 
 const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -171,3 +171,32 @@ for (const f of shareBar) {
       f.gap,f.drop,f.distractor),f.share);
   });
 }
+
+const episode = JSON.parse(readFileSync("backend/tests/fixtures/moment_episodes.json","utf8")) as {
+  start:string; moves:string[]; side:"b"; expectedIndex:number; quick:{index:number;top:MoveEval[]}[];
+};
+test("real-game exchange sacrifice outranks the mating execution",()=>{
+  const moves = lineMoments(episode.start,episode.moves);
+  const tops = new Map(episode.quick.map(q=>[q.index,q.top]));
+  const [result] = suggestMoments(moves,episode.side,flat(moves.length),tops);
+  assert.equal(result.index,episode.expectedIndex);
+  assert.equal(result.tag,"sacrifice");
+  const m=moves[result.index];
+  assert.equal(confirmMoment("sacrifice",m,{engine:"test",depth:16,best:m.uci,moves:tops.get(m.index)!},moves[m.index-1]),true);
+});
+
+test("episode ranking links an accepted offer to its payoff, not unrelated nearby moments",()=>{
+  const moves=lineMoments(episode.start,episode.moves);
+  const setup={index:47,tag:"sacrifice" as const,kind:"exchangeSacrifice",impact:85,pv:["e8e5","g2g4"],
+    playedBest:true,question:"",note:"",best:324,played:324};
+  const mate={index:49,tag:"foundMate" as const,kind:"mate",impact:94,pv:["g7e5"],
+    playedBest:true,question:"",note:"",best:9997,played:9997};
+  assert.deepEqual(rankEpisodes([mate,setup],moves).map(s=>s.index),[47]);
+  assert.deepEqual(rankEpisodes([{...mate,tag:"missedMate"},setup],moves).map(s=>s.index),[49,47]);
+  const other=moves.map(m=>m.index===48?{...m,to:"g4" as const}:m);
+  assert.deepEqual(rankEpisodes([mate,setup],other).map(s=>s.index),[49,47]);
+  const fork={...setup,tag:"onlyMove" as const,kind:"quietFork",pv:moves.slice(47,50).map(m=>m.uci)};
+  assert.deepEqual(rankEpisodes([mate,fork],moves).map(s=>s.index),[47]);
+  assert.deepEqual(rankEpisodes([mate,{...fork,kind:"quiet"}],moves).map(s=>s.index),[49,47]);
+  assert.deepEqual(rankEpisodes([mate],moves).map(s=>s.index),[49]);
+});

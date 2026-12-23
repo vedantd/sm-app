@@ -14,7 +14,7 @@ import chess.pgn
 from .engine_health import ENGINE_ERRORS, open_engine
 from .moment_quality import classify_move, tempting_capture
 
-VERSION = 3
+VERSION = 4
 MAX_PLIES = 160
 QUICK_NODES = 12_000
 CONFIRM_NODES = 120_000
@@ -24,13 +24,17 @@ def chance(score):
     return 100 / (1 + math.exp(-0.00368208 * score))
 
 
+SACRIFICE_KINDS = {"sacrifice", "exchangeSacrifice"}
+TACTICAL_KINDS = SACRIFICE_KINDS | {"checkFork", "quietFork", "mateThreat", "removalOfDefender", "underpromotion"}
+
+
 def shareable(tag, kind, mate, second_mate, gap, drop, distractor):
     """Precision over recall: a large eval swing alone is not a social puzzle.
 
     Mirror the browser policy. These conservative gates are starting points,
     not a measured human solve probability or a target number of suggestions.
     """
-    tactical = kind in {"sacrifice", "checkFork", "removalOfDefender", "underpromotion"}
+    tactical = kind in TACTICAL_KINDS
     if tag in {"foundMate", "missedMate"}:
         # The setup is the puzzle, not the last automatic check. Avoid boards
         # with several equally short mating alternatives.
@@ -87,11 +91,11 @@ def describe(board, played, lines, played_line):
     interest = classify_move(board, best, mate=mate)
     if interest.routine:
         return None
-    if interest.kind == "sacrifice" and best == played and b >= -100 and (not tag or tag == "onlyMove"):
+    if interest.kind in SACRIFICE_KINDS and best == played and b >= -100 and (not tag or tag == "onlyMove"):
         tag, rank = "sacrifice", 68 + min(gap, 25)
         reason = f"{san} offers material, yet holds up in the engine's search."
         question = "Would you risk material for this idea?"
-    distractor = (interest.kind in {"quiet", "sacrifice", "checkFork"} and gap >= 12
+    distractor = (interest.kind in (TACTICAL_KINDS | {"quiet"}) and gap >= 12
                   and len(lines) > 1 and tempting_capture(board, lines[1]["pv"][0]))
     if (not tag or tag == "onlyMove") and best == played and b >= -100 and distractor:
         tag, rank = "onlyMove", 45 + gap
@@ -104,7 +108,9 @@ def describe(board, played, lines, played_line):
         return None  # routine opening-development noise at shallow depth
     return {"tag": tag, "impact": round(rank + interest.bonus + (10 if distractor else 0), 1), "question": question,
             "note": f"I played {san}.", "reason": reason, "best": b, "played": a,
-            "bestSan": best_san, "playedSan": san}
+            "bestSan": best_san, "playedSan": san,
+            # Private evidence for episode ranking, removed before publishing.
+            "_kind": interest.kind, "_pv": [move.uci() for move in top["pv"][:5]]}
 
 
 async def assess(engine, board, move, nodes):
@@ -134,6 +140,49 @@ def shortlist(candidates, limit=6):
     return (distinct + rest)[:limit]
 
 
+def rank_episodes(candidates, moves):
+    """Choose the independently qualified setup of a linked tactical episode.
+
+    Link only actual played, engine-backed setups to a later found mate.
+    Either the confirmed PV contains the played continuation or the very next
+    opponent move accepts the offered piece. Never group merely by proximity,
+    never hide a missed tactic, and never promote rejected positions.
+    """
+    groups = []
+    for candidate in sorted(candidates, key=lambda item: item["index"]):
+        target = None
+        if candidate["tag"] == "foundMate" and candidate["bestSan"] == candidate["playedSan"]:
+            for group in groups:
+                for earlier in group:
+                    distance = candidate["index"] - earlier["index"]
+                    setup = earlier["tag"] in {"sacrifice", "onlyMove"} and earlier["_kind"] in TACTICAL_KINDS
+                    mating = earlier["tag"] == "foundMate"
+                    if distance not in (2, 4) or not (setup or mating) or earlier["bestSan"] != earlier["playedSan"]:
+                        continue
+                    start = earlier["index"]
+                    actual = moves[start:candidate["index"] + 1]
+                    follows_pv = (len(actual) == distance + 1
+                                  and earlier["_pv"][:len(actual)] == [move.uci() for move in actual])
+                    accepts_offer = (distance == 2 and len(actual) == 3 and earlier["tag"] == "sacrifice"
+                                     and earlier["_kind"] in SACRIFICE_KINDS
+                                     and actual[1].to_square == actual[0].to_square)
+                    if follows_pv or accepts_offer:
+                        target = group
+                        break
+                if target is not None:
+                    break
+        if target is None:
+            groups.append([candidate])
+        else:
+            target.append(candidate)
+    # The episode competes on its strongest member, but its representative
+    # is the linked setup, not the later execution. Preserve the wire shape.
+    groups.sort(key=lambda group: (-max(item["impact"] for item in group), group[0]["index"]))
+    return [{**{key: value for key, value in group[0].items() if not key.startswith("_")},
+             "impact": max(item["impact"] for item in group)}
+            for group in groups]
+
+
 async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, timeout=85, health=None):
     game = chess.pgn.read_game(io.StringIO(pgn))
     if game is None or game.errors:
@@ -160,7 +209,7 @@ async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, time
                 confirmed.append({**result, "index": i, "fen": pos.fen(), "side": side,
                                   "moveNumber": pos.fullmove_number})
             # One standout per game, or none. Do not fill a quota.
-            distinct = sorted(confirmed, key=lambda x: (-x["impact"], x["index"]))[:1]
+            distinct = rank_episodes(confirmed, moves)[:1]
     except ENGINE_ERRORS as exc:
         if health:
             health.failed(exc)

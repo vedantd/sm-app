@@ -317,7 +317,7 @@ export function analyzeTop(
         const m = chess.moves({ verbose: true }).find(
           (x) => x.from + x.to + (x.promotion ?? "") === i.move,
         );
-        return { uci: i.move, san: m?.san ?? i.move, cp: i.cp, mate: i.mate };
+        return { uci: i.move, san: m?.san ?? i.move, cp: i.cp, mate: i.mate, pv: i.pv.slice(0, 5) };
       });
   });
 }

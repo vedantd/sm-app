@@ -28,6 +28,42 @@ export function exchangeGain(board: Chess, move: Move): number {
   finally { board.undo(); }
 }
 
+/** A legal rook-for-minor offer whose local net cost survives recapture. */
+function exchangeOffer(board: Chess, move: Move, see: number): boolean {
+  if (move.piece !== "r" || !["n","b"].includes(move.captured ?? "") || see > -50) return false;
+  board.move(move);
+  try { return capturesOn(board,move.to).length > 0; }
+  finally { board.undo(); }
+}
+
+/** Mirror the safe non-capturing fork detector, including a checked king. */
+function hasQuietFork(board: Chess, move: Move): boolean {
+  const other = move.color === "w" ? "b" : "w";
+  const pieces = board.board().flat().filter(p => p && p.color === other && p.type !== "p");
+  const old = new Set(pieces.filter(p=>p && board.attackers(p.square,move.color).includes(move.from)).map(p=>p!.square));
+  board.move(move);
+  try {
+    const targets = pieces.filter(p=>p && board.attackers(p.square,move.color).includes(move.to) &&
+      (value(p.type)>=value(move.piece) || !board.attackers(p.square,other).length));
+    return targets.length >= 2 && targets.some(p=>p && !old.has(p.square));
+  } finally { board.undo(); }
+}
+
+/** New mate-in-one threat after a hypothetical pass, not a forced mate. */
+function createsMateThreat(board: Chess, move: Move): boolean {
+  if (board.isCheck() || /[+#]$/.test(move.san)) return false;
+  const mateInOne = (position: Chess) => position.moves({verbose:true}).some(m=>m.san.endsWith("#"));
+  board.move(move);
+  let after: boolean;
+  try {
+    const parts = board.fen().split(" ");
+    parts[1] = move.color;
+    parts[3] = "-";
+    after = mateInOne(new Chess(parts.join(" ")));
+  } finally { board.undo(); }
+  return after && !mateInOne(board);
+}
+
 /** Retain a material-neutral exchange that removes a defender of a target. */
 function removalOfDefender(board: Chess, move: Move): boolean {
   const their=move.color==="w"?"b":"w";
@@ -85,6 +121,7 @@ export function classifyMove(fen: string, bestUci: string, previous?: Previous, 
       if (comparable && see>=-50) return interest("recaptureChoice",false,4);
     }
     if (see<=-150) return interest("sacrifice",false,18);
+    if (exchangeOffer(board,best,see)) return interest("exchangeSacrifice",false,18);
     if (check && see>=-50 && hasCheckFork(board,best)) return interest("checkFork",false,14);
     if (see>=-50 && see<=100 && removalOfDefender(board,best)) return interest("removalOfDefender",false,15);
     if (previousCapture && see>=-50) return interest("recapture",true);
@@ -105,12 +142,14 @@ export function classifyMove(fen: string, bestUci: string, previous?: Previous, 
   if (["n","b","r","q"].includes(best.piece)) {
     const loss=-exchangeGain(board,best);
     if (loss>=150) return interest("sacrifice",false,18);
+    if (loss<=50 && hasQuietFork(board,best)) return interest("quietFork",false,14);
     const other = best.color==="w" ? "b" : "w";
     if (last && !check && ["r","q"].includes(best.piece)
         && board.attackers(best.from,other).includes(last.to)
         && value(last.promotion??last.piece)+150<=value(best.piece) && loss<=0)
       return interest("pieceEscape",true);
   }
+  if (["n","b","r","q"].includes(best.piece) && !check && createsMateThreat(board,best)) return interest("mateThreat",false,15);
   return interest(check?"check":"quiet",false,check?4:10);
 }
 

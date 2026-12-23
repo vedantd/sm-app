@@ -51,9 +51,13 @@ export const tagStyle: Record<
   punish: { label: "Punish it", glyph: "★", color: "#5fb846" },
 };
 
+const sacrificeKinds = ["sacrifice", "exchangeSacrifice"];
+const tacticalKinds = [...sacrificeKinds, "checkFork", "quietFork", "mateThreat", "removalOfDefender", "underpromotion"];
+const distractorKinds = [...tacticalKinds, "quiet"];
+
 /** A material offer backed by a bounded legal-exchange estimate. */
 export function isSacrifice(m: Pick<Moment, "before" | "uci">) {
-  return classifyMove(m.before, m.uci).kind === "sacrifice";
+  return sacrificeKinds.includes(classifyMove(m.before, m.uci).kind);
 }
 
 const copy: Record<
@@ -99,7 +103,7 @@ export function shareable(
   tag: MomentTag, kind: string, mate: number | undefined, secondMate: number | undefined,
   gap: number, drop: number, distractor: boolean,
 ): boolean {
-  const tactical = ["sacrifice", "checkFork", "removalOfDefender", "underpromotion"].includes(kind);
+  const tactical = tacticalKinds.includes(kind);
   switch (tag) {
     case "foundMate":
     case "missedMate":
@@ -133,7 +137,7 @@ export function suggestMoments(
   tops: Map<number, MoveEval[]>,
   limit = 1,
 ): Suggestion[] {
-  const out: Suggestion[] = [];
+  const out: EpisodeCandidate[] = [];
   for (const m of moves) {
     if (m.color !== side || evals[m.index + 1] === undefined) continue;
     const sign = side === "w" ? 1 : -1;
@@ -172,14 +176,14 @@ export function suggestMoments(
     if (!tag && !(engineMove && best >= -100 && gap >= 8)) continue;
     const quality = classifyMove(m.before, top[0].uci, moves[m.index - 1], top[0].mate);
     if (quality.routine) continue;
-    if (quality.kind === "sacrifice" && engineMove && best >= -100 && (gap >= 8 || tag === "onlyMove") &&
+    if (sacrificeKinds.includes(quality.kind) && engineMove && best >= -100 && (gap >= 8 || tag === "onlyMove") &&
         (!tag || tag === "onlyMove")) {
       tag = "sacrifice";
       impact = 68 + Math.min(gap, 25);
     }
-    const distractor = ["quiet","sacrifice","checkFork"].includes(quality.kind) && gap >= 12 &&
+    const distractor = distractorKinds.includes(quality.kind) && gap >= 12 &&
       temptingCapture(m.before, top[1]?.uci, moves[m.index - 1]);
-    if (!tag && engineMove && best >= -100 && distractor) {
+    if ((!tag || tag === "onlyMove") && engineMove && best >= -100 && distractor) {
       tag = "onlyMove";
       impact = 45 + gap;
     }
@@ -193,9 +197,40 @@ export function suggestMoments(
         best,
         played: playedScore,
         bestSan: top[0]?.san,
+        kind: quality.kind,
+        pv: top[0].pv ?? [],
+        playedBest: engineMove,
       });
   }
-  return out.sort((a,b) => b.impact-a.impact || a.index-b.index).slice(0, Math.min(1, Math.max(0, limit)));
+  return rankEpisodes(out, moves).slice(0, Math.min(1, Math.max(0, limit)));
+}
+
+type EpisodeCandidate = Suggestion & { kind: string; pv: string[]; playedBest: boolean };
+
+/** Mirror the backend: link only evidence-backed setup and mating execution. */
+export function rankEpisodes(candidates: EpisodeCandidate[], moves: Moment[]): Suggestion[] {
+  const groups: EpisodeCandidate[][] = [];
+  for (const candidate of [...candidates].sort((a,b)=>a.index-b.index)) {
+    const target = candidate.tag === "foundMate" && candidate.playedBest
+      ? groups.find(group => group.some(earlier => {
+        const distance = candidate.index-earlier.index;
+        const setup = ["sacrifice","onlyMove"].includes(earlier.tag) && tacticalKinds.includes(earlier.kind);
+        if (![2,4].includes(distance) || !(setup || earlier.tag === "foundMate") || !earlier.playedBest) return false;
+        const actual = moves.slice(earlier.index,candidate.index+1);
+        const followsPV = actual.length === distance+1 && actual.every((m,i)=>earlier.pv[i]===m.uci);
+        const acceptsOffer = distance === 2 && earlier.tag === "sacrifice" && sacrificeKinds.includes(earlier.kind)
+          && actual.length === 3 && actual[1].to === actual[0].to;
+        return followsPV || acceptsOffer;
+      })) : undefined;
+    if (target) target.push(candidate);
+    else groups.push([candidate]);
+  }
+  const impact = (group: EpisodeCandidate[]) => Math.max(...group.map(c=>c.impact));
+  return groups.sort((a,b)=>impact(b)-impact(a)||a[0].index-b[0].index)
+    .map(group=>{
+      const {index,tag,question,note,best,played,bestSan,reason}=group[0];
+      return {index,tag,question,note,best,played,bestSan,reason,impact:impact(group)};
+    });
 }
 
 /** Tags judged by a material rule rather than measured by the engine. */
@@ -224,7 +259,7 @@ export function confirmMoment(
   const second = e.moves[1] ? scoreOf(e.moves[1]) : undefined;
   const gap = second === undefined ? 0 : winChance(best) - winChance(second);
   const isBest = played.uci === e.best || drop < 2;
-  const distractor = ["quiet", "sacrifice", "checkFork"].includes(quality.kind) && gap >= 12 &&
+  const distractor = distractorKinds.includes(quality.kind) && gap >= 12 &&
     temptingCapture(m.before, e.moves[1]?.uci, previous);
   if (!shareable(tag, quality.kind, e.moves[0].mate, e.moves[1]?.mate, gap, drop, distractor)) return false;
   switch (tag) {
@@ -239,10 +274,10 @@ export function confirmMoment(
     case "mistake":
       return drop >= 10;
     case "sacrifice":
-      return isBest && best >= -100 && gap >= 8 && quality.kind === "sacrifice";
+      return isBest && best >= -100 && gap >= 8 && sacrificeKinds.includes(quality.kind);
     case "onlyMove":
       return isBest && ((gap >= 22 && best >= -150 && best <= 400) || (gap >= 12 && best >= -100 &&
-        ["quiet","sacrifice","checkFork"].includes(quality.kind) && temptingCapture(m.before,e.moves[1]?.uci,previous))) &&
+        distractorKinds.includes(quality.kind) && temptingCapture(m.before,e.moves[1]?.uci,previous))) &&
         !(Number(m.before.split(" ")[5]) <= 2 && quality.kind === "quiet");
     case "punish":
       return best >= 200;
