@@ -16,6 +16,8 @@ export type Game = {
   side: "white" | "black";
   source: "chesscom" | "lichess" | "pgn";
   pgn: string;
+  /** Owner-only, bounded per-ply ranking metadata. */
+  momentClockBoosts?: number[];
   url?: string;
   /** Public archive username, not a verified account claim. */
   importedFor?: string;

@@ -70,7 +70,9 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
                        "canonical_url": "https://www.chess.com/game/live/24680", "external_key": "live:24680"}], [], None)
 
         calls = []
-        async def scan(path, pgn, side, **_):
+        async def scan(path, pgn, side, **options):
+            assert options["raw_pgn"] == MATE_PGN
+            assert pgn == parse_game(MATE_PGN, "alice")["replay_pgn"]
             calls.append(side)
             return [{"index": 0, "tag": "foundMate", "impact": 90, "reason": "A mate in one.",
                      "fen": chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1").fen(),

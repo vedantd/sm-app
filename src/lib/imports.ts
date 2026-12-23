@@ -143,7 +143,7 @@ export async function importGames(
     const response = await request(
       "https://lichess.org/game/export/" +
         link.id +
-        "?evals=false&clocks=false",
+        "?evals=false&clocks=true",
       "application/x-chess-pgn",
     );
     return [parseGame(await response.text(), source, name, link)];
@@ -162,7 +162,7 @@ export async function importGames(
   const response = await request(
     "https://lichess.org/api/games/user/" +
       name +
-      "?max=12&finished=true&ongoing=false&evals=false&clocks=false",
+      "?max=12&finished=true&ongoing=false&evals=false&clocks=true",
     "application/x-chess-pgn",
   );
   for (const pgn of (await response.text()).trim().split(/\n(?=\[Event ")/))

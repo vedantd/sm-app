@@ -152,6 +152,7 @@ async def test_real_exchange_sacrifice_before_mating_sequence():
     assert suggestions[0]["index"] == EPISODE["expectedIndex"]
     assert suggestions[0]["playedSan"] == "Rxe5"
     assert suggestions[0]["tag"] == "sacrifice"
+    assert "If the opponent accepts with dxe5, the search finds mate in 3." in suggestions[0]["reason"]
     assert not any(key.startswith("_") for key in suggestions[0])
 
 

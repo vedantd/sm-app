@@ -81,6 +81,7 @@ async def test_lichess_player_and_exact_game(monkeypatch):
     def handler(req):
         calls.append(req.url.path)
         assert req.url.host=="lichess.org"
+        assert req.url.params["clocks"] == "true"
         assert req.headers["Accept"]=="application/x-chess-pgn"
         return httpx.Response(200,content=pgn.encode())
     monkeypatch.setattr(providers.httpx,"AsyncClient",lambda **kw:real_client(transport=httpx.MockTransport(handler),**kw))

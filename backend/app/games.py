@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, now
 from .chess_logic import parse_game, position
+from .moment_clock import replay_clock_boosts, enrich_clock_source
 from .db import database
 from .errors import fail
 from .line_engine import intended_moves, require_engine
@@ -65,6 +66,9 @@ def game_view(game: Game, detail=False):
         dto["termination"] = termination
     if detail:
         dto["pgn"] = game.replay_pgn
+        boosts = replay_clock_boosts(game.replay_pgn, game.raw_pgn)
+        if any(boosts):
+            dto["momentClockBoosts"] = boosts
     return dto
 
 
@@ -108,6 +112,8 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
         game = await db.scalar(select(Game).where(Game.owner_id == uid, Game.selected_side == row["selected_side"], predicate))
         if game:
             game.hidden_at = None
+            if game.imported_for == body.username:
+                enrich_clock_source(game, row)
         else:
             game = Game(owner_id=uid, provider=body.provider, imported_for=body.username, **row)
             db.add(game)

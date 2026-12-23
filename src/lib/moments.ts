@@ -192,7 +192,7 @@ export function suggestMoments(
       out.push({
         index: m.index,
         tag,
-        impact: Math.round((impact + quality.bonus + (distractor ? 10 : 0)) * 10) / 10,
+        impact: Math.round((impact + quality.bonus + (distractor ? 10 : 0) + (m.clockBoost ?? 0)) * 10) / 10,
         ...copy[tag](m.san, playedBest),
         best,
         played: playedScore,

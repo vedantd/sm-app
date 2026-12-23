@@ -1,2 +1,2 @@
 /** Response shapes of the V1 API. Requests go through `v1Request` in compat.ts. */
-export type Game = { id: string; provider: "chesscom" | "lichess" | "pgn"; white: string; black: string; side: "w" | "b"; result: string; timeControl: string | null; finishedAt: number | null; sourceVerified: boolean; username: string; url: string | null; pgn?: string; whiteElo?: number; blackElo?: number; termination?: string };
+export type Game = { id: string; provider: "chesscom" | "lichess" | "pgn"; white: string; black: string; side: "w" | "b"; result: string; timeControl: string | null; finishedAt: number | null; sourceVerified: boolean; username: string; url: string | null; pgn?: string; momentClockBoosts?: number[]; whiteElo?: number; blackElo?: number; termination?: string };
