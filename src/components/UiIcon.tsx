@@ -1,7 +1,8 @@
 import type { SVGProps } from "react";
 
-type Icon = "external" | "up" | "chevron" | "play" | "pause" | "flip";
+type Icon = "external" | "up" | "chevron" | "play" | "pause" | "flip" | "share";
 const paths: Record<Icon, React.ReactNode> = {
+  share: <path d="M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7"/>,
   external: <><path d="M7 17 17 7M7 7h10v10"/></>,
   up: <path d="M12 19V5m-6 6 6-6 6 6"/>,
   chevron: <path d="m9 6 6 6-6 6"/>,

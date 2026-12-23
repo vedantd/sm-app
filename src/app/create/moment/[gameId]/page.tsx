@@ -170,7 +170,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
           {unavailable
             ? "Automatic suggestions unavailable. Pick any move."
             : ready
-            ? suggestions.length ? "Worth sharing" : "No confirmed highlight. Pick any move."
+            ? suggestions.length ? "Your highlights" : "No highlights yet. Pick any move."
             : progress?.stage === "confirming" ? "Checking the tactic with Stockfish…"
             : "Finding good positions" + (progress ? " · "+Math.round(progress.done/progress.total*100)+"%" : "…")}
         </p>

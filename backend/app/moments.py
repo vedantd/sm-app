@@ -296,7 +296,7 @@ async def send_moment_alert(sessions, config, claim, game_ids):
         pref.moment_alerted_at = now()
         await db.commit()
     # No names, ratings, moves or evaluation on the lock screen.
-    payload = json.dumps({"title": "A moment worth sharing", "body": "A recent game has a position to challenge your friends with.",
+    payload = json.dumps({"title": "New game highlight", "body": "Review a position from your recent games.",
                           "url": "/home", "tag": "worth-sharing", "icon": "/icon"})
     outcomes = await asyncio.gather(*(push.send(config, info, payload) for _, info in jobs))
     await push.settle(sessions, [(sid, status) for (sid, _), status in zip(jobs, outcomes)])

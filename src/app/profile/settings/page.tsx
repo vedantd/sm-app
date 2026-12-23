@@ -17,7 +17,7 @@ const labels = {
   invites: "Invitations and requests",
   activity: "Moves on your positions",
   discussions: "Discussion and reactions",
-  ...(v1Mode ? { moments: "Worth sharing · game highlights" } : {}),
+  ...(v1Mode ? { moments: "New game highlights" } : {}),
 } as const;
 
 const deviceIcon = { ios: "📱", android: "📱", desktop: "💻" } as const;

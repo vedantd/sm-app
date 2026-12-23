@@ -44,13 +44,15 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
       return route.fulfill({json:{items:[],total:0}});
     });
     await page.goto("/home");
-    const shelf=page.getByRole("region",{name:"Worth sharing",exact:true});
+    const shelf=page.getByRole("region",{name:"Your highlights",exact:true});
     await expect(shelf.getByText("Checking recent games · 3 of 20")).toBeVisible();
     await expect(shelf.getByRole("progressbar")).toBeVisible();
     await expect(shelf.getByText(/No highlights waiting/)).toHaveCount(0);
     phase="complete";
     await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
     await expect(shelf.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
+    await expect(shelf.locator(".moment-discovery-share svg")).toBeVisible();
+    await expect(shelf.getByText("Review & share →",{exact:true})).toHaveCount(0);
     await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}`);
     await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
     await expect(page.getByRole("region",{name:"Suggested moments"}).getByText("Exchange sacrifice",{exact:true})).toBeVisible();
@@ -89,7 +91,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
     return route.fulfill({json:{items:[],total:0}});
   });
   await page.goto("/home");
-  const shelf=page.getByRole("region",{name:"Worth sharing",exact:true});
+  const shelf=page.getByRole("region",{name:"Your highlights",exact:true});
   await expect(shelf.getByText("Looking further back · 20 of 40 games checked")).toBeVisible();
   await expect(shelf.getByText(/No highlights waiting/)).toHaveCount(0);
   found=true;
@@ -97,9 +99,10 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await expect(shelf.getByText(/Earlier game/)).toBeVisible();
   await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}`);
   await shelf.getByRole("link",{name:"Your games"}).click();
-  await page.getByRole("button",{name:"Worth sharing · 1"}).click();
+  await page.getByRole("button",{name:"Highlights · 1"}).click();
   await expect(page.getByText("vs @older_opponent",{exact:true})).toBeVisible();
   await expect(page.locator(".game-highlight-badge")).toHaveCount(1);
+  await expect(page.locator(".game-highlight-badge svg")).toBeVisible();
 });
 
 test("picker animates legal pieces forward and backward, but not flips or reduced motion",async({page})=>{

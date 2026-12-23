@@ -86,7 +86,7 @@ export default function EditProfile() {
           <section className="panel space-y-4">
             <h2 className="text-lg font-extrabold">Chess usernames</h2>
             <p className="sub">
-              Save a username to import recent public games and find positions worth sharing automatically.
+              Save your username to import public games and discover highlights automatically.
               Remove it to stop future checks. This does not verify ownership or give SameMove access to your chess accounts.
             </p>
             {(["chesscom", "lichess"] as const).map((p) => (

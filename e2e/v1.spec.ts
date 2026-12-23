@@ -191,7 +191,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const responses=a.getByRole("region",{name:"New responses"});
     await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
     await expect(a.getByRole("region",{name:"Community puzzles"})).toBeVisible();
-    await expect(a.getByRole("region",{name:"Worth sharing"})).toHaveCount(0);
+    await expect(a.getByRole("region",{name:"Your highlights"})).toHaveCount(0);
     const recap=a.getByRole("region",{name:"Your weekly recap"});
     await expect(recap.getByText("Moves received")).toBeHidden();
     await recap.getByRole("button",{name:/View recap/}).click();
@@ -687,15 +687,15 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await context.addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
     const a=await context.newPage();
     await a.goto(origin+"/home");
-    const shelf=a.getByRole("region",{name:"Worth sharing"});
+    const shelf=a.getByRole("region",{name:"Your highlights"});
     await expect(shelf.getByText("Mating combination",{exact:true})).toBeVisible();
     await expect(a.getByRole("region",{name:"Next step"})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
     await a.goto(origin+"/games");
-    const highlight=a.getByRole("link",{name:/game against sampleopponent.*worth sharing, mating combination, move 16/i});
+    const highlight=a.getByRole("link",{name:/game against sampleopponent.*highlight, mating combination, move 16/i});
     await expect(highlight).toBeVisible();
-    await expect(highlight.getByText("Worth sharing · Mating combination · Move 16")).toBeVisible();
-    await a.getByRole("button",{name:"Worth sharing · 1"}).click();
+    await expect(highlight.getByText("Mating combination · Move 16")).toBeVisible();
+    await a.getByRole("button",{name:"Highlights · 1"}).click();
     await expect(highlight).toBeVisible();
     await highlight.click();
     await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=30$/);

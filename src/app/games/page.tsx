@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
+import { UiIcon } from "@/components/UiIcon";
 import { MomentScanStatus } from "@/components/MomentScanStatus";
 import { momentPresentation } from "@/lib/moment-presentation";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
@@ -278,7 +279,7 @@ function GamesContent() {
                 {busy ? "Importing games…" : "Import my games"}
               </Button>
               {!busy && (
-                <p className="sub">Public games only. Your saved username also helps us find new share-worthy positions.</p>
+                <p className="sub">Public games only. Your username helps us find highlights from your games.</p>
               )}
             </form>
           )}
@@ -371,7 +372,7 @@ function FilteredGames({ games, highlights, highlightedGames }: { games: Game[];
   const highlightCount = count("highlights");
   const chips: [Filter, string][] = [
     ["all", "All"],
-    ...(highlightCount || filter === "highlights" ? [["highlights", "Worth sharing · " + highlightCount] as [Filter,string]] : []),
+    ...(highlightCount || filter === "highlights" ? [["highlights", "Highlights · " + highlightCount] as [Filter,string]] : []),
     ...categories
       .filter((c) => count(c) > 0)
       .map((c): [Filter, string] => [c, categoryName[c]]),
@@ -400,7 +401,7 @@ function FilteredGames({ games, highlights, highlightedGames }: { games: Game[];
         <GameList games={shown} grouped highlights={highlights} />
       ) : (
         <p className="sub mt-4 text-center">
-          {filter === "highlights" ? "No share-worthy moments right now." : <>No{" "}
+          {filter === "highlights" ? "No highlights yet." : <>No{" "}
           {filter === "won"
             ? "wins"
             : filter === "lost"
@@ -482,7 +483,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
     resultWord[game.result] +
     (ending ? " by " + ending : "") +
     (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "") +
-    (highlight ? ", worth sharing, " + momentPresentation(highlight).label + ", move " + highlight.moveNumber : "");
+    (highlight ? ", highlight, " + momentPresentation(highlight).label + ", move " + highlight.moveNumber : "");
   return (
     <Link
       href={`/create/moment/${game.id}` + (highlight ? "?ply=" + highlight.index : "")}
@@ -518,7 +519,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
             .filter(Boolean)
             .join(" · ")}
         </span>
-        {highlight && <span className="game-highlight-badge"><span aria-hidden>✦</span> Worth sharing · {momentPresentation(highlight).label} · Move {highlight.moveNumber}</span>}
+        {highlight && <span className="game-highlight-badge"><UiIcon name="share" width="14" height="14"/> {momentPresentation(highlight).label} · Move {highlight.moveNumber}</span>}
         <span className="block truncate text-[11px] font-semibold text-ink/45">
           {sample
             ? "Sample game"

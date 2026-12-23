@@ -974,9 +974,7 @@ button.results-search { margin:0; width:min(100%,290px); }
 .moment-discovery-board { width:92px; flex-shrink:0; pointer-events:none; }
 .moment-discovery.compact .moment-discovery-board { width:54px; }
 .moment-discovery-kicker { display:block; font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#5d409a; }
-.moment-discovery-meta { display:block; font-size:.75rem; color:#48434e; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.moment-discovery-reason { display:block; font-size:.81rem; line-height:1.3; margin:.3rem 0; }
-.moment-discovery-action { display:block; color:#513483; font-size:.75rem; font-weight:800; margin-top:.25rem; }
+.moment-discovery-meta { display:block; font-size:.75rem; color:#48434e; overflow-wrap:anywhere; line-height:1.3; margin-top:4px; }
 .moment-discovery-dismiss { position:absolute; right:5px; top:5px; width:30px; height:30px; border-radius:50%; font-size:1.15rem; font-weight:700; }
 .moment-discovery-dismiss:hover { background:#dcd0f4; }
 .reveal-social { gap:1rem; max-width:600px; margin-inline:auto; width:100%; }
@@ -1438,20 +1436,19 @@ button.results-search { margin:0; width:min(100%,290px); }
 .game-row-highlight { border-color:#9fbd36; background:#f5fbdc; }
 .game-row-highlight:hover { border-color:#72931d; background:#f0f9cb; box-shadow:0 0 0 2px #c4f050, 3px 3px 0 var(--ink); }
 .game-highlight-badge { display:inline-flex; align-items:center; gap:.3rem; margin:.24rem 0; padding:.16rem .45rem; border:1px solid #6b8c18; border-radius:5px; color:#28370a; background:#d9fa83; font-size:.66rem; font-weight:850; line-height:1.25; box-shadow:0 0 6px #bde748; animation:moment-halo 1.65s ease-in-out 3; }
-.game-highlight-badge span { font-size:.85rem; line-height:1; }
+.game-highlight-badge svg { flex-shrink:0; }
 .chat-filters .game-highlight-filter:not([aria-pressed="true"]) { background:#edfad1; color:#28370a; border-color:#9fbd36; }
 @keyframes moment-halo { 0%,100% { box-shadow:0 0 3px #bde748; } 50% { box-shadow:0 0 12px 2px #bde748; } }
 @media (prefers-reduced-motion: reduce) { .game-highlight-badge { animation:none; } }
 
 /* Confirmed owner highlights: front and center, without a forced quota. */
 .moment-discovery { gap:8px; }
-.moment-discovery .moment-heading-icon { color:#537015; background:transparent; padding:0; font-size:1.1em; }
 .moment-discovery-card { border:1.5px solid #9bb93e; background:#f2fad7; padding:10px; }
 .moment-discovery-card:hover { border-color:#6d8c20; background:#edf8c8; }
-.moment-discovery-link { padding-right:34px; }
+.moment-discovery-link { padding-right:44px; min-height:88px; }
 .moment-discovery-board img { border-radius:7px; }
-.moment-discovery-reason { color:#414a27; }
-.moment-discovery-action { color:#344a10; }
+.moment-discovery-share { position:absolute; display:grid; place-items:center; right:6px; bottom:6px; width:36px; height:36px; color:#28370a; background:#d9fa83; border:1.5px solid #6b8c18; border-radius:10px; }
+.moment-discovery-link:hover .moment-discovery-share { background:#c9f365; }
 .moment-discovery-dismiss { width:44px;height:44px; right:2px;top:2px; }
 .moment-discovery-dismiss:hover { background:#e3f2b8; }
 .moment-scan-status { display:grid; gap:5px; color:#625a4d; font-size:.76rem; font-weight:650; }

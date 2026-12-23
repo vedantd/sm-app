@@ -7,6 +7,7 @@ import { boardSvg } from "@/lib/board-svg";
 import { useApp } from "@/lib/store";
 import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
 import { discoveryStatus, momentPresentation } from "@/lib/moment-presentation";
+import { UiIcon } from "./UiIcon";
 import { MomentScanStatus } from "./MomentScanStatus";
 import { formatWhen } from "@/lib/when";
 import { errorMessage } from "@/lib/errors";
@@ -22,9 +23,9 @@ export function MomentRecommendations({ limit = 5 }: { limit?: number }) {
   if (!moments.length && !user?.chesscom && !user?.lichess) return null;
   const status=discoveryStatus(result?.scanProgress,loading,unavailable);
   return (
-    <section className="moment-discovery home-section" aria-label="Worth sharing">
+    <section className="moment-discovery home-section" aria-label="Your highlights">
       <div className="home-section-heading">
-        <h2><span className="moment-heading-icon" aria-hidden>✦</span> Worth sharing {moments.length>0 && <span>{moments.length}</span>}</h2>
+        <h2>Your highlights</h2>
         <Link href="/games">Your games →</Link>
       </div>
       <MomentScanStatus progress={result?.scanProgress} discovery={result?.discovery} loading={loading} unavailable={unavailable}/>
@@ -33,16 +34,16 @@ export function MomentRecommendations({ limit = 5 }: { limit?: number }) {
         const presentation=momentPresentation(m);
         return (
           <div className="moment-discovery-card" key={key}>
-            <Link href={href(m)} className="moment-discovery-link">
+            <Link href={href(m)} className="moment-discovery-link"
+              aria-label={"Review and share: " + presentation.label + " vs " + m.opponent + ", move " + m.moveNumber}>
               <div className="moment-discovery-board" aria-hidden>
                 <Image src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(boardSvg(m.fen, m.side))} width={92} height={92} unoptimized alt="" />
               </div>
               <span className="min-w-0 flex-1">
                 <strong className="block">{presentation.label}</strong>
                 <span className="moment-discovery-meta">vs {m.opponent} · Move {m.moveNumber}{m.historical && <> · Earlier game{m.finishedAt ? " · " + formatWhen(m.finishedAt) : ""}</>}</span>
-                <span className="moment-discovery-reason">{presentation.description}</span>
-                <span className="moment-discovery-action">Review & share →</span>
               </span>
+              <span className="moment-discovery-share" title="Review and share"><UiIcon name="share" width="20" height="20"/></span>
             </Link>
             <button className="moment-discovery-dismiss" type="button" aria-label={"Dismiss suggestion vs " + m.opponent} disabled={!!busy} onClick={async () => {
               setBusy(key); setError("");
