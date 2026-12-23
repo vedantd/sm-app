@@ -1,0 +1,237 @@
+{
+  "games": 600,
+  "scan_errors": 0,
+  "scored_positions": 241,
+  "policy_errors": 0,
+  "density": {
+    "all": {
+      "games": 600,
+      "selected": 93,
+      "tags": {
+        "sacrifice": 7,
+        "foundMate": 31,
+        "missedWin": 30,
+        "onlyMove": 13,
+        "missedMate": 2,
+        "blunder": 10
+      }
+    },
+    "800-1200": {
+      "games": 400,
+      "selected": 58,
+      "tags": {
+        "sacrifice": 4,
+        "foundMate": 21,
+        "missedWin": 19,
+        "onlyMove": 6,
+        "blunder": 8
+      }
+    },
+    "1400-1800": {
+      "games": 200,
+      "selected": 35,
+      "tags": {
+        "foundMate": 10,
+        "onlyMove": 7,
+        "missedMate": 2,
+        "sacrifice": 3,
+        "missedWin": 11,
+        "blunder": 2
+      }
+    }
+  },
+  "groups": {
+    "all/selected": {
+      "n": 93,
+      "sf_best_p": 0.4924,
+      "near_best_lower": 0.5952,
+      "near_best_upper": 0.6812,
+      "bad_lower": 0.1781,
+      "covered": 0.9195,
+      "bonus": -3.1,
+      "actual_move_top1": 0.5376,
+      "best_p_ge_80": 28
+    },
+    "all/confirmed_alternative": {
+      "n": 12,
+      "sf_best_p": 0.6878,
+      "near_best_lower": 0.7842,
+      "near_best_upper": 0.8574,
+      "bad_lower": 0.1304,
+      "covered": 0.9239,
+      "bonus": -5.29,
+      "actual_move_top1": 0.75,
+      "best_p_ge_80": 4
+    },
+    "all/near_miss": {
+      "n": 16,
+      "sf_best_p": 0.6284,
+      "near_best_lower": 0.8397,
+      "near_best_upper": 0.911,
+      "bad_lower": 0.0548,
+      "covered": 0.9244,
+      "bonus": -6.22,
+      "actual_move_top1": 0.6875,
+      "best_p_ge_80": 5
+    },
+    "all/ordinary_control": {
+      "n": 120,
+      "sf_best_p": 0.2659,
+      "near_best_lower": 0.8528,
+      "near_best_upper": 0.9235,
+      "bad_lower": 0.0,
+      "covered": 0.9258,
+      "bonus": -7.295,
+      "actual_move_top1": 0.5167,
+      "best_p_ge_80": 22
+    },
+    "800-1200/selected": {
+      "n": 58,
+      "sf_best_p": 0.3914,
+      "near_best_lower": 0.5704,
+      "near_best_upper": 0.6658,
+      "bad_lower": 0.1957,
+      "covered": 0.9146,
+      "bonus": -2.925,
+      "actual_move_top1": 0.5172,
+      "best_p_ge_80": 15
+    },
+    "800-1200/confirmed_alternative": {
+      "n": 8,
+      "sf_best_p": 0.689,
+      "near_best_lower": 0.875,
+      "near_best_upper": 0.9537,
+      "bad_lower": 0.0463,
+      "covered": 0.9158,
+      "bonus": -7.075,
+      "actual_move_top1": 0.75,
+      "best_p_ge_80": 3
+    },
+    "800-1200/near_miss": {
+      "n": 12,
+      "sf_best_p": 0.3626,
+      "near_best_lower": 0.5055,
+      "near_best_upper": 0.5818,
+      "bad_lower": 0.0605,
+      "covered": 0.9238,
+      "bonus": -2.265,
+      "actual_move_top1": 0.5833,
+      "best_p_ge_80": 1
+    },
+    "800-1200/ordinary_control": {
+      "n": 60,
+      "sf_best_p": 0.2014,
+      "near_best_lower": 0.8075,
+      "near_best_upper": 0.8953,
+      "bad_lower": 0.0,
+      "covered": 0.9277,
+      "bonus": -6.56,
+      "actual_move_top1": 0.4333,
+      "best_p_ge_80": 8
+    },
+    "1400-1800/selected": {
+      "n": 35,
+      "sf_best_p": 0.563,
+      "near_best_lower": 0.6856,
+      "near_best_upper": 0.7726,
+      "bad_lower": 0.1306,
+      "covered": 0.9248,
+      "bonus": -4.51,
+      "actual_move_top1": 0.5714,
+      "best_p_ge_80": 13
+    },
+    "1400-1800/confirmed_alternative": {
+      "n": 4,
+      "sf_best_p": 0.6403,
+      "near_best_lower": 0.6403,
+      "near_best_upper": 0.6797,
+      "bad_lower": 0.3081,
+      "covered": 0.9284,
+      "bonus": -1.74,
+      "actual_move_top1": 0.75,
+      "best_p_ge_80": 1
+    },
+    "1400-1800/near_miss": {
+      "n": 4,
+      "sf_best_p": 0.8794,
+      "near_best_lower": 0.8794,
+      "near_best_upper": 0.9403,
+      "bad_lower": 0.0548,
+      "covered": 0.9391,
+      "bonus": -6.905,
+      "actual_move_top1": 1.0,
+      "best_p_ge_80": 4
+    },
+    "1400-1800/ordinary_control": {
+      "n": 60,
+      "sf_best_p": 0.3173,
+      "near_best_lower": 0.878,
+      "near_best_upper": 0.9422,
+      "bad_lower": 0.0,
+      "covered": 0.9243,
+      "bonus": -7.515,
+      "actual_move_top1": 0.6,
+      "best_p_ge_80": 14
+    }
+  },
+  "rerank": {
+    "multi_candidate_games": 11,
+    "changed": 1
+  },
+  "latency": {
+    "maia_median_ms": 35.6425,
+    "maia_p95_ms": 46.041,
+    "coverage_ge_80": 236,
+    "offline_engine_median_ms": 540.9462
+  },
+  "sensitivity": {
+    "0.8": {
+      "flagged": 26,
+      "bands": {
+        "1400-1800": 12,
+        "800-1200": 14
+      },
+      "tags": {
+        "sacrifice": 2,
+        "foundMate": 17,
+        "onlyMove": 7
+      }
+    },
+    "0.85": {
+      "flagged": 17,
+      "bands": {
+        "1400-1800": 7,
+        "800-1200": 10
+      },
+      "tags": {
+        "sacrifice": 2,
+        "foundMate": 11,
+        "onlyMove": 4
+      }
+    },
+    "0.9": {
+      "flagged": 9,
+      "bands": {
+        "1400-1800": 4,
+        "800-1200": 5
+      },
+      "tags": {
+        "sacrifice": 2,
+        "foundMate": 5,
+        "onlyMove": 2
+      }
+    },
+    "0.95": {
+      "flagged": 6,
+      "bands": {
+        "1400-1800": 3,
+        "800-1200": 3
+      },
+      "tags": {
+        "sacrifice": 1,
+        "foundMate": 3,
+        "onlyMove": 2
+      }
+    }
+  }
+}

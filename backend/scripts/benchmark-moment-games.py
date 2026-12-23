@@ -17,9 +17,15 @@ from app import moment_engine as engine
 trace=contextvars.ContextVar("trace")
 original_assess=engine.assess
 original_rank=engine.rank_episodes
+original_describe=engine.describe
 
 async def traced_assess(uci,board,move,nodes):
     result=await original_assess(uci,board,move,nodes)
+    state=trace.get()
+    if len(board.move_stack)==state.get("target_index"):
+        state["target_quick" if nodes==engine.QUICK_NODES else "target_confirm"]=result
+    if nodes==engine.CONFIRM_NODES:
+        state["confirm"].append({"index":len(board.move_stack),"result":result})
     if result and nodes==engine.QUICK_NODES:
         trace.get()["quick"].append({"index":len(board.move_stack),**result})
     return result
@@ -33,6 +39,9 @@ async def run(a):
     data=json.loads(a.games.read_text())
     rows=data["games"]
     sem=asyncio.Semaphore(a.workers)
+    if a.trial == "tactical-cap":
+        from moment_shadow_policy import tactical_cap_exception
+        engine.describe=lambda *args:tactical_cap_exception(original_describe,*args)
     engine.assess=traced_assess
     engine.rank_episodes=traced_rank
     existing=set()
@@ -40,7 +49,7 @@ async def run(a):
         existing={json.loads(line)["id"] for line in a.out.read_text().splitlines() if line.strip()}
     async def one(row):
         async with sem:
-            state={"quick":[],"representatives":[]}
+            state={"quick":[],"confirm":[],"representatives":[],"target_index":row.get("target_index")}
             token=trace.set(state)
             start=time.perf_counter()
             try:
@@ -61,6 +70,12 @@ async def run(a):
                 record.update(selected=result,representatives=state["representatives"],
                               control=control,quick_count=len(state["quick"]),plies=len(moves),
                               elapsed=time.perf_counter()-start)
+                quick_by_index={r["index"]:r for r in state["quick"]}
+                record["confirm_trace"]=[{"index":r["index"],
+                    "quick":quick_by_index.get(r["index"]), "deep":r["result"]}
+                    for r in state["confirm"]]
+                for key in ("target_quick","target_confirm"):
+                    if key in state:record[key]=state[key]
             except Exception as exc:
                 record={k:v for k,v in row.items() if k!="pgn"}
                 record["error"]=type(exc).__name__
@@ -75,6 +90,7 @@ async def run(a):
         if n%20==0:print(f"scanned {n}/{len(rows)}",flush=True)
     engine.assess=original_assess
     engine.rank_episodes=original_rank
+    engine.describe=original_describe
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
@@ -82,4 +98,5 @@ if __name__=="__main__":
     p.add_argument("--games",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--workers",type=int,default=5)
+    p.add_argument("--trial",choices=["tactical-cap"],default=None)
     asyncio.run(run(p.parse_args()))

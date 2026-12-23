@@ -64,7 +64,8 @@ def rerank_bonus(metrics):
 async def run(a):
     games=json.loads(a.games.read_text())["games"]
     scans=[json.loads(x) for x in a.scans.read_text().splitlines()]
-    positions=build_positions(games,scans,a.ordinary_per_band)
+    positions=([(g,g["target_index"],"curated_target",None) for g in games]
+               if a.target_only else build_positions(games,scans,a.ordinary_per_band))
     done={(r["id"],r["index"]) for r in map(json.loads,a.out.read_text().splitlines())} if a.out.exists() else set()
     torch.set_num_threads(1)
     prepared=inference.prepare()
@@ -98,7 +99,8 @@ async def run(a):
                         t=time.perf_counter()
                         best=await engine.analyse(board,chess.engine.Limit(nodes=120_000),multipv=min(3,board.legal_moves.count()))
                         root=[line["pv"][0] for line in best]
-                        pool=list(dict.fromkeys(root+[played]))
+                        solution=chess.Move.from_uci(game["solution_uci"]) if game.get("solution_uci") else None
+                        pool=list(dict.fromkeys(root+[played]+([solution] if solution and board.is_legal(solution) else [])))
                         for uci in top_policy:
                             if len(pool)>=10 or sum(probs.get(m.uci(),0) for m in pool)>=.90:break
                             move=chess.Move.from_uci(uci)
@@ -112,6 +114,9 @@ async def run(a):
                                    sf_best_p=probs[root[0].uci()],probs=probs,scores=scores,
                                    **metrics,maia_ms=ms,engine_ms=1000*(time.perf_counter()-t),
                                    bonus=rerank_bonus(metrics))
+                        if solution and solution.uci() in scores:
+                            row.update(solution_p=probs[solution.uci()],
+                                       solution_loss=chance(max(scores.values()))-chance(scores[solution.uci()]))
                     except Exception as exc:
                         row["error"]=type(exc).__name__+":"+str(exc)[:120]
                     with a.out.open("a") as f:f.write(json.dumps(row)+"\n")
@@ -129,4 +134,5 @@ if __name__=="__main__":
     p.add_argument("--engine",required=True)
     p.add_argument("--workers",type=int,default=4)
     p.add_argument("--ordinary-per-band",type=int,default=24)
+    p.add_argument("--target-only",action="store_true")
     asyncio.run(run(p.parse_args()))

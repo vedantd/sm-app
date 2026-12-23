@@ -1,0 +1,376 @@
+{
+  "source_game_id": "120872911292",
+  "month": "2024/11",
+  "seed": 20261223,
+  "games": [
+    {
+      "id": "cc-124814984787",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1096,
+      "opponent_elo": 1200,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-124427930889",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1132,
+      "opponent_elo": 1121,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-124642168451",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1115,
+      "opponent_elo": 1111,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-125711967099",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1080,
+      "opponent_elo": 201,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120822453676",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1104,
+      "opponent_elo": 1071,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121023951816",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1065,
+      "opponent_elo": 1069,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121170446272",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1032,
+      "opponent_elo": 1007,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121075020004",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1055,
+      "opponent_elo": 1069,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121171171032",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1040,
+      "opponent_elo": 1012,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120812092668",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1078,
+      "opponent_elo": 1076,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120852864366",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1098,
+      "opponent_elo": 1061,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-124769951137",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1128,
+      "opponent_elo": 853,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120929644396",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1056,
+      "opponent_elo": 1066,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-125155717915",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1099,
+      "opponent_elo": 1125,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121018381310",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1065,
+      "opponent_elo": 1102,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-124294727713",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1149,
+      "opponent_elo": 1148,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120988068292",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1057,
+      "opponent_elo": 1053,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-124585764835",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1110,
+      "opponent_elo": 1115,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-124583907043",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1101,
+      "opponent_elo": 1159,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120814779412",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1094,
+      "opponent_elo": 1075,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120834863448",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1104,
+      "opponent_elo": 1076,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120968833268",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1104,
+      "opponent_elo": 1076,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120929383574",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1065,
+      "opponent_elo": 1023,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120959607324",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1072,
+      "opponent_elo": 1062,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121076642862",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1055,
+      "opponent_elo": 1031,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120873535710",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1091,
+      "opponent_elo": 1088,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121017471920",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1072,
+      "opponent_elo": 1082,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120872762372",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1091,
+      "opponent_elo": 1092,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-121040964640",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1057,
+      "opponent_elo": 1044,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120873091860",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1083,
+      "opponent_elo": 1107,
+      "source_group": "White"
+    },
+    {
+      "id": "cc-120885137334",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1110,
+      "opponent_elo": 1083,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-126236943023",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1130,
+      "opponent_elo": 1145,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-125425138099",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1129,
+      "opponent_elo": 1185,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-120854189098",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1077,
+      "opponent_elo": 1031,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-126236360815",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1144,
+      "opponent_elo": 1113,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-126235751113",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1130,
+      "opponent_elo": 1136,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-126326330509",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1115,
+      "opponent_elo": 1116,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-125426318781",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "b",
+      "elo": 1129,
+      "opponent_elo": 223,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-125426372787",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1129,
+      "opponent_elo": 221,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-126041962997",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1130,
+      "opponent_elo": 389,
+      "source_group": "Black"
+    },
+    {
+      "id": "cc-120835021386",
+      "band": "800-1200",
+      "speed": "rapid",
+      "side": "w",
+      "elo": 1061,
+      "opponent_elo": 1018,
+      "source_group": "Black"
+    }
+  ]
+}

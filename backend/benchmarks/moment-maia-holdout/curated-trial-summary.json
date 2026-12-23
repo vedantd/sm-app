@@ -1,0 +1,37 @@
+{
+  "all": {
+    "games": 30,
+    "baseline_selected": 18,
+    "trial_selected": 19,
+    "added": [
+      "sQEBZdaN"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 1
+    }
+  },
+  "1400-1800": {
+    "games": 30,
+    "baseline_selected": 18,
+    "trial_selected": 19,
+    "added": [
+      "sQEBZdaN"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 1
+    }
+  },
+  "curated": {
+    "n": 30,
+    "baseline_exact": 11,
+    "trial_exact": 12,
+    "new_exact": [
+      "sQEBZdaN"
+    ],
+    "lost_exact": []
+  }
+}

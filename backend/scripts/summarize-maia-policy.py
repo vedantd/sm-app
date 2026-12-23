@@ -57,6 +57,6 @@ if __name__=="__main__":
         rows=[x for x in policy if "error" not in x]
         random.Random(20261222).shuffle(rows)
         with a.review.open("w",newline="") as f:
-            w=csv.writer(f);w.writerow(["id","ply_index","band","speed","fen","played_uci","engine_best_uci","shareable_or_filler","notes"])
+            w=csv.writer(f,lineterminator="\n");w.writerow(["id","ply_index","band","speed","fen","played_uci","engine_best_uci","shareable_or_filler","notes"])
             for x in rows:w.writerow([x["id"],x["index"],x["band"],x["speed"],x["fen"],x["played"],x["sf_best"],"",""])
     print(json.dumps(summary,indent=2))
