@@ -124,6 +124,7 @@ export function gameDto(g: ApiGame): Game {
     side,
     source: g.provider,
     pgn: g.pgn || "",
+    momentClockBoosts: g.momentClockBoosts,
     url: g.url || undefined,
     importedFor: g.username,
     result:

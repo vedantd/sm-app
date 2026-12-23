@@ -1,4 +1,5 @@
 import { Chess, type Square, type PieceSymbol } from "chess.js";
+import { clockBoosts } from "./moment-clock";
 
 export type BoardSquare = {
   square: Square;
@@ -61,7 +62,7 @@ export function tryUciMove(fen: string, uci: string) {
   return tryMove(fen, uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, uci[4]);
 }
 
-export function readGame(raw: string) {
+export function readGame(raw: string, ownerClockBoosts?: number[]) {
   const pgn = raw.trim().replace(/^\uFEFF/, "");
   if (!pgn || pgn.length > 100000)
     throw Error("Paste one game, up to 100,000 characters.");
@@ -78,10 +79,12 @@ export function readGame(raw: string) {
   const headers = chess.header();
   if (headers.Variant && !/^(standard|chess|normal)$/i.test(headers.Variant))
     throw Error("Only standard chess is supported.");
+  const boosts = clockBoosts(chess, ownerClockBoosts);
   const moves = chess.history({ verbose: true }).map((m, index) => {
     const number = Number(m.before.split(" ")[5]);
     return {
       index,
+      clockBoost: boosts[index] ?? 0,
       number,
       color: m.color,
       label: number + (m.color === "w" ? ". " : "... ") + m.san,
@@ -105,7 +108,7 @@ export function readGame(raw: string) {
     );
   return { headers, moves, result, checkmate: chess.isCheckmate() };
 }
-export type Moment = ReturnType<typeof readGame>["moves"][number];
+export type Moment = Omit<ReturnType<typeof readGame>["moves"][number], "clockBoost"> & { clockBoost?: number };
 
 /** Moments for a line of UCI moves played from `fen`. */
 export function lineMoments(fen: string, ucis: string[]): Moment[] {
@@ -119,6 +122,7 @@ export function lineMoments(fen: string, ucis: string[]): Moment[] {
     const number = Number(m.before.split(" ")[5]);
     return {
       index,
+      clockBoost: 0,
       number,
       color: m.color,
       label: number + (m.color === "w" ? ". " : "... ") + m.san,

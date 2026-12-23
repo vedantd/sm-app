@@ -15,6 +15,7 @@ from .errors import fail
 from .games import PLAYED
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
+from .moment_clock import enrich_clock_source
 from .providers import chesscom_import, lichess_import
 
 router = APIRouter()
@@ -88,14 +89,14 @@ class EngineDown(Exception):
     pass
 
 
-async def budgeted_scan(config, health, pgn, side):
+async def budgeted_scan(config, health, pgn, side, raw_pgn=None):
     """Run a scan inside the shared engine budget; never while the engine is down or scans are off."""
     if not health.ready or not health.budget.background_enabled:
         raise EngineDown()
     async with health.budget.background():
         return await scan_game(config.moments_engine_path, pgn, side, expected=config.engine_expected_id,
                                threads=config.engine_threads, hash_mb=config.engine_hash_mb,
-                               timeout=config.moment_scan_timeout, health=health)
+                               timeout=config.moment_scan_timeout, health=health, raw_pgn=raw_pgn)
 
 
 async def refresh_handle(sessions, config, claim, health):
@@ -122,20 +123,23 @@ async def refresh_handle(sessions, config, claim, health):
                 # Background import must not resurrect a game manually hidden by its owner.
                 if game.hidden_at or game.imported_for != username:
                     continue
+                enrich_clock_source(game, row)
                 scan = await db.get(GameMomentScan, game.id)
                 if not scan or scan.version != VERSION:
-                    jobs.append((game.id, game.replay_pgn, game.selected_side))
+                    # Use the fresh provider PGN for clocks (older Lichess
+                    # records were fetched without them); scan verifies alignment.
+                    jobs.append((game.id, game.replay_pgn, game.selected_side, row["raw_pgn"]))
             await db.commit()
         # Four bounded scans per lease; yield between batches so other
         # accounts and foreground engine work are not starved by onboarding.
         if len(jobs) > SCAN_BATCH:
             delay = BACKFILL_DELAY
-        for gid, pgn, side in jobs[:SCAN_BATCH]:
+        for gid, pgn, side, raw_pgn in jobs[:SCAN_BATCH]:
             # Avoid starting expensive scans after unlink/delete.
             async with sessions() as db:
                 if not await current_handle(db, claim):
                     return
-            suggestions = await budgeted_scan(config, health, pgn, side)
+            suggestions = await budgeted_scan(config, health, pgn, side, raw_pgn)
             async with sessions() as db:
                 if not await current_handle(db, claim):
                     return

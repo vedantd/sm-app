@@ -161,7 +161,7 @@ async def lichess_import(username,user_agent,limit,url=None,before=None):
     import chess.pgn
     canonical,key=lichess_game_url(url) if url else (None,None)
     endpoint=f"https://lichess.org/game/export/{key}" if key else f"https://lichess.org/api/games/user/{username}"
-    params={"evals":"false","clocks":"false"}
+    params={"evals":"false","clocks":"true"}
     if not key:params.update(max=str(limit),finished="true",ongoing="false")
     if not key and before is not None:params["until"]=str(before-1)
     try:

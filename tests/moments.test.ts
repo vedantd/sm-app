@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Chess } from "chess.js";
 import { classifyMove } from "../src/lib/moment-quality";
 import * as assert from "node:assert/strict";
-import { lineMoments } from "../src/lib/chess-utils";
+import { lineMoments, readGame } from "../src/lib/chess-utils";
 import { confirmMoment, isSacrifice, rankEpisodes, suggestMoments, tagStyle, shareable, type MomentTag } from "../src/lib/moments";
 import type { MoveEval } from "../src/lib/mock-data";
 
@@ -199,4 +199,36 @@ test("episode ranking links an accepted offer to its payoff, not unrelated nearb
   assert.deepEqual(rankEpisodes([mate,fork],moves).map(s=>s.index),[47]);
   assert.deepEqual(rankEpisodes([mate,{...fork,kind:"quiet"}],moves).map(s=>s.index),[49,47]);
   assert.deepEqual(rankEpisodes([mate],moves).map(s=>s.index),[49]);
+});
+
+const clockFixtures=JSON.parse(readFileSync("backend/tests/fixtures/moment_clocks.json","utf8")) as {
+  name:string;pgn:string;expected:number[];
+}[];
+for(const f of clockFixtures) {
+  test("shared clock evidence: "+f.name,()=>{
+    const moves=readGame(f.pgn).moves;
+    assert.deepEqual(moves.map(m=>m.clockBoost),f.expected);
+  });
+}
+test("owner clock evidence is optional, bounded and aligned",()=>{
+  const raw=clockFixtures[0];
+  const replay=raw.pgn.replace(/\{[^}]*\}/g,"").replace(/\[TimeControl "[^"]*"\]\n/,"");
+  assert.deepEqual(readGame(replay).moves.map(m=>m.clockBoost),raw.expected.map(()=>0));
+  assert.deepEqual(readGame(replay,raw.expected).moves.map(m=>m.clockBoost),raw.expected);
+  assert.deepEqual(readGame(replay,raw.expected.map(()=>100)).moves.map(m=>m.clockBoost),raw.expected.map(()=>0));
+  assert.deepEqual(readGame(replay,[8]).moves.map(m=>m.clockBoost),raw.expected.map(()=>0));
+});
+test("clock bonus only affects ordering of already eligible decisions",()=>{
+  const moves=lineMoments("4k3/8/8/3q4/2P5/8/8/4K3 w - - 0 20",["c4d5"]);
+  moves[0].clockBoost=8;
+  assert.deepEqual(suggestMoments(moves,"w",flat(moves.length),new Map([[0,[
+    {uci:"c4d5",san:"cxd5",cp:300},{uci:"e1e2",san:"Ke2",cp:-300}
+  ]]])),[]);
+  const actual=lineMoments(episode.start,episode.moves);
+  const tops=new Map(episode.quick.map(q=>[q.index,q.top]));
+  const baseline=suggestMoments(actual,episode.side,flat(actual.length),tops)[0].impact;
+  actual[episode.expectedIndex].clockBoost=6.1;
+  const boosted=suggestMoments(actual,episode.side,flat(actual.length),tops)[0];
+  assert.equal(boosted.index,episode.expectedIndex);
+  assert.equal(boosted.impact,baseline+6.1);
 });

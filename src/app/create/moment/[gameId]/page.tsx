@@ -56,7 +56,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
     router = useRouter();
   const previous = draft?.game.id === game.id ? draft : null;
   const side = game.side === "white" ? "w" : "b";
-  const { moves } = useMemo(() => readGame(game.pgn), [game.pgn]);
+  const { moves } = useMemo(() => readGame(game.pgn, game.momentClockBoosts), [game.pgn, game.momentClockBoosts]);
   const own = useMemo(
     () => moves.filter((m) => m.color === side),
     [moves, side],
@@ -70,7 +70,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
   const selecting=useRef(false);
   const cached = useRecommendedMoments(user?.id, game.id);
   const fromServer = cached.result?.ready === true;
-  const { progress, result, failed } = useMoments(game.id + game.pgn, moves, side, !cached.loading && !fromServer);
+  const { progress, result, failed } = useMoments(game.id + game.pgn + JSON.stringify(game.momentClockBoosts ?? []), moves, side, !cached.loading && !fromServer);
   const suggestions = useMemo(() => fromServer
     ? (cached.result?.moments ?? []).filter(s => moves[s.index]?.color === side)
     : result?.suggestions ?? [], [fromServer, cached.result, result, moves, side]);

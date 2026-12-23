@@ -1,0 +1,74 @@
+[
+  {
+    "name": "increment, elapsed fraction, missing clocks and time scramble",
+    "pgn": "[TimeControl \"180+2\"]\n[Result \"1/2-1/2\"]\n\n1. e4 {[%clk 0:03:01.9]} e5 {[%clk 0:03:01]} 2. Nf3 {[%clk 0:02:45]} Nc6 {[%clk 0:02:40]} 3. Bb5 {[%clk 0:02:02]} a6 {[%clk 0:02:32]} 4. Ba4 Nf6 {[%clk 0:01:30]} 5. O-O {[%clk 0:01:10]} Be7 {[%clk 0:00:10]} 6. Re1 {[%clk 0:01:07]} b5 {[%clk 0:00:09]} 1/2-1/2",
+    "expected": [
+      0,
+      0,
+      0.1,
+      1.0,
+      6.8,
+      0,
+      0,
+      8,
+      0,
+      8,
+      0,
+      0
+    ]
+  },
+  {
+    "name": "correspondence is neutral",
+    "pgn": "[TimeControl \"1/86400\"]\n[Result \"1/2-1/2\"]\n\n1. e4 {[%clk 0:03:01.9]} e5 {[%clk 0:03:01]} 2. Nf3 {[%clk 0:02:45]} Nc6 {[%clk 0:02:40]} 3. Bb5 {[%clk 0:02:02]} a6 {[%clk 0:02:32]} 4. Ba4 Nf6 {[%clk 0:01:30]} 5. O-O {[%clk 0:01:10]} Be7 {[%clk 0:00:10]} 6. Re1 {[%clk 0:01:07]} b5 {[%clk 0:00:09]} 1/2-1/2",
+    "expected": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "name": "bullet is neutral",
+    "pgn": "[TimeControl \"60+0\"]\n[Result \"1/2-1/2\"]\n\n1. e4 {[%clk 0:03:01.9]} e5 {[%clk 0:03:01]} 2. Nf3 {[%clk 0:02:45]} Nc6 {[%clk 0:02:40]} 3. Bb5 {[%clk 0:02:02]} a6 {[%clk 0:02:32]} 4. Ba4 Nf6 {[%clk 0:01:30]} 5. O-O {[%clk 0:01:10]} Be7 {[%clk 0:00:10]} 6. Re1 {[%clk 0:01:07]} b5 {[%clk 0:00:09]} 1/2-1/2",
+    "expected": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "name": "impossible clock increase and malformed clock reset the chain",
+    "pgn": "[TimeControl \"180+2\"]\n[Result \"1/2-1/2\"]\n\n1. e4 {[%clk 0:03:01.9]} e5 {[%clk 0:03:01]} 2. Nf3 {[%clk 0:09:45]} Nc6 {[%clk 0:99:40]} 3. Bb5 {[%clk 0:02:02]} a6 {[%clk 0:02:32]} 4. Ba4 Nf6 {[%clk 0:01:30]} 5. O-O {[%clk 0:01:10]} Be7 {[%clk 0:00:10]} 6. Re1 {[%clk 0:01:07]} b5 {[%clk 0:00:09]} 1/2-1/2",
+    "expected": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      8,
+      0,
+      8,
+      0,
+      0
+    ]
+  }
+]
