@@ -179,6 +179,80 @@ def has_check_fork(board, move):
         board.pop()
 
 
+def continuation_motif(board, best, pv, allow_partial=False):
+    """Recognize a specific three-ply payoff, not a generic checking move.
+
+    One legal principal variation is motif evidence, not proof against every
+    reply. The two independent engine passes still establish solution quality.
+    """
+    if len(pv) < 2 or pv[0] != best:
+        return None
+    if len(pv) == 2:
+        # A shallow PV may stop after the queen retreats. Spend one of
+        # the existing confirmation slots, but never publish on this alone.
+        reply = pv[1]
+        if (allow_partial and board.is_capture(best) and exchange_gain(board, best) >= 100
+                and board.piece_type_at(reply.from_square) == chess.QUEEN
+                and any(m.to_square != best.to_square and exchange_gain(board, m) >= 200
+                        for m in board.generate_legal_captures())):
+            child = board.copy(stack=False)
+            child.push(best)
+            if child.is_legal(reply) and reply.from_square in child.attacks(best.to_square):
+                return "provisionalIntermezzo"
+        return None
+    reply, payoff = pv[1:3]
+    mover = board.turn
+    piece = board.piece_type_at(best.from_square)
+    victim = board.piece_type_at(payoff.to_square)
+    if board.color_at(payoff.to_square) != (not mover) or piece_value(victim) < 320:
+        if len(pv) >= 5 and board.gives_check(best):
+            child = board.copy(stack=False)
+            child.push(best)
+            if child.is_legal(reply) and child.piece_type_at(reply.from_square) == chess.KING:
+                child.push(reply)
+                if child.is_legal(payoff) and continuation_motif(child, payoff, pv[2:5]) == "skewer":
+                    return "skewer"
+        return None
+    # No already available profitable capture for a skewer; an intermezzo
+    # must deliberately postpone one in favor of a second profitable capture.
+    direct = any(exchange_gain(board, m) >= 100 for m in captures_on(board, payoff.to_square))
+    first_gain = exchange_gain(board, best) if board.is_capture(best) else 0
+    king = board.king(not mover)
+    queen = reply.from_square if board.piece_type_at(reply.from_square) == chess.QUEEN and board.color_at(reply.from_square) == (not mover) else None
+    child = board.copy(stack=False)
+    child.push(best)
+    skewer = (piece in (chess.BISHOP, chess.ROOK, chess.QUEEN)
+              and king is not None and not direct and child.is_check()
+              and king in child.attacks(best.to_square)
+              and bool(chess.between(best.to_square, payoff.to_square) & chess.BB_SQUARES[king])
+              and payoff.from_square == best.to_square and reply.from_square == king)
+    intermezzo = (first_gain >= 100 and direct and queen is not None
+                  and queen in child.attacks(best.to_square)
+                  and reply.from_square == queen and payoff.to_square != best.to_square
+                  and payoff.from_square != best.to_square)
+    if not (skewer or intermezzo) or not child.is_legal(reply):
+        return None
+    child.push(reply)
+    if not child.is_legal(payoff) or not child.is_capture(payoff):
+        return None
+    gain = exchange_gain(child, payoff)
+    if skewer and gain >= 0 and piece_value(victim) >= 500:
+        return "skewer"
+    if intermezzo and gain >= 100 and first_gain + gain >= 400:
+        return "intermezzo"
+    return None
+
+
+def mating_cleanup(board, best, quality):
+    """A routine major-piece grab or safe queen promotion is not a puzzle
+    simply because a short mate follows. Explicit tactics remain eligible."""
+    if not quality.routine:
+        return False
+    return (quality.kind == "routinePromotion"
+            or (quality.kind in {"recapture", "materialGrab"} and board.is_capture(best)
+                and exchange_gain(board, best) >= 500))
+
+
 @dataclass(frozen=True)
 class MoveInterest:
     kind: str
@@ -186,13 +260,16 @@ class MoveInterest:
     bonus: int = 0
 
 
-def classify_move(board, best, *, mate=None):
+def classify_move(board, best, *, mate=None, pv=(), allow_partial=False):
     """Evaluate the *solution*, not just the move the user happened to play."""
     if board.legal_moves.count() <= 1:
         return MoveInterest("forced", True)
     # Mating combinations are exceptions to exchange/escape rules. A mate in
     # one stays eligible (it can be surprisingly hard), but loses priority.
     if mate is not None and 0 < mate <= 3:
+        ordinary = classify_move(board, best, pv=pv)
+        if mating_cleanup(board, best, ordinary):
+            return MoveInterest("matingCleanup", True)
         return MoveInterest("mate", bonus=-18 if mate == 1 else 8 + mate)
     piece = board.piece_type_at(best.from_square)
     capture = board.is_capture(best)
@@ -224,6 +301,9 @@ def classify_move(board, best, *, mate=None):
             return MoveInterest("checkFork", bonus=14)
         if -50 <= see <= 100 and removal_of_defender(board, best):
             return MoveInterest("removalOfDefender", bonus=15)
+        motif = continuation_motif(board, best, pv, allow_partial)
+        if motif:
+            return MoveInterest(motif, bonus=16)
         if previous_capture and see >= -50:
             return MoveInterest("recapture", True)
         board.push(best)
@@ -254,6 +334,9 @@ def classify_move(board, best, *, mate=None):
             return MoveInterest("sacrifice", bonus=18)
         if loss <= 50 and has_quiet_fork(board, best):
             return MoveInterest("quietFork", bonus=14)
+        motif = continuation_motif(board, best, pv, allow_partial)
+        if motif:
+            return MoveInterest(motif, bonus=16)
         # Obvious retreat from the previous mover's attack, especially a queen
         # fleeing a pawn/knight. Do not blanket-filter tactical retreats.
         if previous and not check and piece in (chess.ROOK, chess.QUEEN):

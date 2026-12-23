@@ -41,7 +41,7 @@ async def run(a):
     sem=asyncio.Semaphore(a.workers)
     if a.trial == "tactical-cap":
         from moment_shadow_policy import tactical_cap_exception
-        engine.describe=lambda *args:tactical_cap_exception(original_describe,*args)
+        engine.describe=lambda *args,**kwargs:tactical_cap_exception(lambda *inner:original_describe(*inner,**kwargs),*args)
     engine.assess=traced_assess
     engine.rank_episodes=traced_rank
     existing=set()

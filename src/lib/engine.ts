@@ -97,6 +97,7 @@ export function lineFrom(fen: string, ucis: string[], max = 8): EngineLine {
 function collectPosition(
   fen: string,
   lines: string[],
+  includePv = false,
 ): PositionEval | undefined {
   const chess = new Chess(fen);
   const legal = chess.moves({ verbose: true });
@@ -110,7 +111,7 @@ function collectPosition(
     const uci = m.from + m.to + (m.promotion ?? "");
     const info = latest.get(uci);
     if (!info) return;
-    moves.push({ uci, san: m.san, cp: info.cp, mate: info.mate });
+    moves.push({ uci, san: m.san, cp: info.cp, mate: info.mate, ...(includePv ? {pv:info.pv.slice(0,5)} : {}) });
   }
   moves.sort((a, b) => scoreOf(b) - scoreOf(a));
   return {
@@ -213,7 +214,7 @@ export function warmEngine() {
 /** Score every legal move of a position. */
 export function analyzePosition(
   fen: string,
-  { depth = 12, movetime = 6000 } = {},
+  { depth = 12, movetime = 6000, includePv = false } = {},
 ): Promise<PositionEval> {
   const count = new Chess(fen).moves().length;
   if (!count) return Promise.reject(new Error("No legal moves."));
@@ -225,7 +226,7 @@ export function analyzePosition(
       `depth ${depth} movetime ${movetime}`,
       movetime + 6000,
     );
-    const result = collectPosition(fen, lines);
+    const result = collectPosition(fen, lines, includePv);
     if (!result) throw new Error("Engine returned an incomplete analysis.");
     return result;
   });

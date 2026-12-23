@@ -1,0 +1,72 @@
+{
+  "all": {
+    "games": 600,
+    "baseline_selected": 93,
+    "trial_selected": 99,
+    "added": [
+      "R9nseEb3",
+      "QAGj8b2g",
+      "FFXUFcPR",
+      "guRYr8X4",
+      "Y8ln14n6",
+      "Ptsjassm",
+      "N3gjZ1Ds",
+      "2sgnEFPU",
+      "C1u0uzSU"
+    ],
+    "removed": [
+      "3mebdydv",
+      "oF5biZFa",
+      "OGIwECsj"
+    ],
+    "changed": [
+      "kUh6A966",
+      "j0gaADat"
+    ],
+    "added_tags": {
+      "missedWin": 3,
+      "onlyMove": 6
+    }
+  },
+  "800-1200": {
+    "games": 400,
+    "baseline_selected": 58,
+    "trial_selected": 61,
+    "added": [
+      "R9nseEb3",
+      "QAGj8b2g",
+      "Y8ln14n6",
+      "Ptsjassm",
+      "N3gjZ1Ds",
+      "2sgnEFPU"
+    ],
+    "removed": [
+      "3mebdydv",
+      "oF5biZFa",
+      "OGIwECsj"
+    ],
+    "changed": [
+      "kUh6A966",
+      "j0gaADat"
+    ],
+    "added_tags": {
+      "missedWin": 3,
+      "onlyMove": 3
+    }
+  },
+  "1400-1800": {
+    "games": 200,
+    "baseline_selected": 35,
+    "trial_selected": 38,
+    "added": [
+      "FFXUFcPR",
+      "guRYr8X4",
+      "C1u0uzSU"
+    ],
+    "removed": [],
+    "changed": [],
+    "added_tags": {
+      "onlyMove": 3
+    }
+  }
+}

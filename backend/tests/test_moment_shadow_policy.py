@@ -1,4 +1,4 @@
-"""Offline shadow experiment invariants; production policy stays unchanged."""
+"""Production V6 incorporates the previously validated shadow exception."""
 import chess
 import chess.engine
 
@@ -14,7 +14,7 @@ def test_verified_fork_above_v5_ceiling():
     board=chess.Board("r1b3k1/1p4pp/p1n2p2/2b5/5B2/2P1PB1P/r4PP1/1R3RK1 w - - 2 18")
     best=line(board,"Bd5+",443)
     alt=line(board,"Rfd1",-435)
-    assert describe(board,best["pv"][0],[best,alt],best) is None
+    assert describe(board,best["pv"][0],[best,alt],best) is not None
     result=tactical_cap_exception(describe,board,best["pv"][0],[best,alt],best)
     assert result["tag"]=="onlyMove"
     assert result["_kind"]=="quietFork"
@@ -25,7 +25,7 @@ def test_removal_of_defender_above_v5_ceiling():
     board=chess.Board("rn2k1nr/pbBp1ppp/4p3/1B5q/1b1P4/2N2P2/PPPQ2PP/R3K1NR b KQkq - 0 9")
     best=line(board,"Bxc3",536)
     alt=line(board,"Na6",-3)
-    assert describe(board,best["pv"][0],[best,alt],best) is None
+    assert describe(board,best["pv"][0],[best,alt],best) is not None
     result=tactical_cap_exception(describe,board,best["pv"][0],[best,alt],best)
     assert result["_kind"]=="removalOfDefender"
     winning_alt=line(board,"Na6",300)

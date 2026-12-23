@@ -15,7 +15,7 @@ from .engine_health import ENGINE_ERRORS, open_engine
 from .moment_quality import classify_move, tempting_capture, exchange_gain, captures_on
 from .moment_clock import clock_boosts
 
-VERSION = 5
+VERSION = 6
 MAX_PLIES = 160
 QUICK_NODES = 12_000
 CONFIRM_NODES = 120_000
@@ -29,7 +29,7 @@ def chance(score):
 
 
 SACRIFICE_KINDS = {"sacrifice", "exchangeSacrifice"}
-TACTICAL_KINDS = SACRIFICE_KINDS | {"checkFork", "quietFork", "mateThreat", "removalOfDefender", "underpromotion"}
+TACTICAL_KINDS = SACRIFICE_KINDS | {"checkFork", "quietFork", "mateThreat", "removalOfDefender", "underpromotion", "skewer", "intermezzo", "provisionalIntermezzo"}
 
 
 def shareable(tag, kind, mate, second_mate, gap, drop, distractor):
@@ -56,7 +56,7 @@ def shareable(tag, kind, mate, second_mate, gap, drop, distractor):
     return False
 
 
-def describe(board, played, lines, played_line):
+def describe(board, played, lines, played_line, *, allow_partial=False):
     """Return a conservative, spoiler-free question and private explanation."""
     top = lines[0]
     best = top["pv"][0]
@@ -92,9 +92,14 @@ def describe(board, played, lines, played_line):
     # missed it in v1. Both passes must agree before publishing.
     if not tag and not (best == played and gap >= 8 and b >= -100):
         return None
-    interest = classify_move(board, best, mate=mate)
+    interest = classify_move(board, best, mate=mate, pv=top["pv"], allow_partial=allow_partial)
     if interest.routine:
         return None
+    if (not tag and best == played and mate is None and b > 400 and second <= 100 and gap >= 35
+            and interest.kind in TACTICAL_KINDS - SACRIFICE_KINDS):
+        tag, rank = "onlyMove", 45 + gap
+        reason = f"{san} is far ahead of the next option in this search."
+        question = "Can you find the move that holds up?"
     if interest.kind in SACRIFICE_KINDS and best == played and b >= -100 and (not tag or tag == "onlyMove"):
         tag, rank = "sacrifice", 68 + min(gap, 25)
         reason = f"{san} offers material, yet holds up in the engine's search."
@@ -129,7 +134,7 @@ async def assess(engine, board, move, nodes):
         actual = await engine.analyse(board, chess.engine.Limit(nodes=nodes, time=1.5), root_moves=[move])
     if "score" not in actual:
         return None
-    return describe(board, move, lines, actual)
+    return describe(board, move, lines, actual, allow_partial=nodes == QUICK_NODES)
 
 
 def shortlist(candidates, limit=6):
@@ -276,13 +281,13 @@ async def scan_game(path, pgn, side, *, expected="", threads=1, hash_mb=16, time
                 if board.turn == (side == "w") and board.legal_moves.count() > 1:
                     result = await assess(engine, board, move, QUICK_NODES)
                     if result:
-                        candidates.append((round(result["impact"] + bonuses[i], 1), i, board.copy(), move, result["tag"]))
+                        candidates.append((round(result["impact"] + bonuses[i], 1), i, board.copy(), move, result["_pv"][0]))
                 board.push(move)
             confirmed = []
             positions = {}
-            for _, i, pos, move, tag in shortlist(candidates):
+            for _, i, pos, move, quick_best in shortlist(candidates):
                 result = await assess(engine, pos, move, CONFIRM_NODES)
-                if not result or result["tag"] != tag:
+                if not result or result["_pv"][0] != quick_best:
                     continue
                 confirmed.append({**result, "index": i, "fen": pos.fen(), "side": side,
                                   "impact": round(result["impact"] + bonuses[i], 1),

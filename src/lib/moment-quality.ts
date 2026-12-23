@@ -96,17 +96,74 @@ function hasCheckFork(board: Chess, move: Move): boolean {
   } finally { board.undo(); }
 }
 
+/** A bounded legal PV demonstrates a specific tactical payoff. */
+function continuationMotif(board: Chess, best: Move, pv: string[], allowPartial=false): string | undefined {
+  if (pv.length < 2 || pv[0] !== best.lan) return;
+  if (pv.length === 2) {
+    if (!allowPartial || !best.captured || exchangeGain(board,best)<100 ||
+        !board.moves({verbose:true}).some(m=>m.captured && m.to!==best.to && exchangeGain(board,m)>=200)) return;
+    const child=new Chess(board.fen());
+    child.move(best);
+    const reply=child.moves({verbose:true}).find(m=>m.lan===pv[1]);
+    if (reply?.piece==="q" && child.attackers(reply.from,best.color).includes(best.to)) return "provisionalIntermezzo";
+    return;
+  }
+  const replyFrom = pv[1].slice(0,2) as Square;
+  const payoffFrom = pv[2].slice(0,2) as Square;
+  const payoffTo = pv[2].slice(2,4) as Square;
+  const their = best.color === "w" ? "b" : "w";
+  const victim = board.get(payoffTo);
+  const child = new Chess(board.fen());
+  child.move(best);
+  const reply = child.moves({verbose:true}).find(m=>m.lan===pv[1]);
+  if (!reply) return;
+  if (!victim || victim.color !== their || value(victim.type)<320) {
+    if (pv.length>=5 && /[+#]$/.test(best.san) && reply.piece==="k") {
+      child.move(reply);
+      const next = child.moves({verbose:true}).find(m=>m.lan===pv[2]);
+      if (next && continuationMotif(child,next,pv.slice(2,5))==="skewer") return "skewer";
+    }
+    return;
+  }
+  const direct = capturesOn(board,payoffTo).some(m=>exchangeGain(board,m)>=100);
+  const first = best.captured ? exchangeGain(board,best) : 0;
+  const king = board.board().flat().find(p=>p?.type==="k" && p.color===their)?.square;
+  const between = (a: Square, b: Square, c: Square) => {
+    const x=(s:Square)=>s.charCodeAt(0)-97, y=(s:Square)=>Number(s[1])-1;
+    const dx=x(c)-x(a), dy=y(c)-y(a), bx=x(b)-x(a), by=y(b)-y(a);
+    return bx*dy===by*dx && bx*dx+by*dy>0 && bx*dx+by*dy<dx*dx+dy*dy;
+  };
+  const skewer = ["b","r","q"].includes(best.piece) && king && !direct &&
+    child.isCheck() && child.attackers(king,best.color).includes(best.to) &&
+    between(best.to,king,payoffTo) && payoffFrom===best.to && replyFrom===king;
+  const intermezzo = first>=100 && direct && reply.piece==="q" &&
+    child.attackers(replyFrom,best.color).includes(best.to) &&
+    payoffTo!==best.to && payoffFrom!==best.to;
+  if (!skewer && !intermezzo) return;
+  child.move(reply);
+  const payoff=child.moves({verbose:true}).find(m=>m.lan===pv[2]);
+  if (!payoff?.captured) return;
+  const gain=exchangeGain(child,payoff);
+  if (skewer && gain>=0 && value(victim.type)>=500) return "skewer";
+  if (intermezzo && gain>=100 && first+gain>=400) return "intermezzo";
+}
+
 export type MoveInterest = { kind: string; routine: boolean; bonus: number };
 type Previous = { before: string; uci: string };
 const interest = (kind: string,routine=false,bonus=0): MoveInterest => ({kind,routine,bonus});
 
-export function classifyMove(fen: string, bestUci: string, previous?: Previous, mate?: number): MoveInterest {
+export function classifyMove(fen: string, bestUci: string, previous?: Previous, mate?: number, pv: string[] = [], allowPartial=false): MoveInterest {
   const board = new Chess(fen);
   const legal = board.moves({verbose:true});
   const best = legal.find(m => m.lan === bestUci);
   if (!best || legal.length <= 1) return interest("forced",true);
-  if (mate !== undefined && mate > 0 && mate <= 3)
+  if (mate !== undefined && mate > 0 && mate <= 3) {
+    const ordinary = classifyMove(fen,bestUci,previous,undefined,pv);
+    if (ordinary.routine && (ordinary.kind==="routinePromotion" ||
+        (["recapture","materialGrab"].includes(ordinary.kind) && best.captured && exchangeGain(board,best)>=500)))
+      return interest("matingCleanup",true);
     return interest("mate",false,mate === 1 ? -18 : 8+mate);
+  }
   const check = /[+#]$/.test(best.san);
   const last = previous ? new Chess(previous.before).moves({verbose:true}).find(m=>m.lan===previous.uci) : undefined;
   const previousCapture = !!last?.captured && last.to === best.to;
@@ -124,6 +181,8 @@ export function classifyMove(fen: string, bestUci: string, previous?: Previous, 
     if (exchangeOffer(board,best,see)) return interest("exchangeSacrifice",false,18);
     if (check && see>=-50 && hasCheckFork(board,best)) return interest("checkFork",false,14);
     if (see>=-50 && see<=100 && removalOfDefender(board,best)) return interest("removalOfDefender",false,15);
+    const motif = continuationMotif(board,best,pv,allowPartial);
+    if (motif) return interest(motif,false,16);
     if (previousCapture && see>=-50) return interest("recapture",true);
     board.move(best);
     const recaptures=capturesOn(board,best.to);
@@ -143,6 +202,8 @@ export function classifyMove(fen: string, bestUci: string, previous?: Previous, 
     const loss=-exchangeGain(board,best);
     if (loss>=150) return interest("sacrifice",false,18);
     if (loss<=50 && hasQuietFork(board,best)) return interest("quietFork",false,14);
+    const motif = continuationMotif(board,best,pv,allowPartial);
+    if (motif) return interest(motif,false,16);
     const other = best.color==="w" ? "b" : "w";
     if (last && !check && ["r","q"].includes(best.piece)
         && board.attackers(best.from,other).includes(last.to)
