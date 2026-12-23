@@ -3,6 +3,7 @@ import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { ChessBoard } from "@/components/ChessBoard";
+import { LiveEvalBar } from "@/components/LiveEvalBar";
 import { Feedback, Flow, Notice } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { Timeline } from "@/components/Timeline";
@@ -150,11 +151,16 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
         </>
       }
       board={
-        <ChessBoard
-          fen={after ? m.after : m.before}
-          orientation={flip ? (side === "w" ? "b" : "w") : side}
-          highlightLast={after ? m : moves[index - 1]}
-        />
+        <div className="flex w-full items-stretch gap-1.5">
+          <LiveEvalBar fen={after ? m.after : m.before} orientation={flip ? (side === "w" ? "b" : "w") : side} />
+          <div className="min-w-0 flex-1">
+            <ChessBoard
+              fen={after ? m.after : m.before}
+              orientation={flip ? (side === "w" ? "b" : "w") : side}
+              highlightLast={after ? m : moves[index - 1]}
+            />
+          </div>
+        </div>
       }
     >
       <section className="suggestions" aria-label="Suggested moments">

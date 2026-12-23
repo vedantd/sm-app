@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { Feedback, Flow, Notice } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { ChessBoard, MoveMeta } from "@/components/ChessBoard";
+import { LiveEvalBar } from "@/components/LiveEvalBar";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 import { lineFrom } from "@/lib/engine";
 import type { ChallengeMode } from "@/lib/mock-data";
@@ -79,10 +80,15 @@ export default function QuestionPage() {
     <Flow
       board={
         <div ref={boardRef} className={editingLine ? undefined : "desktop-position"}>
-          <ChessBoard fen={editingLine ? line.moves.at(-1)?.after || m.before : m.before} orientation={m.color}
-            interactive={editingLine && intended.length < 12 && !line.end}
-            readOnly={!editingLine || intended.length >= 12 || !!line.end}
-            onMoveSelect={move => setIntended(old => [...old, move.uci])} />
+          <div className="flex w-full items-stretch gap-1.5">
+            <LiveEvalBar fen={editingLine ? line.moves.at(-1)?.after || m.before : m.before} orientation={m.color} />
+            <div className="min-w-0 flex-1">
+              <ChessBoard fen={editingLine ? line.moves.at(-1)?.after || m.before : m.before} orientation={m.color}
+                interactive={editingLine && intended.length < 12 && !line.end}
+                readOnly={!editingLine || intended.length >= 12 || !!line.end}
+                onMoveSelect={move => setIntended(old => [...old, move.uci])} />
+            </div>
+          </div>
           {editingLine ? <div className="card card-info mt-2 space-y-2">
             <strong>Record your intended line</strong>
             <p className="sub">Play both sides. This stays hidden until friends submit.</p>
