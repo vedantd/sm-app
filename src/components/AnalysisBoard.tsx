@@ -41,6 +41,7 @@ export type Preset = {
   tone?: ArrowTone;
   /** The line is still being computed. */
   loading?: boolean;
+  disabled?: boolean;
   moveGrades?: Record<number, "strong" | "inaccuracy" | "mistake">;
   /** Rendered under the board while this preset is active, given the ply. */
   footer?: (ply: number) => ReactNode;
@@ -198,6 +199,8 @@ export function AnalysisBoard({
               key={p.id}
               className="chip"
               aria-pressed={active === p.id && !custom}
+              data-preset={p.id}
+              disabled={p.disabled}
               onClick={() => load(p.id, undefined, autoplay)}
             >
               {p.label}

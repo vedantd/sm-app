@@ -60,6 +60,7 @@ function Home({owner,handle}:{owner:string;handle:string}) {
       <TabHeader />
       <header className="home-title-row">
         <h1 className="title">Your <em>move.</em></h1>
+        <Link href="/inbox" className="desktop-activity chip">Activity</Link>
       </header>
       <div className="personal-home-grid">
         <div className="home-primary">
@@ -79,7 +80,6 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             </Link>)}</div>
           </section>}
           {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
-          <Link href="/inbox" className="text-sm font-bold underline self-start">View all activity →</Link>
           <MomentRecommendations limit={5}/>
           {quiet&&<section className={"home-quiet"+(next.kind==="resume"?" home-resume":"")} aria-label="Next step">
             <h2>{next.title}</h2>

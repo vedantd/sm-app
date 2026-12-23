@@ -1476,10 +1476,9 @@ button.results-search { margin:0; width:min(100%,290px); }
 .incoming-change { min-height:44px; padding-inline:8px; font-size:14px; font-weight:800; text-decoration:underline; }
 .incoming-position-card .incoming-card-sender { color:#504664; font-weight:800; }
 .incoming-position-card .home-action-cta { background:#d9f99b; padding:8px 10px; border:1px solid #b7cb90; border-radius:8px; }
-.review-best-quick { min-width:0; }
-.review-best-quick > button { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; padding:8px 12px; border:1px solid #84a85a; border-radius:10px; background:#e7f5cb; text-align:left; font-size:14px; font-weight:800; }
-.review-best-quick strong { margin-left:8px; font-size:17px; }
-.review-best-quick > p { font-size:12px; color:#625b51; padding:4px 0; }
+.review-board-panel .analysis-presets .chip[data-preset="engine"]:not(:disabled) { background:#e7f5cb; color:#234218; border:1px solid #aac87e; }
+.review-board-panel .analysis-presets .chip[data-preset="engine"][aria-pressed="true"]:not(:disabled) { background:#ccf766; border-color:#375e1f; box-shadow:0 1px 3px #29231724; }
+.review-board-panel .analysis-presets .chip[data-preset="engine"]:disabled { opacity:.65; cursor:default; }
 .review-verdict { font-weight:800; }
 .review-board-panel .analysis-toolbar .chip { min-height:44px; min-width:44px; }
 .review-board-panel .analysis-presets .chip { min-height:44px; }

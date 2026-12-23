@@ -61,7 +61,7 @@ export function PositionReview({c, mine, selected, request, onRequest, social}: 
   const focusResult = focusFen === c.fen ? root : focus;
   const chosen = rootEval?.done ? rootEval.lines[0] : undefined;
   const presets: Preset[] = [
-    {id:"engine",label:"Best line",ucis:chosen?.pv.slice(0,8) ?? [],startPly:0,tone:"best"},
+    {id:"engine",label:chosen ? "Best move " + chosen.san : root.failed ? "Engine unavailable" : rootEval?.done ? "No engine line" : "Finding best move…",ucis:chosen?.pv.slice(0,8) ?? [],startPly:0,tone:"best",disabled:!chosen},
     ...(engineChoice ? [{id:"variation",label:"Engine variation",ucis:engineChoice.pv,startPly:0,tone:"best" as const}] : []),
     {id:"you",label:mine.line?.length ? "Your line" : "Your move",ucis:mineMoves,moveGrades:assessments(mine),tone:"you"},
     {id:"game",label:"Their game",ucis:game,tone:"sender"},
@@ -87,11 +87,7 @@ export function PositionReview({c, mine, selected, request, onRequest, social}: 
     </header>
     <section className="result-board-panel review-board-panel" id="position-review-board" aria-label="Position review">
       {practice ? <PracticeDefense c={c} initiallyOpen onClose={()=>setPracticeAt(null)}/> : <>
-        <div className="review-best-quick">
-          {chosen ? <button type="button" onClick={()=>boardRequest("engine",0,true)}><span>Best move <strong className="font-mono">{chosen.san}</strong></span><UiIcon name="play"/></button>
-            : root.failed ? <button type="button" onClick={root.retry}>Engine unavailable · Retry</button>
-            : <p role="status">Finding the best move…</p>}
-        </div>
+        {root.failed && !chosen && <button type="button" className="review-link-button" onClick={root.retry}>Retry engine analysis</button>}
         <AnalysisBoard fen={c.fen} orientation={c.sideToMove} presets={presets} initial={request?.id ?? "game"} request={request} compact guided autoplay autoStart={false} exploring={exploring} engineInitially={false} label="Challenge analysis"/>
         <button className="review-explore" type="button" aria-pressed={exploring} onClick={()=>{setExploring(v=>!v); if(exploring) onRequest("game",1);}}>{exploring ? "Back to guided review" : "Explore position freely"}<UiIcon name={exploring ? "up" : "external"}/></button>
       </>}

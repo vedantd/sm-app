@@ -4,7 +4,7 @@
 
 Source-level walkthrough of the current PR #18 frontend, including primary,
 secondary and legacy route families. This is a usability/interaction review,
-not a claim of a live pixel-by-pixel inspection or measured user study. The
+supplemented by inspection of the initial CI mobile and desktop screenshots for Home, Activity, receipt, composer, reveal, daily review and results. It is not a measured user study or an exhaustive pixel-by-pixel inspection. The
 existing visual identity, smooth board transitions, V7 highlight selection,
 provider sync, sender evaluation and API/privacy model are preserved.
 
@@ -49,7 +49,7 @@ sections.
 The new information hierarchy:
 1. Same/different first move, side-by-side moves; the line verdict if applicable.
 2. One replay board, paused on the actual first move, with a directly playable
-   Stockfish recommendation once analysis finishes. If the underlying search
+   Stockfish recommendation once analysis finishes (the Best move + SAN tab doubles as the replay action, rather than duplicating it). If the underlying search
    fails, retry without losing the social result. Explicit line selection still
    plays the line; step, pause, flip, and explore remain.
 3. Sender note and your reasoning, eligible other responses (small groups open
@@ -77,7 +77,7 @@ Filtering/grouping, responses and delivery management remain accessible below.
 | Sign-in / username / guest | Authentication is an interruption, but pending moves and guest path already preserve intent. Username setup remains necessary for identity. | P1 | Keep current contract; don't require provider OAuth to respond. |
 | Shared public/legacy/private position / old notification | Generic question, duplicated identity, hidden side, unstable action; played invitation creates redundant click. | P0 | Fixed shared component and redirect. |
 | Multi-move defense | Progress displayed but format and color unclear; primary action disappears while waiting. | P0 | Fixed stable action/status, format and side; retain early submit, retry and resume. |
-| Home | Incoming and Activity cards communicated a question before its sender; quiet Home duplicated Pick from your games. | P1 | Shared card; suppress redundant game-library entry when next-step already links there. |
+| Home | Incoming and Activity cards communicated a question before its sender; quiet Home duplicated Pick from your games. | P1 | Shared card; suppress redundant game-library entry when next-step already links there; keep a single Activity shortcut in the mobile header or desktop title row. |
 | Home highlights | Generic Your games link requires finding Highlights filter; share/dismiss need distinct targets. | P1 | Direct all-highlights link with filter preselected, preserved independent dismiss. |
 | Game library | Recent and archive highlights are shown together; changing a filter after deep-link should be possible, not lock users into it. | P1 | Initial filter uses query; other filters remain available. |
 | Import: Chess.com / Lichess / PGN / URL | Several paths meet at the game picker. Protect manual imports and connected-provider workflows; don't introduce a second chooser. | P2 | Keep; future consolidate provider management and show import-source failure recovery in-place. |
@@ -89,7 +89,7 @@ Filtering/grouping, responses and delivery management remain accessible below.
 | Game ending | Dedicated actual-game replay is useful; don't make the whole game autoplay before players see the reveal. | P1 | Keep dedicated page and move link higher in reveal. |
 | Results overview | List already has statuses, search and a clearly separate share glyph. | P2 | Keep; later test whether default filter should emphasize unseen responses versus all positions. |
 | Results detail / outcome | Mobile response switch requires scrolling to list then back; initial autoplay removes first-move context. | P1 | Added quick response selector, paused initial board, open small grouped sets. Preserve engine on demand and outcome sharing. |
-| Discover / public players / daily | Community/puzzles and real player posts serve different jobs; a small beta following feed can be empty. | P2 | Keep feed tabs; later distinguish human challenges vs daily puzzles more clearly and audit search/follow empty states with larger data. |
+| Discover / public players / daily | Community/puzzles and real player posts serve different jobs; a small beta following feed can be empty. Daily reveal also autoplayed. | P1/P2 | Pause the initial daily solution and show the strongest engine move in its replay tab; keep feed tabs; later distinguish human challenges vs daily puzzles more clearly and audit search/follow empty states with larger data. |
 | Profile / public profile / account edit | Own profile already combines public and private account sections; repeat identity navigation not needed. | P2 | Keep unified profile; future assess making connect-provider entry/action obvious for unconnected first-time users. |
 | Activity / inbox updates | New/played/updates already grouped; historical inbox has separate legacy navigation. | P1 | Improved shared cards; retain old notification links and history. Longer term consolidate duplicate legacy labels once migration paths are no longer necessary. |
 | Circles / people / requests / chat / talk / map / join | These are secondary or legacy flows, not essential to WhatsApp-first sharing. Removing routes would break old links or direct delivery. | P2 | Keep deep access; later hide unnecessary legacy navigation where safe and test circle invitations separately. |
@@ -121,8 +121,5 @@ automatically be published to another link or audience.
 - Verify narrow mobile layouts (320–390px), desktop, long questions/handles,
   slow defense and engine failure, keyboard focus, and reduced motion;
   observe both public and private contexts.
-- Run frontend typecheck, lint and unit tests. Browser execution is delegated
-  to PR CI: local Chromium download was denied by the execution environment.
-  Screenshots from CI/preview and actual usability feedback are required
-  before claiming visual verification or measuring click-to-completion times.
+- Initial PR commit passed typecheck, lint, 172 frontend tests, production build, backend contracts and all 16 browser scenarios in CI. Local Chromium download was denied by the execution environment; the CI artifact was downloaded and reviewed. Screenshot review revealed a redundant engine replay control and duplicate Activity navigation; this follow-up consolidates them and re-runs CI. Actual usability feedback is required before measuring click-to-completion times.
 - No engine selection logic, persistence or backend contracts changed.

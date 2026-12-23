@@ -148,8 +148,10 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(b.getByRole("region",{name:"Recommended continuations"})).toBeHidden();
     const bestQuick=b.getByRole("button",{name:/^Best move /});
     await expect(bestQuick).toBeVisible({timeout:25000});
+    await expect(bestQuick).toHaveCount(1);
+    await b.screenshot({path:test.info().outputPath("mobile-reveal-first-view.png"),fullPage:true});
     await bestQuick.click();
-    await expect(analysis.getByRole("button",{name:"Best line",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(analysis.getByRole("button",{name:/^Best move /})).toHaveAttribute("aria-pressed","true");
     await b.getByText("Engine analysis · Stockfish",{exact:true}).click();
     const recommendations=b.getByRole("region",{name:"Recommended continuations"});
     await expect(recommendations.getByText(/^Depth /)).toBeVisible({timeout:25000});
@@ -165,7 +167,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(analysis.getByRole("list",{name:"Moves"})).toContainText("e4");
     expect(await recommendations.locator(".review-continuation").allTextContents()).toEqual(recommended);
     await recommendations.getByRole("button",{name:/Review .* continuation/}).first().click();
-    await expect(analysis.getByRole("button",{name:"Best line",exact:true})).toHaveAttribute("aria-pressed","true");
+    await expect(analysis.getByRole("button",{name:/^Best move /})).toHaveAttribute("aria-pressed","true");
     await expect(analysis.getByRole("list",{name:"Moves"})).toBeVisible();
     await expect(analysis.locator(".board-arrow").first()).toHaveAttribute("stroke", "#3f9a2c");
     await expect(b.locator(".move-comparison")).toHaveCount(0);
@@ -926,7 +928,7 @@ test("defense challenge: mobile continuation resumes, submits once, sender repla
       await expect(result.getByRole("button",{name:"Engine follow-up"})).toHaveAttribute("aria-pressed","true");
     }
     await b.getByRole("button",{name:"Explore position freely"}).click();
-    await result.getByRole("button",{name:"Best line",exact:true}).click();
+    await result.getByRole("button",{name:/^Best move /}).click();
     await expect(result.getByRole("button",{name:/Explore .* engine line/}).first()).toBeVisible({timeout:25000});
     await result.getByRole("button",{name:/Explore .* engine line/}).first().click();
     await expect(result.getByText("Exploring a new line")).toBeVisible();
