@@ -8,6 +8,7 @@ import { useApp } from "@/lib/store";
 import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
 import { discoveryStatus, momentPresentation } from "@/lib/moment-presentation";
 import { MomentScanStatus } from "./MomentScanStatus";
+import { formatWhen } from "@/lib/when";
 import { errorMessage } from "@/lib/errors";
 
 const href = (m: RecommendedMoment) => "/create/moment/" + m.gameId + "?ply=" + m.index;
@@ -26,7 +27,7 @@ export function MomentRecommendations({ limit = 5 }: { limit?: number }) {
         <h2><span className="moment-heading-icon" aria-hidden>✦</span> Worth sharing {moments.length>0 && <span>{moments.length}</span>}</h2>
         <Link href="/games">Your games →</Link>
       </div>
-      <MomentScanStatus progress={result?.scanProgress} loading={loading} unavailable={unavailable}/>
+      <MomentScanStatus progress={result?.scanProgress} discovery={result?.discovery} loading={loading} unavailable={unavailable}/>
       {moments.slice(0,limit).map(m => {
         const key = m.gameId + ":" + m.index;
         const presentation=momentPresentation(m);
@@ -38,7 +39,7 @@ export function MomentRecommendations({ limit = 5 }: { limit?: number }) {
               </div>
               <span className="min-w-0 flex-1">
                 <strong className="block">{presentation.label}</strong>
-                <span className="moment-discovery-meta">vs {m.opponent} · Move {m.moveNumber}</span>
+                <span className="moment-discovery-meta">vs {m.opponent} · Move {m.moveNumber}{m.historical && <> · Earlier game{m.finishedAt ? " · " + formatWhen(m.finishedAt) : ""}</>}</span>
                 <span className="moment-discovery-reason">{presentation.description}</span>
                 <span className="moment-discovery-action">Review & share →</span>
               </span>
@@ -50,7 +51,7 @@ export function MomentRecommendations({ limit = 5 }: { limit?: number }) {
           </div>
         );
       })}
-      {status==="complete" && !moments.length && <p className="moment-discovery-empty">No highlights waiting right now. You can still pick any position from your games.</p>}
+      {(result?.discovery ? ["complete","paused"].includes(result.discovery.phase) : status==="complete") && !loading && !unavailable && !moments.length && <p className="moment-discovery-empty">No highlights waiting right now. You can still pick any position from your games.</p>}
       {error && <p className="sub" role="alert">{error}</p>}
     </section>
   );

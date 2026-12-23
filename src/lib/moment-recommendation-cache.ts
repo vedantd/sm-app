@@ -1,5 +1,6 @@
 import type { Suggestion } from "./moments";
-import type { ScanProgress } from "./moment-presentation";
+import type { Game } from "./api/v1";
+import type { ScanProgress, DiscoveryProgress } from "./moment-presentation";
 
 export type RecommendedMoment = Suggestion & {
   gameId: string;
@@ -11,8 +12,9 @@ export type RecommendedMoment = Suggestion & {
   provider: "chesscom" | "lichess";
   finishedAt: number | null;
   reason: string;
+  historical?: boolean;
 };
-export type RecommendationResult = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: ScanProgress };
+export type RecommendationResult = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: ScanProgress; discovery?: DiscoveryProgress; games?: Game[] };
 type Snapshot = { result?: RecommendationResult; unavailable:boolean; revision:number };
 type Listener = () => void;
 

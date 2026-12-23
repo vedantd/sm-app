@@ -39,7 +39,7 @@ function GamesContent() {
   const params = useSearchParams();
   const query = {circle: params.get("circle") ?? undefined, friend: params.get("friend") ?? undefined, from: params.get("from") ?? undefined};
   const { games, user, save, editProfile, refresh, players, circles, friends } = useApp();
-  const { result: recommendationResult, loading: recommendationsLoading, unavailable: recommendationsUnavailable } = useRecommendedMoments(user?.id);
+  const { result: recommendationResult, loading: recommendationsLoading, unavailable: recommendationsUnavailable } = useRecommendedMoments(user?.id, undefined, "history");
   const highlights = new Map<string, RecommendedMoment>();
   for (const moment of recommendationResult?.moments ?? []) {
     if (!highlights.has(moment.gameId)) highlights.set(moment.gameId, moment);
@@ -74,6 +74,10 @@ function GamesContent() {
     ...games,
     ...(older?.games || []).filter((g) => !games.some((x) => x.id === g.id)),
   ].sort((a, b) => (b.finishedAt ?? Infinity) - (a.finishedAt ?? Infinity));
+  const highlightedGames = [
+    ...allGames,
+    ...(recommendationResult?.games ?? []).filter(g => !allGames.some(x => x.id === g.id)).map(gameDto),
+  ].filter(g => highlights.has(g.id)).sort((a,b) => (b.finishedAt ?? 0)-(a.finishedAt ?? 0));
   const cursor = older
     ? older.cursor
     : games.length === 100
@@ -310,11 +314,11 @@ function GamesContent() {
             )}
           </div>
           {v1Mode && (user?.chesscom || user?.lichess || highlights.size>0) && (
-            <MomentScanStatus progress={recommendationResult?.scanProgress} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
+            <MomentScanStatus progress={recommendationResult?.scanProgress} discovery={recommendationResult?.discovery} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
           )}
           {busy && <GameSkeleton />}
-          {games.length ? (
-            <FilteredGames games={allGames} highlights={highlights} />
+          {games.length || highlightedGames.length ? (
+            <FilteredGames games={allGames} highlights={highlights} highlightedGames={highlightedGames} />
           ) : (
             <div className="panel mt-3 space-y-2">
               <h2 className="text-lg font-extrabold">Your games will appear here.</h2>
@@ -359,11 +363,11 @@ const categories: TimeCategory[] = [
   "daily",
 ];
 
-function FilteredGames({ games, highlights }: { games: Game[]; highlights: Map<string, RecommendedMoment> }) {
+function FilteredGames({ games, highlights, highlightedGames }: { games: Game[]; highlights: Map<string, RecommendedMoment>; highlightedGames: Game[] }) {
   const [filter, setFilter] = useState<Filter>("all");
   const match = (g: Game, f: Filter) => f === "highlights" ? highlights.has(g.id) : matches(g, f);
   const count = (f: Filter) =>
-    f === "all" ? games.length : games.filter((g) => match(g, f)).length;
+    f === "all" ? games.length : f === "highlights" ? highlightedGames.length : games.filter((g) => match(g, f)).length;
   const highlightCount = count("highlights");
   const chips: [Filter, string][] = [
     ["all", "All"],
@@ -375,7 +379,7 @@ function FilteredGames({ games, highlights }: { games: Game[]; highlights: Map<s
       .filter((f) => count(f) > 0)
       .map((f): [Filter, string] => [f, f === "won" ? "Won" : "Lost"]),
   ];
-  const shown = games.filter((g) => match(g, filter));
+  const shown = filter === "highlights" ? highlightedGames : games.filter((g) => match(g, filter));
   return (
     <>
       {(chips.length > 2 || highlightCount > 0 || filter === "highlights") && (

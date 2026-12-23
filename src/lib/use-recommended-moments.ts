@@ -6,9 +6,10 @@ export type { RecommendedMoment } from "./moment-recommendation-cache";
 
 const serverSnapshot=()=>undefined;
 
-export function useRecommendedMoments(owner?: string, gameId?: string) {
+export function useRecommendedMoments(owner?: string, gameId?: string, scope: "home" | "history" = "home") {
+  const key=gameId ?? (scope === "history" ? "history" : undefined);
   const subscribe=useCallback((listener:()=>void)=>owner ? cache.subscribe(owner,listener) : ()=>{},[owner]);
-  const snapshot=useSyncExternalStore(subscribe,useCallback(()=>owner ? cache.get(owner,gameId) : undefined,[owner,gameId]),serverSnapshot);
+  const snapshot=useSyncExternalStore(subscribe,useCallback(()=>owner ? cache.get(owner,key) : undefined,[owner,key]),serverSnapshot);
   useEffect(() => {
     if (!v1Mode || !owner) return;
     let active = true, pending=false;
@@ -17,13 +18,13 @@ export function useRecommendedMoments(owner?: string, gameId?: string) {
       if (!active || document.visibilityState === "hidden") return;
       if (controller) {pending=true;return;}
       controller = new AbortController();
-      const request=cache.begin(owner,gameId);
+      const request=cache.begin(owner,key);
       try {
-        const result = await v1Request<RecommendationResult>("/moments" + (gameId ? "?gameId=" + encodeURIComponent(gameId) : ""), "GET", undefined, undefined, controller.signal);
-        if (active) cache.commit(owner,gameId,request,result);
+        const result = await v1Request<RecommendationResult>("/moments" + (gameId ? "?gameId=" + encodeURIComponent(gameId) : scope === "history" ? "?scope=history" : ""), "GET", undefined, undefined, controller.signal);
+        if (active) cache.commit(owner,key,request,result);
       } catch {
         // Preserve manual picking and distinguish an outage from an empty scan.
-        if (active) cache.fail(owner,gameId,request);
+        if (active) cache.fail(owner,key,request);
       } finally {
         controller = undefined;
         if (active && pending) {pending=false;void load();}
@@ -40,7 +41,7 @@ export function useRecommendedMoments(owner?: string, gameId?: string) {
       window.removeEventListener("focus",load);
       invalidate();
     };
-  }, [owner,gameId]);
+  }, [owner,key,gameId,scope]);
   async function dismiss(moment: RecommendedMoment) {
     if (!owner) return;
     await v1Request("/moments/dismiss", "POST", { gameId: moment.gameId, index: moment.index });

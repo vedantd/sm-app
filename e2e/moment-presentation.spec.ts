@@ -70,3 +70,34 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("adaptive discovery surfaces older confirmed games beyond the first library page",async({page})=>{
+  const old={...game,id:"00000000-0000-4000-8000-000000000099",white:"older_opponent",finishedAt:1700000000000};
+  const oldMoment={...highlight,gameId:old.id,opponent:old.white,finishedAt:old.finishedAt,historical:true};
+  let found=false;
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
+      workspace:{games:[game],draft:null,revision:0},features:{engineChallenges:true}}});
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{
+      ready:true,moments:found?[oldMoment]:[],scanProgress:{scanned:20,total:20},
+      discovery:{phase:found?"history":"adaptive",scanned:found?120:20,imported:found?150:20,target:found?500:40,
+        qualified:found?1:0,empty:found?119:20,stale:0,suppressedDismissed:0,suppressedPublished:0,failures:0},
+      ...(url.searchParams.get("scope")==="history"?{games:found?[old]:[]}:{}),
+    }});
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto("/home");
+  const shelf=page.getByRole("region",{name:"Worth sharing",exact:true});
+  await expect(shelf.getByText("Looking further back · 20 of 40 games checked")).toBeVisible();
+  await expect(shelf.getByText(/No highlights waiting/)).toHaveCount(0);
+  found=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(shelf.getByText(/Earlier game/)).toBeVisible();
+  await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}`);
+  await shelf.getByRole("link",{name:"Your games"}).click();
+  await page.getByRole("button",{name:"Worth sharing · 1"}).click();
+  await expect(page.getByText("vs @older_opponent",{exact:true})).toBeVisible();
+  await expect(page.locator(".game-highlight-badge")).toHaveCount(1);
+});

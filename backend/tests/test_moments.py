@@ -24,6 +24,10 @@ MATE_PGN = '''[White "alice"]
 1. Qf8# 1-0'''
 
 
+def recent_response(data):
+    return {k: data[k] for k in ("ready", "moments", "scanProgress")}
+
+
 def test_picker_auth_continuation():
     assert safe_next("/create/moment/abc?ply=6") == "/create/moment/abc?ply=6"
     assert safe_next("/create/moment/abc?ply=9999") == "/create/moment/abc"
@@ -108,12 +112,12 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
         assert calls == ["w"]
         assert len((await a.get("/api/v1/games")).json()["games"]) == 1
         assert (await a.post("/api/v1/moments/dismiss",json={"gameId": gid, "index": 0})).status_code == 204
-        assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": [], "scanProgress": {"scanned": 1, "total": 1}}
+        assert recent_response((await a.get("/api/v1/moments")).json()) == {"ready": True, "moments": [], "scanProgress": {"scanned": 1, "total": 1}}
         # On a version upgrade, the old scan is hidden, but becomes a
         # priority claim even with a normal six-hour sync scheduled.
         version = moments.VERSION
         monkeypatch.setattr(moments, "VERSION", version + 1)
-        assert (await a.get("/api/v1/moments")).json() == {"ready": False, "moments": [], "scanProgress": {"scanned": 0, "total": 1}}
+        assert recent_response((await a.get("/api/v1/moments")).json()) == {"ready": False, "moments": [], "scanProgress": {"scanned": 0, "total": 1}}
         # A newly linked, due account must wait behind the stale scan.
         assert (await b.patch("/api/v1/me", json={"lichess": "bob"})).status_code == 200
         catchup = await moments.claim_handle(app.state.sessions)
@@ -125,14 +129,14 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
         assert await moments.claim_handle(app.state.sessions) is None
         await moments.refresh_handle(app.state.sessions, app.state.config, catchup, app.state.engine)
         assert calls == ["w", "w"]
-        assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": [], "scanProgress": {"scanned": 1, "total": 1}}
+        assert recent_response((await a.get("/api/v1/moments")).json()) == {"ready": True, "moments": [], "scanProgress": {"scanned": 1, "total": 1}}
         async with app.state.sessions() as db:
             scan_row = await db.get(GameMomentScan, uuid.UUID(gid))
             assert scan_row.version == version + 1
             assert scan_row.suggestions[0]["dismissed"] is True
 
-        # A stale scan could remain outside the provider's three recent
-        # games. Catch-up must not cause repeated early claims.
+        # Cached games remain scannable even if the latest provider page is empty.
+        # Catch-up must not cause repeated early claims.
         async def empty_fetch(*args):
             return [], [], None
 
@@ -153,11 +157,11 @@ async def test_background_moments_owner_scope_and_lifecycle(app, monkeypatch):
         assert catchup and catchup[0] == uid
         await moments.refresh_handle(app.state.sessions, app.state.config, catchup, app.state.engine)
         assert await moments.claim_handle(app.state.sessions) is None
-        # Due refresh can still process the old game and carry its dismissal.
+        # A subsequent refresh does not redo the cached game.
         monkeypatch.setattr(moments, "chesscom_import", fetch)
         await moments.refresh_handle(app.state.sessions, app.state.config, await due(), app.state.engine)
         assert calls == ["w", "w", "w"]
-        assert (await a.get("/api/v1/moments")).json() == {"ready": True, "moments": [], "scanProgress": {"scanned": 1, "total": 1}}
+        assert recent_response((await a.get("/api/v1/moments")).json()) == {"ready": True, "moments": [], "scanProgress": {"scanned": 1, "total": 1}}
 
         # Hidden games never reappear as part of automatic sync.
         assert (await a.delete("/api/v1/games/" + gid)).status_code == 204
@@ -281,3 +285,162 @@ async def test_twenty_game_backfill_is_batched_and_highlights_are_not_a_quota(ap
         items = (await a.get("/api/v1/moments")).json()["moments"]
         assert len(items) == len({item["gameId"] for item in items}) == 5
         assert all(item["gameId"] != old_id for item in items)
+
+
+@pytest.mark.asyncio
+async def test_progressive_archive_resume_history_and_priority(app, monkeypatch):
+    suffix = uuid.uuid4().hex[:7]
+    async with client(app) as a, client(app) as b:
+        uid = uuid.UUID(await login(a, "prog_" + suffix, "prog_" + suffix))
+        other = uuid.UUID(await login(b, "fresh_" + suffix, "fresh_" + suffix))
+        await a.patch("/api/v1/me", json={"chesscom":"alice"})
+        await force_engine(app)
+        parsed = parse_game(MATE_PGN, "alice")
+        start = now()
+        total = 120
+        pages = [{**parsed, "raw_pgn": MATE_PGN, "source_verified": True,
+                  "external_key": f"prog:{suffix}:{i}", "finished_at": start-timedelta(minutes=i)}
+                 for i in range(total)]
+        fetches = []
+        scans = []
+
+        async def fetch(username, agent, limit, before=None):
+            assert username == "alice"
+            offset = int(before or 0)
+            fetches.append((offset, limit))
+            end = min(total, offset + limit)
+            return pages[offset:end], [], end if end < total else None
+
+        # Cursor values model provider timestamps decreasing into the archive.
+        async def timestamp_fetch(username, agent, limit, before=None):
+            offset = total-before if before is not None else 0
+            data, checked, cursor = await fetch(username, agent, limit, offset)
+            return data, checked, total-cursor if cursor is not None else None
+
+        async def scan(*args, **kwargs):
+            i = len(scans)
+            scans.append(i)
+            return [{"index":0,"tag":"foundMate","impact":99,"fen":chess.Board().fen(),
+                     "side":"w","moveNumber":1,"question":"Find the move."}] if i in (21, 32, 45, 110) else []
+
+        monkeypatch.setattr(moments, "chesscom_import", timestamp_fetch)
+        monkeypatch.setattr(moments, "scan_game", scan)
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid)
+                     .values(moment_sync_after=now()+timedelta(days=1), moment_sync_version=moments.VERSION))
+            await db.commit()
+
+        async def next_batch():
+            async with app.state.sessions() as db:
+                await db.execute(update(ChessHandle).where(ChessHandle.user_id == uid).values(moment_sync_after=None))
+                await db.commit()
+            claim = await moments.claim_handle(app.state.sessions)
+            assert claim and claim[0] == uid
+            await moments.refresh_handle(app.state.sessions, app.state.config, claim, app.state.engine)
+
+        for _ in range(5):
+            await next_batch()
+        data = (await a.get("/api/v1/moments")).json()
+        assert data["moments"] == [] and data["discovery"]["phase"] == "adaptive"
+        assert data["discovery"]["empty"] == 20
+        assert fetches == [(0,20)]  # no provider I/O per scan batch
+        await next_batch()
+        data = (await a.get("/api/v1/moments")).json()
+        assert data["moments"][0]["historical"] and data["discovery"]["scanned"] == 24
+        assert fetches == [(0,20),(20,20)]
+        # Re-enter from the durable DB state on every claim. No repeated scans.
+        for _ in range(9):
+            await next_batch()
+        assert len(scans) == 60
+        data = (await a.get("/api/v1/moments")).json()
+        assert data["discovery"]["phase"] == "history"
+        assert len(data["moments"]) == 3
+
+        # Newly linked users beat due low-priority history.
+        await b.patch("/api/v1/me", json={"chesscom":"bob"})
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id == uid).values(moment_sync_after=None))
+            await db.commit()
+        fresh = await moments.claim_handle(app.state.sessions)
+        assert fresh and fresh[0] == other
+        # Expire / postpone this test user without provider I/O.
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id == other)
+                     .values(moment_sync_after=now()+timedelta(days=1), moment_lease_until=None))
+            await db.commit()
+
+        app.state.config.moment_history_enabled = False
+        await next_batch()
+        assert len(scans) == 60
+        assert (await a.get("/api/v1/moments")).json()["discovery"]["phase"] == "paused"
+        app.state.config.moment_history_enabled = True
+        for _ in range(16):
+            await next_batch()
+        assert len(scans) == total
+        data = (await a.get("/api/v1/moments", params={"scope":"history"})).json()
+        assert data["discovery"]["phase"] == "complete"
+        assert data["discovery"]["target"] == total
+        assert len(data["moments"]) == len(data["games"]) == 4
+        assert all("pgn" not in game for game in data["games"])
+        assert fetches == [(0,20),(20,20),(40,20),(60,50),(110,50)]
+        historical = next(m for m in data["moments"] if m["finishedAt"] < int((start-timedelta(minutes=100)).timestamp()*1000))
+        assert (await a.get("/api/v1/moments", params={"gameId":historical["gameId"]})).json()["moments"]
+        assert (await b.get("/api/v1/moments", params={"gameId":historical["gameId"]})).json()["moments"] == []
+        assert (await a.post("/api/v1/moments/dismiss",json={"gameId":historical["gameId"],"index":0})).status_code == 204
+        assert len((await a.get("/api/v1/moments",params={"scope":"history"})).json()["moments"]) == 3
+
+
+@pytest.mark.asyncio
+async def test_signup_burst_claims_recent_before_history_and_two_providers_are_serialized(app):
+    """500 newly linked owners, one due history job. No provider/engine load."""
+    import asyncio
+    from app.models import User, Session
+    from sqlalchemy import delete
+    start = now()
+    ids = [uuid.uuid4() for _ in range(501)]
+    history_id = ids[-1]
+    # Direct fixture creation avoids rate-limit side effects of 500 OAuth flows.
+    async with app.state.sessions() as db:
+        await db.execute(update(ChessHandle).values(moment_sync_after=start+timedelta(days=1),
+                           moment_sync_version=moments.VERSION, moment_lease_until=None))
+        suffix = uuid.uuid4().hex[:6]
+        db.add_all(User(id=uid, handle=f"burst_{suffix}_{i}") for i, uid in enumerate(ids))
+        await db.flush()
+        db.add_all(Session(user_id=uid, token_hash=uuid.uuid4().hex,
+                           auth_at=start, last_seen_at=start, expires_at=start+timedelta(days=1))
+                   for uid in ids)
+        db.add_all(ChessHandle(user_id=uid, provider="chesscom", username="alice",
+                                moment_sync_after=start-timedelta(minutes=1),
+                                moment_sync_version=moments.VERSION,
+                                moment_fetch_after=start+timedelta(hours=6) if uid == history_id else None,
+                                moment_priority=2 if uid == history_id else 0)
+                   for uid in ids)
+        # Even if the first owner has both providers due, never hold two leases.
+        db.add(ChessHandle(user_id=ids[0],provider="lichess",username="alice",
+                           moment_sync_after=start-timedelta(minutes=2),moment_sync_version=moments.VERSION))
+        await db.commit()
+    try:
+        claimed = []
+        for _ in range(250):
+            batch = await asyncio.gather(moments.claim_handle(app.state.sessions),
+                                         moments.claim_handle(app.state.sessions))
+            assert all(c is not None and c[0] != history_id for c in batch)
+            assert batch[0][0] != batch[1][0]
+            claimed.extend(batch)
+        assert len({c[0] for c in claimed}) == 500
+        history = await moments.claim_handle(app.state.sessions)
+        assert history and history[0] == history_id
+        assert await moments.claim_handle(app.state.sessions) is None
+        # Crash recovery: expired lease becomes due; sibling is now eligible.
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id == ids[0],
+                                 ChessHandle.provider == "lichess").values(
+                                 moment_sync_after=start-timedelta(seconds=1),moment_lease_until=start-timedelta(seconds=1)))
+            await db.commit()
+        recovered = await moments.claim_handle(app.state.sessions)
+        assert recovered and recovered[0] == ids[0]
+        assert recovered[3] != next(c[3] for c in claimed if c[0] == ids[0])
+    finally:
+        async with app.state.sessions() as db:
+            await db.execute(delete(User).where(User.id.in_(ids)))
+            await db.commit()

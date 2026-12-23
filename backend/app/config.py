@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     line_nodes: int = Field(default=100_000, ge=1_000, le=5_000_000)
     line_move_seconds: float = Field(default=1.5, gt=0, le=10)
     line_turn_timeout: float = Field(default=10, gt=0, le=60)
+    # Keep onboarding/adaptive discovery enabled independently of slow history.
+    moment_history_enabled: bool = True
+    moment_history_limit: int = Field(default=500, ge=100, le=500)
+    moment_history_delay_seconds: int = Field(default=5, ge=1, le=3600)
     moment_scan_timeout: float = Field(default=85, gt=0, le=600)
     # Web push is disabled unless all three are configured.
     vapid_public_key: str = ""

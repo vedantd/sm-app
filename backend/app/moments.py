@@ -6,29 +6,30 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, exists, or_, select, text
+from sqlalchemy import and_, case, exists, or_, select, text
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .auth import actor, now
 from .db import database
 from .errors import fail
-from .games import PLAYED
+from .games import PLAYED, game_view
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
+from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES,
+                               ADAPTIVE_GOAL, GameState, available, plan_window)
 from .moment_clock import enrich_clock_source
 from .providers import chesscom_import, lichess_import
 
 router = APIRouter()
 log = logging.getLogger("uvicorn.error")
-RECENT_GAMES = 20
 SCAN_BATCH = 4
-BACKFILL_DELAY = timedelta(seconds=25)
-MAX_HIGHLIGHTED_GAMES = 5
+BACKFILL_DELAY = timedelta(seconds=2)
 SYNC_INTERVAL = timedelta(hours=6)
 LEASE = timedelta(minutes=10)
 
 
-async def claim_handle(sessions):
+async def claim_handle(sessions, config=None):
     """Reserve one account/provider. Never keep a DB transaction open over I/O."""
     async with sessions() as db:
         # Share the short write-lock ordering with authenticated API mutations.
@@ -49,22 +50,33 @@ async def claim_handle(sessions):
         # Never preempt anything within the lease window; those accounts
         # become eligible normally within ten minutes.
         early = and_(catchup, ChessHandle.moment_sync_after > claimed_at + LEASE)
+        sibling = aliased(ChessHandle)
+        busy_owner = exists(select(sibling.user_id).where(
+            sibling.user_id == ChessHandle.user_id, sibling.moment_lease_until > claimed_at
+        ).correlate(ChessHandle))
         handle = await db.scalar(
             select(ChessHandle).join(User, User.id == ChessHandle.user_id)
             .where(User.status == "active", User.handle.is_not(None),
-                   or_(due, early),
+                   or_(due, early), ~busy_owner,
                    exists(select(Session.id).where(Session.user_id == User.id, Session.revoked_at.is_(None),
                           Session.expires_at > claimed_at, Session.last_seen_at > claimed_at - timedelta(days=7))))
-            .order_by(catchup.desc(), ChessHandle.moment_sync_after.asc().nulls_first(),
+            .order_by(catchup.desc(),
+                      case((or_(ChessHandle.moment_fetch_after.is_(None),
+                                ChessHandle.moment_fetch_after <= claimed_at), 0),
+                           else_=ChessHandle.moment_priority),
+                      ChessHandle.moment_sync_after.asc().nulls_first(),
                       ChessHandle.user_id, ChessHandle.provider)
             .limit(1).with_for_update(of=ChessHandle, skip_locked=True)
         )
         if not handle:
             return None
-        lease = now() + LEASE
-        handle.moment_sync_after = lease
+        # Allow the entire bounded batch to finish even with configured longer timeouts.
+        lease_duration = max(LEASE, timedelta(seconds=SCAN_BATCH * config.moment_scan_timeout + 150)) if config else LEASE
+        lease = now() + lease_duration
+        handle.moment_sync_after = handle.moment_lease_until = lease
         if handle.moment_sync_version is None or handle.moment_sync_version < VERSION:
             handle.moment_sync_version = VERSION
+            handle.moment_fetch_after = None
         claim = (handle.user_id, handle.provider, handle.username, lease)
         await db.commit()
         return claim
@@ -99,47 +111,103 @@ async def budgeted_scan(config, health, pgn, side, raw_pgn=None):
                                timeout=config.moment_scan_timeout, health=health, raw_pgn=raw_pgn)
 
 
+def linked_games(uid):
+    return (select(Game.id, Game.provider, GameMomentScan.version, GameMomentScan.suggestions)
+            .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
+                  (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
+            .outerjoin(GameMomentScan, GameMomentScan.game_id == Game.id)
+            .where(Game.owner_id == uid, Game.hidden_at.is_(None), Game.source_verified.is_(True))
+            .order_by(PLAYED.desc(), Game.id.desc()))
+
+
+async def discovery_state(db, uid, config):
+    games = [GameState(*row) for row in (await db.execute(linked_games(uid).limit(config.moment_history_limit))).all()]
+    published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
+                       .where(Challenge.owner_id == uid, Challenge.game_id.in_([g.id for g in games])))).all())
+    handles = (await db.scalars(select(ChessHandle).where(ChessHandle.user_id == uid))).all()
+    exhausted = all(h.moment_archive_done for h in handles)
+    window = plan_window(games, published, VERSION, exhausted=exhausted,
+                         history_enabled=config.moment_history_enabled, limit=config.moment_history_limit)
+    return games, published, handles, window
+
+
+async def persist_page(db, claim, rows):
+    uid, provider, username, _ = claim
+    for row in rows:
+        if not row.get("source_verified") or not row.get("external_key"):
+            continue
+        game = await db.scalar(select(Game).where(Game.owner_id == uid, Game.provider == provider,
+                               Game.external_key == row["external_key"], Game.selected_side == row["selected_side"]))
+        if game is None:
+            game = Game(owner_id=uid, provider=provider, imported_for=username, **row)
+            db.add(game)
+            await db.flush()
+        if not game.hidden_at and game.imported_for == username:
+            enrich_clock_source(game, row)
+
+
+def pending_for(games, window, provider):
+    if window.priority == 3:
+        return []
+    return [g.id for g in games[:window.target] if g.version != VERSION and g.provider == provider]
+
+
 async def refresh_handle(sessions, config, claim, health):
     uid, provider, username, _ = claim
-    delay = SYNC_INTERVAL
     alert_games = []
+    scanned = 0
+    delay = SYNC_INTERVAL
+    failure = False
     try:
         fetch = chesscom_import if provider == "chesscom" else lichess_import
-        rows, _, _ = await fetch(username, config.provider_user_agent, RECENT_GAMES)
-        jobs = []
+        async with sessions() as db:
+            handle = await current_handle(db, claim)
+            if not handle:
+                return
+            latest = handle.moment_fetch_after is None or handle.moment_fetch_after <= now()
+            before = handle.moment_archive_before
+            games, _, _, window = await discovery_state(db, uid, config)
+            older = (not latest and window.priority < 3 and not pending_for(games, window, provider)
+                     and len(games) < window.target and not handle.moment_archive_done and before is not None)
+            limit = RECENT_GAMES if latest else min(50 if window.priority == 2 else RECENT_GAMES,
+                                                    max(1, window.target-len(games)))
+        if latest or older:
+            if latest:
+                rows, _, cursor = await fetch(username, config.provider_user_agent, limit)
+            else:
+                rows, _, cursor = await fetch(username, config.provider_user_agent, limit, before=before)
+            async with sessions() as db:
+                handle = await current_handle(db, claim)
+                if not handle:
+                    return
+                await persist_page(db, claim, rows[:limit])
+                if latest:
+                    handle.moment_fetch_after = now() + SYNC_INTERVAL
+                # An older-page cursor is durable and never reset by a regular recent refresh.
+                if older or (handle.moment_archive_before is None and not handle.moment_archive_done):
+                    if older and cursor is not None and cursor >= before:
+                        raise ValueError("Archive cursor did not advance")
+                    handle.moment_archive_before = cursor
+                    handle.moment_archive_done = cursor is None
+                await db.commit()
         async with sessions() as db:
             if not await current_handle(db, claim):
                 return
-            for row in rows[:RECENT_GAMES]:
-                # Providers validate a completed game and player's participation.
-                if not row.get("source_verified") or not row.get("external_key"):
-                    continue
-                game = await db.scalar(select(Game).where(Game.owner_id == uid, Game.provider == provider,
-                                       Game.external_key == row["external_key"], Game.selected_side == row["selected_side"]))
-                if game is None:
-                    game = Game(owner_id=uid, provider=provider, imported_for=username, **row)
-                    db.add(game)
-                    await db.flush()
-                # Background import must not resurrect a game manually hidden by its owner.
-                if game.hidden_at or game.imported_for != username:
-                    continue
-                enrich_clock_source(game, row)
-                scan = await db.get(GameMomentScan, game.id)
-                if not scan or scan.version != VERSION:
-                    # Use the fresh provider PGN for clocks (older Lichess
-                    # records were fetched without them); scan verifies alignment.
-                    jobs.append((game.id, game.replay_pgn, game.selected_side, row["raw_pgn"]))
-            await db.commit()
-        # Four bounded scans per lease; yield between batches so other
-        # accounts and foreground engine work are not starved by onboarding.
-        if len(jobs) > SCAN_BATCH:
-            delay = BACKFILL_DELAY
-        for gid, pgn, side, raw_pgn in jobs[:SCAN_BATCH]:
-            # Avoid starting expensive scans after unlink/delete.
+            games, _, _, window = await discovery_state(db, uid, config)
+            ids = pending_for(games, window, provider)[:SCAN_BATCH]
+            recent_ids = {g.id for g in games[:RECENT_GAMES]}
+            records = (await db.scalars(select(Game).where(Game.id.in_(ids)))).all()
+            jobs = {g.id: (g.replay_pgn, g.selected_side, g.raw_pgn) for g in records}
+        for gid in ids:
+            if gid not in jobs:
+                continue
             async with sessions() as db:
                 if not await current_handle(db, claim):
                     return
-            suggestions = await budgeted_scan(config, health, pgn, side, raw_pgn)
+                game = await db.get(Game, gid)
+                if not game or game.hidden_at:
+                    continue
+            suggestions = await budgeted_scan(config, health, *jobs[gid])
             async with sessions() as db:
                 if not await current_handle(db, claim):
                     return
@@ -153,22 +221,49 @@ async def refresh_handle(sessions, config, claim, health):
                     suggestions = carry_dismissals(existing.suggestions, suggestions)
                     existing.version, existing.scanned_at, existing.suggestions = VERSION, now(), suggestions
                 await db.commit()
-                if visible_suggestions(suggestions):
+                scanned += 1
+                if gid in recent_ids and visible_suggestions(suggestions):
                     alert_games.append(gid)
         if alert_games:
             await send_moment_alert(sessions, config, claim, alert_games)
     except asyncio.CancelledError:
         raise
     except EngineDown:
+        failure = True
         delay = timedelta(minutes=10)
     except Exception as exc:
-        # Back off even for malformed or nonexistent provider usernames. No
-        # username, PGN, credentials or exception details in application logs.
+        failure = True
         delay = timedelta(hours=1)
         log.warning("moment_refresh_failed error_type=%s", type(exc).__name__)
     async with sessions() as db:
         handle = await current_handle(db, claim)
         if handle:
+            handle.moment_lease_until = None
+            if failure:
+                handle.moment_failures += 1
+            else:
+                handle.moment_failures = 0
+                games, _, handles, window = await discovery_state(db, uid, config)
+                def needs_work(h):
+                    return window.priority < 3 and (pending_for(games, window, h.provider) or
+                        (len(games) < window.target and not h.moment_archive_done))
+                has_work = needs_work(handle)
+                # Another provider can become eligible when a shared owner's
+                # recent/adaptive window finishes. Wake idle siblings, not failed
+                # ones (which must keep their backoff).
+                for sibling in handles:
+                    if (sibling.provider != provider and not sibling.moment_failures
+                            and not (sibling.moment_lease_until and sibling.moment_lease_until > now())
+                            and needs_work(sibling) and sibling.moment_priority > window.priority):
+                        sibling.moment_priority = window.priority
+                        sibling.moment_sync_after = now()
+                handle.moment_priority = window.priority if has_work else 3
+                if has_work:
+                    delay = (timedelta(seconds=config.moment_history_delay_seconds)
+                             if window.priority == 2 else BACKFILL_DELAY)
+                elif handle.moment_fetch_after:
+                    delay = max(timedelta(seconds=1), handle.moment_fetch_after - now())
+                log.info("moment_refresh scanned=%s imported=%s phase=%s", scanned, len(games), window.phase)
             handle.moment_sync_after = now() + delay
             await db.commit()
 
@@ -209,19 +304,22 @@ async def send_moment_alert(sessions, config, claim, game_ids):
 
 
 async def run_refresher(sessions, config, health):
-    """One background engine job at a time, inside the process-wide engine budget."""
-    while True:
-        try:
-            # Never claim an account (a 10-minute lease) for a scan that cannot run.
-            claim = await claim_handle(sessions) if health.ready and health.budget.background_enabled else None
-            if claim:
-                await refresh_handle(sessions, config, claim, health)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            log.warning("moment_worker_failed error_type=%s", type(exc).__name__)
-        # Avoid an unbounded provider-call loop even when many accounts are due.
-        await asyncio.sleep(20)
+    """Bounded worker loops share the same budget as interactive Stockfish."""
+    async def worker():
+        while True:
+            try:
+                claim = await claim_handle(sessions, config) if health.ready and health.budget.background_enabled else None
+                if claim:
+                    await refresh_handle(sessions, config, claim, health)
+                    # Yield to other due accounts immediately after a bounded batch.
+                    await asyncio.sleep(0)
+                    continue
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("moment_worker_failed error_type=%s", type(exc).__name__)
+            await asyncio.sleep(2)
+    await asyncio.gather(*(worker() for _ in range(config.engine_background_slots)))
 
 
 def visible_suggestions(suggestions):
@@ -244,57 +342,73 @@ def owner_games(uid):
         .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
               (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
         .join(GameMomentScan, GameMomentScan.game_id == Game.id)
-        .where(Game.owner_id == uid, Game.hidden_at.is_(None), GameMomentScan.version == VERSION)
+        .where(Game.owner_id == uid, Game.hidden_at.is_(None), Game.source_verified.is_(True), GameMomentScan.version == VERSION)
     )
 
 
 @router.get("/moments")
-async def list_moments(request: Request, gameId: UUID | None = None, db: AsyncSession = Depends(database)):
+async def list_moments(request: Request, gameId: UUID | None = None,
+                       scope: str = "home", db: AsyncSession = Depends(database)):
     _, user = await actor(request, db)
-    query = owner_games(user.id)
-    recent_count = 0
+    config = request.app.state.config
+    if scope not in {"home", "history"}:
+        fail(422, "INVALID_SCOPE")
     if gameId:
-        query = query.where(Game.id == gameId)
-    else:
-        # Restrict the highlights to the recent window, including games
-        # whose scans are still pending. Never backfill the UI with old
-        # highlights just because recent games have no good moments.
-        recent = (select(Game.id).join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
-                  (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
-                  .where(Game.owner_id == user.id, Game.hidden_at.is_(None), Game.source_verified.is_(True))
-                  .order_by(PLAYED.desc(), Game.id.desc()).limit(RECENT_GAMES))
-        recent_ids = (await db.scalars(recent)).all()
-        recent_count = len(recent_ids)
-        query = query.where(Game.id.in_(recent_ids))
-    rows = (await db.execute(query)).all()
-    # Owner-only; suppress moments already converted to a challenge, including
-    # shared through any audience or closed later. Never consult public feeds.
-    published = set()
-    if rows:
+        rows = (await db.execute(owner_games(user.id).where(Game.id == gameId))).all()
+        games = [GameState(g.id, g.provider, scan.version, scan.suggestions) for g, scan in rows]
         published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
-                           .where(Challenge.owner_id == user.id, Challenge.game_id.in_([g.id for g, _ in rows])))).all())
-    items = []
-    for game, scan in rows:
-        for item in visible_suggestions(scan.suggestions):
-            if (game.id, item["index"]) in published:
-                continue
-            opponent = game.black_name if game.selected_side == "w" else game.white_name
-            items.append({**item, "gameId": game.id, "opponent": opponent, "provider": game.provider,
-                          "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None})
-    items.sort(key=lambda item: (-item["impact"], -(item["finishedAt"] or 0), str(item["gameId"]), item["index"]))
-    # One game, one highlight, even if an older cache contains multiple
-    # suggestions. A maximum is not a minimum.
-    seen = set()
+                         .where(Challenge.owner_id == user.id, Challenge.game_id == gameId))).all())
+    else:
+        games, published, handles, window = await discovery_state(db, user.id, config)
+    recent_ids = {g.id for g in games[:RECENT_GAMES]}
+    game_candidates = []
+    for g in games:
+        if g.version == VERSION:
+            candidates = available(g, published)
+            if candidates:
+                item = min(candidates, key=lambda i: (-i["impact"], i["index"]))
+                game_candidates.append((g.id, item))
+    # Rank by quality within each recency tier; never bump a recent highlight
+    # with an older one, and only fall back when fewer than three recent qualify.
+    order = {g.id: i for i, g in enumerate(games)}
+    game_candidates.sort(key=lambda pair: (-pair[1]["impact"], order[pair[0]]))
+    if not gameId and scope == "home":
+        recent = [pair for pair in game_candidates if pair[0] in recent_ids]
+        older = [pair for pair in game_candidates if pair[0] not in recent_ids]
+        chosen = (recent + (older if len(recent) < ADAPTIVE_GOAL else []))[:MAX_HIGHLIGHTED_GAMES]
+    else:
+        chosen = game_candidates[:1] if gameId else game_candidates
+    records = {g.id: g for g in (await db.scalars(select(Game).where(
+        Game.owner_id == user.id, Game.hidden_at.is_(None), Game.id.in_([gid for gid, _ in chosen])))).all()}
     highlights = []
-    for item in items:
-        if item["gameId"] not in seen:
-            seen.add(item["gameId"])
-            highlights.append(item)
-        if len(highlights) == (1 if gameId else MAX_HIGHLIGHTED_GAMES):
-            break
-    result = {"ready": bool(rows), "moments": highlights}
+    for gid, item in chosen:
+        game = records.get(gid)
+        if not game:
+            continue
+        opponent = game.black_name if game.selected_side == "w" else game.white_name
+        highlights.append({**item, "gameId": gid, "opponent": opponent, "provider": game.provider,
+                           "finishedAt": int(game.finished_at.timestamp()*1000) if game.finished_at else None,
+                           **({"historical": gid not in recent_ids} if not gameId else {})})
+    current = [g for g in games if g.version == VERSION]
+    result = {"ready": bool(current), "moments": highlights}
     if not gameId:
-        result["scanProgress"] = {"scanned": len(rows), "total": recent_count}
+        result["scanProgress"] = {"scanned": sum(g.id in recent_ids for g in current), "total": len(recent_ids)}
+        phase = ("retrying" if any(h.moment_failures for h in handles) and window.priority < 3
+                 else "waiting" if not games and any(h.moment_fetch_after is None for h in handles)
+                 else window.phase)
+        if (not config.moments_enabled or not config.engine_background_slots) and phase not in {"complete", "paused"}:
+            phase = "paused"
+        result["discovery"] = {
+            "phase": phase, "scanned": len(current), "imported": len(games), "target": window.target,
+            "qualified": len(game_candidates), "empty": sum(not g.suggestions for g in current),
+            "stale": sum(g.version is not None and g.version != VERSION for g in games),
+            "suppressedDismissed": sum(bool(i.get("dismissed")) for g in current for i in g.suggestions or []),
+            "suppressedPublished": sum((g.id, i["index"]) in published and not i.get("dismissed")
+                                       for g in current for i in g.suggestions or []),
+            "failures": sum(h.moment_failures for h in handles),
+        }
+        if scope == "history":
+            result["games"] = [game_view(records[gid]) for gid, _ in chosen if gid in records]
     return result
 
 

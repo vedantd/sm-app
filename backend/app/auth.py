@@ -383,6 +383,12 @@ async def edit_profile(body: ProfileBody, request: Request, db: AsyncSession = D
                     record.username = value
                     record.moment_sync_after = None
                     record.moment_sync_version = None
+                    record.moment_fetch_after = None
+                    record.moment_archive_before = None
+                    record.moment_archive_done = False
+                    record.moment_priority = 0
+                    record.moment_lease_until = None
+                    record.moment_failures = 0
             else:
                 db.add(ChessHandle(user_id=user.id, provider=provider, username=value))
     try:

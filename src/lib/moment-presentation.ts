@@ -59,6 +59,11 @@ export function momentPresentation(moment: Pick<Suggestion,"tag"|"motif">) {
 }
 
 export type ScanProgress = {scanned:number;total:number};
+export type DiscoveryProgress = {
+  phase: "waiting" | "recent" | "adaptive" | "history" | "complete" | "paused" | "retrying";
+  scanned:number; imported:number; target:number; qualified:number; empty:number; stale:number;
+  suppressedDismissed:number; suppressedPublished:number; failures:number;
+};
 export type DiscoveryStatus = "loading" | "waiting" | "scanning" | "complete" | "unavailable";
 
 export function discoveryStatus(progress:ScanProgress | undefined, loading:boolean, unavailable:boolean): DiscoveryStatus {

@@ -1,0 +1,89 @@
+# Progressive moment discovery (V7)
+
+V7 changes orchestration and presentation, not the V6 Stockfish quality gate.
+It does not force a suggestion, lower the acceptance threshold, or run Maia.
+
+## Lifecycle
+
+| Stage | Goal | Scheduling |
+| --- | --- | --- |
+| Recent | Latest 20 verified completed games across linked providers | Highest |
+| Adaptive | If fewer than three unshared qualifying games, extend in 20-game windows up to 100 | Medium |
+| History | Continue toward the latest 500 verified games (or archive exhaustion) | Lowest |
+| Maintenance | Refresh latest games every six hours; reuse current-version scan rows | Highest when due |
+
+Home keeps at most five games, one confirmed moment per game. When fewer
+than three recent games qualify, older confirmed games can fill remaining
+space, explicitly labeled earlier games. When three or more recent games
+qualify, older games do not displace them. Games → Worth sharing includes
+every qualifying game in the discovery window, not just Home's five.
+Missing, dismissed, published, trivial and failed analyses are not treated
+as shareable moments. Empty completed scans are cached.
+
+## Durability and resource controls
+
+- PostgreSQL linked handles store the next wakeup, priority, latest-fetch
+  schedule, older-page cursor, archive exhaustion, failure count and an
+  explicit lease. Imported games without a current-version scan are
+  pending jobs. No new queue service is needed.
+- Each claim scans at most four games, saves each scan independently and
+  commits archive pages with their cursors. Restarting resumes at the next
+  unscanned game. Unlinking, hiding or changing the identity invalidates
+  stale work. Only one worker leases an owner at a time across providers.
+- Latest imports fetch 20 games; historical pages fetch at most 50.
+  A regular latest refresh does not restart the archive cursor.
+- History is paced between batches; new recent work outranks older work.
+  The existing process-local Stockfish admission budget reserves interactive
+  capacity. Keep one Railway replica for a process-wide concurrency cap;
+  each additional replica would have its own engine budget.
+- The existing activity filter limits automated work to named users with
+  a valid session seen within seven days. No high-frequency polling of
+  inactive accounts.
+- Six-hour latest refresh fetches the latest 20 provider games; for players
+  who complete more than 20 between refreshes after history is populated,
+  intermediate games may be missed by automatic refresh. Manual older import
+  remains available. Continuous catch-up of arbitrarily large bursts is a
+  separate follow-up.
+
+### Railway settings (no production setting change required for V7)
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| SAMEMOVE_MOMENT_HISTORY_ENABLED | true | false pauses low-priority history, not the recent/adaptive stages |
+| SAMEMOVE_MOMENT_HISTORY_LIMIT | 500 | configurable 100–500 games per owner across providers |
+| SAMEMOVE_MOMENT_HISTORY_DELAY_SECONDS | 5 | minimum delay before another history batch for that handle |
+| SAMEMOVE_ENGINE_BACKGROUND_SLOTS | 1 | maximum simultaneously running background engines per API process; zero disables scans |
+| SAMEMOVE_ENGINE_SLOTS | 3 | total simultaneous engines, reserves two interactive slots at defaults |
+| SAMEMOVE_MOMENTS_ENABLED | true | turn off automated discovery completely |
+
+No automatic upgrade, extra service, or hard-dollar billing change. These
+are workload controls, not a guarantee that Railway's monthly invoice will
+stay below its included usage credit. Check Railway actual CPU/memory and
+interactive p95 before increasing background concurrency.
+
+## Owner-private diagnostics
+
+GET /api/v1/moments retains scanProgress for the recent window and adds
+discovery with phase, scanned, imported, target, qualified (one per game),
+empty, stale, suppressedDismissed, suppressedPublished and failures. The
+history scope additionally returns summary game metadata for highlighted
+games beyond the first library page. No PGN is returned by that scope.
+The game-specific endpoint remains unchanged. No usernames or PGNs are
+written to the new worker logs.
+
+## Validation
+
+An offline rerun of V6 on 100 real games from vedantd_007 produced 2
+confirmed games in the latest 20, 6 by 40, 7 by 60 and 13 by 100.
+All 100 scans completed in roughly 120 aggregate wall seconds on the
+test machine. This is not a production cost or latency guarantee.
+
+At that illustrative rate, 500 connections × 20 scans would require
+roughly 3.3 hours of aggregate single-worker scan time, and 500 × 500
+would require roughly 83 hours, excluding fetches, delays, contention and
+retries. The queue deliberately drains older history over days rather
+than scaling resources to complete it in a six-hour signup burst.
+
+Migration 0019 preserves existing scan rows and wakes linked accounts.
+The engine cache version stays at V6. Runtime flags permit a history-only
+pause or an entire-background pause without deleting completed work.

@@ -73,6 +73,12 @@ class ChessHandle(Base):
     username: Mapped[str] = mapped_column(String(50))
     moment_sync_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     moment_sync_version: Mapped[int | None] = mapped_column(Integer)
+    moment_fetch_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moment_archive_before: Mapped[int | None] = mapped_column(BigInteger)
+    moment_archive_done: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    moment_priority: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    moment_lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    moment_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     __table_args__ = (CheckConstraint("provider IN ('chesscom','lichess')", name="handle_provider"),)
 
 
