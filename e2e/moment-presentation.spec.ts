@@ -10,6 +10,7 @@ for (const [i,uci] of (episode.moves as string[]).entries()) {
   if (i===episode.expectedIndex) fen=chess.fen();
   chess.move(uci);
 }
+chess.setHeader("Result","0-1");
 const game={id:"00000000-0000-4000-8000-000000000001",provider:"chesscom",white:"r_slickerzzz",black:"fixture_owner",side:"b",
   result:"0-1",timeControl:"600",finishedAt:1766500000000,sourceVerified:true,username:"fixture_owner",url:null,pgn:chess.pgn()};
 const highlight={gameId:game.id,index:episode.expectedIndex,fen,side:"b",moveNumber:Math.floor(episode.expectedIndex/2)+1,playedSan:"Rxe5",
