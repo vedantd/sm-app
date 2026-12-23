@@ -101,3 +101,44 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await expect(page.getByText("vs @older_opponent",{exact:true})).toBeVisible();
   await expect(page.locator(".game-highlight-badge")).toHaveCount(1);
 });
+
+test("picker animates legal pieces forward and backward, but not flips or reduced motion",async({page})=>{
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  // Record native animations even if the short glide has finished by the time
+  // the browser automation can inspect the board.
+  await page.addInitScript(()=>{
+    const animate=Element.prototype.animate;
+    Element.prototype.animate=function(frames,options){
+      if(this.hasAttribute("data-board-piece")){
+        const log=JSON.parse(document.documentElement.dataset.pieceMotion || "[]");
+        log.push(this.parentElement?.getAttribute("data-square"));
+        document.documentElement.dataset.pieceMotion=JSON.stringify(log);
+      }
+      return animate.call(this,frames,options);
+    };
+  });
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
+      workspace:{games:[game],draft:null,revision:0},features:{engineChallenges:true}}});
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:true,moments:[highlight]}});
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  const move=episode.moves[episode.expectedIndex] as string;
+  const from=move.slice(0,2),to=move.slice(2,4);
+  const moves=()=>page.evaluate(()=>JSON.parse(document.documentElement.dataset.pieceMotion || "[]"));
+  await page.goto(`/create/moment/${game.id}?ply=${episode.expectedIndex}`);
+  await expect(page.locator(`[data-square="${from}"] [data-board-piece]`)).toHaveCount(1);
+  expect(await moves()).toEqual([]);
+  await page.getByRole("button",{name:/^After /}).click();
+  await expect.poll(moves).toEqual([to]);
+  await page.getByRole("button",{name:"Before",exact:true}).click();
+  await expect.poll(moves).toEqual([to,from]);
+  await page.getByRole("button",{name:"Flip board"}).click();
+  expect(await moves()).toEqual([to,from]);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.getByRole("button",{name:/^After /}).click();
+  await expect(page.locator(`[data-square="${from}"] [data-board-piece]`)).toHaveCount(0);
+  expect(await moves()).toEqual([to,from]);
+});

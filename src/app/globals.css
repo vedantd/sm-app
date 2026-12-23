@@ -1161,13 +1161,7 @@ button.results-search { margin:0; width:min(100%,290px); }
   .results-detail-grid > div:first-child { scroll-margin-top:90px; }
 }
 .result-person-row .challenge-quality { max-width:96px; line-height:1.2; text-align:center; flex-shrink:0; }
-@media (prefers-reduced-motion:no-preference) {
-  .chess-piece-arrival { animation: chess-piece-arrive 180ms ease-out both; }
-  @keyframes chess-piece-arrive {
-    from { transform:translate(var(--arrival-x),var(--arrival-y)); }
-    to { transform:translate(0,0); }
-  }
-}
+
 
 /* Position review: result first, one replay board, then grounded comparisons. */
 .review-hero { display:flex; flex-direction:column; gap:8px; padding:16px; text-align:left; background:#e8e0ff; border:2px solid var(--ink); border-radius:18px; box-shadow:3px 3px 0 var(--ink); }

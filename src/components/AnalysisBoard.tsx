@@ -219,7 +219,6 @@ export function AnalysisBoard({
             readOnly={guided && !exploring}
             onMoveSelect={(m) => play([m.uci])}
             highlightLast={move ? { from: move.from, to: move.to } : undefined}
-            animateLast={guided && playing}
             marker={move && firstGrade ? { square: move.to, grade: firstGrade } : undefined}
             arrows={arrows}
           />

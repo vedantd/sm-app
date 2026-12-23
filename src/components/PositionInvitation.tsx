@@ -69,7 +69,6 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
   const [move, setMove] = useState<PickedMove | null>(restored ?? null);
   const [error, setError] = useState("");
   const [line, setLine] = useState<LineState>();
-  const [animatedFen, setAnimatedFen] = useState<string>();
   const [lineLoadError, setLineLoadError] = useState("");
   const [lineRetry, setLineRetry] = useState(0);
   const [lineRefreshing, setLineRefreshing] = useState(false);
@@ -180,7 +179,6 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
       else if (picked && engineMode) {
         const state = await v1Request<LineState>(`/shares/${token}/line`, "POST", { step, uci: picked.uci });
         setLine(state);
-        if (!state.finished && state.moves.at(-1)?.by === "engine") setAnimatedFen(state.fen);
         clearPending(token);
         setMove(null);
         if (!state.finished) {
@@ -268,7 +266,7 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
             </div>
           </div>}
           {engineMode && playable && !step && !selected && !busy && user && <p className="mb-2 text-xs font-semibold">Preview your move, then press Play. No takebacks after confirmation.</p>}
-          <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove} animateLast={!!animatedFen && !selected && animatedFen === boardFen && last?.by === "engine"}
+          <ChessBoard fen={selected?.fen || boardFen} orientation={challenge.sideToMove}
             interactive={playable && !selected && !busy && !loadingLine && !ready && !needsAccept}
             readOnly={!playable || !!selected || busy || loadingLine || ready || needsAccept}
             highlightLast={selected ?? (last ? {from: last.uci.slice(0, 2), to: last.uci.slice(2, 4)} : undefined)} onMoveSelect={onPick} />

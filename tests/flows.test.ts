@@ -175,3 +175,49 @@ test("milestones choose the nearest unfinished goal without mutating the catalog
   assert.equal(nextMilestone([goals[0]]),undefined);
   assert.equal(nextMilestone([m("a",0,1),m("b",0,5)])?.id,"a");
 });
+
+// Single-ply motion is derived from legal moves rather than matching pieces by
+// type; known two-ply owner navigation uses the original replay frames.
+import { Chess } from "chess.js";
+import { boardSlides, pieceSlides } from "../src/lib/board-motion";
+
+test("piece slides follow ordinary moves, captures, and backward replay", () => {
+  const c = new Chess();
+  const start = c.fen();
+  c.move("e4");
+  const e4 = c.fen();
+  c.move("d5");
+  const d5 = c.fen();
+  c.move("exd5");
+  const capture = c.fen();
+  assert.deepEqual(pieceSlides(start, e4), [{from:"e2",to:"e4"}]);
+  assert.deepEqual(pieceSlides(e4, start), [{from:"e4",to:"e2"}]);
+  assert.deepEqual(pieceSlides(d5, capture), [{from:"e4",to:"d5"}]);
+  assert.deepEqual(pieceSlides(capture, d5), [{from:"d5",to:"e4"}]);
+  assert.deepEqual(pieceSlides(start, d5), []);
+  assert.deepEqual(pieceSlides(start, start), []);
+  assert.deepEqual(boardSlides(start,d5,[start,e4,d5]), [{from:"e2",to:"e4"},{from:"d7",to:"d5",delay:85}]);
+  assert.deepEqual(boardSlides(d5,start,[start,e4,d5]), [{from:"d5",to:"d7"},{from:"e4",to:"e2",delay:85}]);
+  assert.deepEqual(boardSlides(start,capture,[start,e4,d5,capture]), []);
+  assert.deepEqual(boardSlides(e4,capture,[e4,d5,capture]), [{from:"e4",to:"d5",delay:85}]);
+});
+
+test("piece slides handle both castling directions, promotion, en passant and unrelated boards", () => {
+  const c = new Chess("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+  const start = c.fen();
+  c.move("O-O");
+  const castle = c.fen();
+  assert.deepEqual(pieceSlides(start,castle), [{from:"e1",to:"g1"},{from:"h1",to:"f1"}]);
+  assert.deepEqual(pieceSlides(castle,start), [{from:"g1",to:"e1"},{from:"f1",to:"h1"}]);
+  c.move("O-O-O");
+  assert.deepEqual(pieceSlides(castle,c.fen()), [{from:"e8",to:"c8"},{from:"a8",to:"d8"}]);
+  const p = new Chess("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+  const before = p.fen();
+  p.move("a8=N");
+  assert.deepEqual(pieceSlides(before,p.fen()), [{from:"a7",to:"a8"}]);
+  const ep = new Chess("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2");
+  const epBefore = ep.fen();
+  ep.move("exd6");
+  assert.deepEqual(pieceSlides(epBefore,ep.fen()), [{from:"e5",to:"d6"}]);
+  assert.deepEqual(pieceSlides(new Chess().fen(),p.fen()), []);
+});

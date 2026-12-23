@@ -45,6 +45,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
   const previous = draft?.game.id === game.id ? draft : null;
   const side = game.side === "white" ? "w" : "b";
   const { moves } = useMemo(() => readGame(game.pgn, game.momentClockBoosts), [game.pgn, game.momentClockBoosts]);
+  const replayPositions = useMemo(() => [moves[0].before, ...moves.map(m => m.after)], [moves]);
   const own = useMemo(
     () => moves.filter((m) => m.color === side),
     [moves, side],
@@ -158,6 +159,7 @@ function Picker({ game, requested }: { game: Game; requested?: number }) {
               fen={after ? m.after : m.before}
               orientation={flip ? (side === "w" ? "b" : "w") : side}
               highlightLast={after ? m : moves[index - 1]}
+              replayPositions={replayPositions}
             />
           </div>
         </div>

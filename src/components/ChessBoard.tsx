@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type PointerEvent, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Chess } from "chess.js";
 import { Piece, pieceNames } from "./Piece";
@@ -8,6 +8,7 @@ import type { Square, PieceSymbol } from "chess.js";
 import { boardFromFen, tryMove } from "@/lib/chess-utils";
 import { gradeStyle, type GradeLabel } from "@/lib/grading";
 import { GradeIcon } from "./Grades";
+import { boardSlides, PIECE_SLIDE_MS } from "@/lib/board-motion";
 
 export type ArrowTone = "best" | "you" | "sender" | "threat" | "engine";
 export type Arrow = { from: string; to: string; tone: ArrowTone };
@@ -27,8 +28,8 @@ type Props = {
     fen: string;
   }) => void;
   highlightLast?: { from?: string; to?: string };
-  /** Animate a newly arrived committed response, not a historical/reloaded position. */
-  animateLast?: boolean;
+  /** Known replay frames, for adjacent owner turns that span two plies. */
+  replayPositions?: readonly string[];
   /** Grade-coloured last move, with the grade icon on its destination. */
   marker?: { square: string; grade: GradeLabel };
   /** A square to ring, e.g. the piece a hint points at. */
@@ -107,7 +108,7 @@ export function ChessBoard({
 
   onMoveSelect,
   highlightLast,
-  animateLast = false,
+  replayPositions,
   marker,
   hint,
   arrows = [],
@@ -138,6 +139,39 @@ export function ChessBoard({
   } | null>(null);
   const press = useRef<{ from: Square; x: number; y: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const previousFrame = useRef<{ fen: string; orientation: "w" | "b" } | null>(null);
+  const draggedMove = useRef<{fen: string; from: Square; to: Square} | null>(null);
+  useLayoutEffect(() => {
+    const previous = previousFrame.current;
+    previousFrame.current = {fen: shown, orientation};
+    const justDropped = draggedMove.current?.fen === shown ? draggedMove.current : null;
+    draggedMove.current = null;
+    // Initial render, flips and reduced-motion users need no glide.
+    if (!previous || previous.orientation !== orientation ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const cleanups: (() => void)[] = [];
+    for (const {from, to, delay = 0} of boardSlides(previous.fen, shown, replayPositions)) {
+      // The dragged piece is already at its destination; a castling rook still glides.
+      if (justDropped?.from === from && justDropped.to === to) continue;
+      const square = gridRef.current?.querySelector<HTMLElement>(`[data-square="${to}"]`);
+      const piece = square?.querySelector<HTMLElement>("[data-board-piece]");
+      if (!square || !piece || typeof piece.animate !== "function") continue;
+      const a = centre(from, orientation), b = centre(to, orientation);
+      // The piece is inset 7% on each side, so 100% of its width is 86% of a square.
+      const x = (a.x - b.x) / .86 * 100, y = (a.y - b.y) / .86 * 100;
+      square.style.zIndex = "10";
+      const animation = piece.animate(
+        [{transform: `translate(${x}%, ${y}%)`}, {transform: "translate(0, 0)"}],
+        {duration: PIECE_SLIDE_MS, delay, fill: "backwards", easing: "cubic-bezier(.2,.65,.35,1)"}
+      );
+      const settle = () => { square.style.removeProperty("z-index"); };
+      animation.onfinish = settle;
+      cleanups.push(() => { animation.onfinish = null; animation.cancel(); settle(); });
+    }
+    // A fast scrub cancels old animations rather than queueing or delaying input.
+    return () => cleanups.forEach(cleanup => cleanup());
+  }, [shown, orientation, replayPositions]);
   const sideToMove = shown.split(" ")[1];
   const targets = useMemo(() => {
     const from = drag?.from ?? selected;
@@ -151,26 +185,27 @@ export function ChessBoard({
     }
   }, [shown, selected, drag?.from]);
 
-  function choose(from: Square, to: Square, piece?: string) {
+  function choose(from: Square, to: Square, piece?: string, dropped = false) {
     const result = tryMove(shown, from, to, piece);
     if (!result) {
       setSelected(null);
       if (interactive) setNotice("That move isn’t legal. Choose another square.");
       return;
     }
+    draggedMove.current = dropped ? {fen: result.fen, from, to} : null;
     setPromotion(null);
     setSelected(null);
     if (interactive) onMoveSelect?.(result);
     else setScratch({ base: fen, fen: result.fen, last: { from, to } });
   }
 
-  function attempt(from: Square, to: Square) {
+  function attempt(from: Square, to: Square, dropped = false) {
     const pawn =
       board.flat().find((c) => c.square === from)?.piece?.type === "p";
     if (pawn && /[18]$/.test(to) && tryMove(shown, from, to, "q")) {
       setSelected(from);
       setPromotion({ from, to });
-    } else choose(from, to);
+    } else choose(from, to, undefined, dropped);
   }
 
   function onSquareClick(sq: Square, own: boolean) {
@@ -225,7 +260,7 @@ export function ChessBoard({
       .elementFromPoint(e.clientX, e.clientY)
       ?.closest<HTMLElement>("[data-square]")?.dataset.square as Square | undefined;
     setNotice("");
-    if (target && target !== p.from) attempt(p.from, target);
+    if (target && target !== p.from) attempt(p.from, target, true);
   }
 
   return (
@@ -242,7 +277,7 @@ export function ChessBoard({
         </button>
       )}
       <div className="relative overflow-hidden rounded-[10px] border-[2.5px] border-ink shadow-hard-sm">
-        <div className="grid grid-cols-8">
+        <div ref={gridRef} className="grid grid-cols-8">
           {board.map((row, ri) =>
             row.map((cell, fi) => {
               const isLight = (ri + fi) % 2 === 0;
@@ -250,8 +285,6 @@ export function ChessBoard({
 
               const last = local ? local.last : highlightLast;
               const isLast = last?.from === cell.square || last?.to === cell.square;
-              const arriving = !!(animateLast && highlightLast?.from && highlightLast.to === cell.square && cell.piece);
-              const arrival = arriving ? centre(highlightLast!.from!, orientation) : null;
               const hinted = !local && hint === cell.square;
               const own = !!cell.piece && cell.piece.color === sideToMove;
               const target = targets.has(cell.square);
@@ -283,7 +316,7 @@ export function ChessBoard({
                         : "bg-[var(--board-dark)]"
                   } ${isSelected || hinted ? "ring-2 ring-inset ring-ink" : ""} ${
                     isLast ? "ring-1 ring-inset ring-ink/30" : ""
-                  } ${arriving ? "z-10" : ""} ${hinted && !isSelected ? "animate-pulse" : ""} ${readOnly ? "cursor-default" : interactive ? "cursor-pointer active:brightness-95" : own || selected ? "cursor-pointer" : "cursor-default"} ${own ? "touch-none" : ""}`}
+                  } ${hinted && !isSelected ? "animate-pulse" : ""} ${readOnly ? "cursor-default" : interactive ? "cursor-pointer active:brightness-95" : own || selected ? "cursor-pointer" : "cursor-default"} ${own ? "touch-none" : ""}`}
                   aria-label={cell.square}
                   aria-describedby={boardId + cell.square}
                   aria-pressed={isSelected}
@@ -296,9 +329,8 @@ export function ChessBoard({
                   </span>
                   {cell.piece && (
                     <span
-                      key={arriving ? shown : cell.square}
-                      className={`absolute inset-[7%] ${drag?.from === cell.square ? "opacity-30" : ""} ${arriving ? "chess-piece-arrival" : ""}`}
-                      style={arrival ? {"--arrival-x": ((arrival.x - fi - .5) / .86 * 100) + "%", "--arrival-y": ((arrival.y - ri - .5) / .86 * 100) + "%"} as CSSProperties : undefined}
+                      data-board-piece
+                      className={`pointer-events-none absolute inset-[7%] ${drag?.from === cell.square ? "opacity-30" : ""}`}
                     >
                       <Piece {...cell.piece} />
                     </span>
