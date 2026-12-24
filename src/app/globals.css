@@ -1545,7 +1545,8 @@ button.results-search { margin:0; width:min(100%,290px); }
 .highlight-selection .chip {flex-shrink:0;}
 .highlight-engine {background:#fff;border:1px solid #d9d0bf;border-radius:10px;padding:10px;font-size:12px;display:grid;gap:6px;}
 .highlight-engine p {overflow-wrap:anywhere;font-family:monospace;}
-.highlight-review button:disabled {opacity:.45;cursor:default;}
+/* Read-only board squares are disabled buttons too; only dim replay controls. */
+.highlight-review-controls .chip:disabled {opacity:.45;cursor:default;}
 
 /* Social payoff comes first; one board replays the selected person's actual line. */
 .response-payoff {display:grid;gap:14px;padding:18px;border:1.5px solid var(--ink);border-radius:18px;background:#eaf5bf;box-shadow:3px 3px 0 var(--ink);}
