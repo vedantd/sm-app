@@ -23,6 +23,7 @@ import { SharedWith, WaitingList } from "@/components/PositionAudience";
 import {
   audienceLabel,
   positionResults,
+  responseComparison,
   type TrackedPlayer,
 } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
@@ -75,11 +76,12 @@ function Results({
   const [selected, setSelected] = useState(
     initial || results.responses[0]?.person.id || "",
   );
-  const [tab, setTab] = useState<"people" | "moves" | "lines">("people");
+  const [tab, setTab] = useState<"people" | "moves" | "lines">("moves");
   const engineChallenge = c.challengeMode === "engine";
-  const groups = groupResponses(c.replies, tab === "lines" ? "lines" : "moves");
+  const groups = groupResponses(results.responses.map(p=>p.reply), tab === "lines" ? "lines" : "moves");
+  const comparison = responseComparison(c);
   const [filter, setFilter] = useState<"all" | "same" | "different">("all");
-  const [request, setRequest] = useState<{ id: string; n: number }>();
+  const [request, setRequest] = useState<{ id: string; n: number; ply?:number; play?:boolean }>();
   const [newPlayers, setNewPlayers] = useState(
     () => new Set(c.replies.filter((r) => !r.read).map((r) => r.playerId)),
   );
@@ -88,7 +90,6 @@ function Results({
     [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState("");
   const boardRef = useRef<HTMLDivElement>(null);
-  const responsesRef = useRef<HTMLElement>(null);
   const player =
     results.responses.find((p) => p.person.id === selected) ||
     results.responses[0];
@@ -112,7 +113,7 @@ function Results({
   }, [unread, sample, c.token, manage, c.replies]);
   function choose(p: TrackedPlayer, scroll = false) {
     setSelected(p.person.id);
-    setRequest(r => ({id:"friend", n:(r?.n ?? 0)+1}));
+    setRequest(r => ({id:"friend", n:(r?.n ?? 0)+1,ply:0,play:true}));
     if (scroll && window.matchMedia("(max-width:899px)").matches)
       boardRef.current?.scrollIntoView({ block: "start" });
   }
@@ -171,73 +172,40 @@ function Results({
             </Button>
           )}
         </header>
-        {(results.responses.length > 0 || results.waiting.length > 0) && (
-          <div className="scoreboard" aria-label="Scoreboard">
-            <p className="scoreboard-text">
-              <strong>{results.responses.length}</strong> {results.responses.length === 1 ? "response" : "responses"} · <strong>{results.matched}</strong> same move
-              {engineChallenge && <> · <strong>{c.replies.filter(r => lineSummary(r).sound).length}</strong> strong lines</>}
-              {results.waiting.length > 0 && (
-                <> · <strong>{results.waiting.length}</strong> waiting</>
-              )}
-            </p>
+        {comparison.total > 0 && <section className="response-payoff" aria-label="Scoreboard">
+          <div><span className="eyebrow">Your move · {c.answerSan}</span><h2>{comparison.headline}</h2></div>
+          <div className="response-payoff-stats">
+            <div><strong>{comparison.total}</strong><span>{comparison.total===1?"Response":"Responses"}</span></div>
+            <div><strong>{comparison.matched}/{comparison.total}</strong><span>Same move</span></div>
+            <div><strong>{comparison.choices}</strong><span>{comparison.choices===1?"Move chosen":"Different moves"}</span></div>
           </div>
-        )}
-        {!sample && results.responses.length>0 && <OutcomeShare challenge={c}/> }
+          {engineChallenge && <p className="sub">{results.responses.filter(p=>lineSummary(p.reply).sound).length} completed strong lines</p>}
+        </section>}
         <Feedback error={error} />
         <div className="results-detail-grid">
-          <div className="flex min-w-0 flex-col gap-4" ref={boardRef}>
-            {results.responses.length > 1 && <label className="response-quick-select mobile-only">
-              <span>Review a response</span>
-              <select className="field" value={player?.person.id ?? ""} onChange={e => {
-                const next = results.responses.find(p => p.person.id === e.target.value);
-                if (next) choose(next);
-              }}>
-                {results.responses.map(p => <option key={p.person.id} value={p.person.id}>@{p.person.handle} · {p.reply.san}</option>)}
-              </select>
-            </label>}
-            {results.responses.length > 0 && <button className="results-text-link mobile-only self-start" onClick={()=>responsesRef.current?.scrollIntoView({block:"start"})}>All responses ↓</button>}
-            {player && (
-              <FriendMoment
-                key={player.person.id}
-                c={c}
-                player={player}
-              />
-            )}
-            <section
-              className="result-board-panel"
-              aria-label="Move viewer"
-            >
-              {!sample && player && !player.reply.guest && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
-              <ChallengeAnalysis c={c} selected={reply} owner request={request}/>
-              <p className="sub">
-                Game result: {game.result}
-                {game.checkmate ? " · Checkmate" : ""}
-              </p>
-              {c.sourceUrl && (
-                <a
-                  className="results-text-link"
-                  href={c.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Open original game <span aria-hidden>↗</span>
-                </a>
-              )}
-            </section>
-          </div>
-          <div className="result-side">
-            <section className="result-section" ref={responsesRef}>
+          <div className="result-side response-distribution" id="response-choices">
+            <section className="result-section">
               <h2>
-                {engineChallenge ? "Responses" : "Moves"} <span>{results.responses.length}</span>
+                How they played <span>{results.responses.length}</span>
               </h2>
               {results.responses.length > 0 && <div className="chat-filters !p-0" aria-label="Response views">
                 {(["people","moves",...(engineChallenge ? ["lines" as const] : [])] as const).map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t[0].toUpperCase()+t.slice(1)}</button>)}
               </div>}
-              {tab !== "people" && groups.map(g => <details key={g.key} className="social-move-group card" open={results.responses.length <= 4}>
-                <summary><strong className="font-mono break-words">{g.label}</strong><span>{g.replies.length} {g.replies.length === 1 ? "player" : "players"}{g.replies[0]?.uci === c.answerUci ? " · Same as you" : ""}</span></summary>
-                <div className="h-2 rounded-full bg-ink/10 overflow-hidden"><div className="h-full bg-violet" style={{width: (g.replies.length / Math.max(1,c.replies.length)*100)+"%"}}/></div>
-                <div className="flex flex-wrap gap-1">{g.replies.map(r => <button className="chip" key={r.playerId} onClick={() => {const p = results.responses.find(x=>x.person.id===r.playerId); if(p) choose(p,true);}}>@{r.handle}</button>)}</div>
-              </details>)}
+              {tab !== "people" && groups.map(g => {
+                const same=g.replies[0]?.uci===c.answerUci;
+                return <div key={g.key} className={"response-choice"+(same?" response-choice-match":"")}>
+                  <button className="response-choice-heading" aria-pressed={g.replies.some(r=>r.playerId===player?.person.id)} onClick={()=>{
+                    const p=results.responses.find(x=>x.person.id===g.replies[0]?.playerId);if(p)choose(p,true);
+                  }}>
+                    <span><strong className="font-mono break-words">{g.label}</strong>{same&&<small>Same as you</small>}</span>
+                    <span>{g.replies.length} / {comparison.total} <span aria-hidden>▶</span></span>
+                  </button>
+                  <div className="response-choice-bar" aria-hidden><div style={{width:(g.replies.length/Math.max(1,comparison.total)*100)+"%"}}/></div>
+                  <div className="response-choice-people">{g.replies.map(r=><button key={r.playerId} className="response-choice-person" aria-pressed={r.playerId===player?.person.id} onClick={()=>{
+                    const p=results.responses.find(x=>x.person.id===r.playerId);if(p)choose(p,true);
+                  }}><ChatAvatar title={r.handle} small/> <span>@{r.handle}{r.guest?" · guest":""}</span>{newPlayers.has(r.playerId)&&<span className="response-new-dot" aria-label="New response"/>}</button>)}</div>
+                </div>;
+              })}
               {tab === "people" && results.responses.length > 1 && (
                 <div className="chat-filters !p-0" aria-label="Filter moves">
                   {(["all", "same", "different"] as const).map((f) => (
@@ -313,10 +281,43 @@ function Results({
                           : "No moves yet. They show up here as people play."}
                 </p>
               )}
-              {!sample && thread && <PositionDiscussion key={thread.id} thread={thread}/>}
             </section>
           </div>
+          <div className="response-review flex min-w-0 flex-col gap-4" ref={boardRef}>
+            {comparison.total>0 && <a className="results-text-link mobile-only" href="#response-choices">← All responses</a>}
+            {player && (
+              <FriendMoment
+                key={player.person.id}
+                c={c}
+                player={player}
+                thread={!sample&&thread?.recipient===player.person.id?thread:undefined}
+              />
+            )}
+            <section
+              className="result-board-panel"
+              aria-label="Move viewer"
+            >
+              {!sample && player && !player.reply.guest && v1Mode && <Link className="results-text-link" href={publicProfileHref(player.person.handle)}>View @{player.person.handle}’s profile →</Link>}
+              <ChallengeAnalysis c={c} selected={reply} owner request={request}/>
+              <p className="sub">
+                Game result: {game.result}
+                {game.checkmate ? " · Checkmate" : ""}
+              </p>
+              {c.sourceUrl && (
+                <a
+                  className="results-text-link"
+                  href={c.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open original game <span aria-hidden>↗</span>
+                </a>
+              )}
+            </section>
+            {!sample && thread && <PositionDiscussion key={thread.id} thread={thread}/>}
+          </div>
         </div>
+        {!sample && comparison.total>0 && <OutcomeShare challenge={c}/>}
         {!sample && (results.waiting.length > 0 || results.unavailablePlayers.length > 0) && (
           <WaitingList results={results} c={c}/>
         )}

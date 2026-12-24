@@ -81,6 +81,26 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(quick.getByRole("button",{name:"Challenge friends"})).toBeEnabled();
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
     await expect(quick.getByRole("link",{name:"Choose another move"})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}`);
+    const review=quick.locator(".highlight-review-board");
+    await expect(review).toHaveAttribute("data-ply",String(highlight.index));
+    await expect(review.locator('[data-square="e8"] [data-board-piece]')).toHaveCount(1);
+    await quick.getByRole("button",{name:/Replay Rxe5/}).click();
+    await expect(review).toHaveAttribute("data-ply",String(highlight.index+1));
+    await expect(review.locator('[data-square="e5"] [data-board-piece]')).toHaveCount(1);
+    await quick.getByRole("button",{name:"Before",exact:true}).click();
+    await expect(review.locator('[data-square="e8"] [data-board-piece]')).toHaveCount(1);
+    await quick.getByRole("button",{name:"Previous move"}).click();
+    await expect(quick.getByRole("button",{name:"Use this position"})).toHaveCount(0);
+    await quick.getByRole("button",{name:"Previous move"}).click();
+    await quick.getByRole("button",{name:"Use this position"}).click();
+    await expect(quick.getByRole("link",{name:"Choose another move"})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index-2}`);
+    await quick.getByRole("button",{name:"Engine off"}).click();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    await quick.getByRole("button",{name:"Engine on"}).click();
+    await quick.getByRole("button",{name:"Restore original highlight"}).click();
+    await expect(review).toHaveAttribute("data-ply",String(highlight.index));
+    await expect(quick.getByRole("heading",{name:"Exchange sacrifice."})).toBeVisible();
+
     await expect(page).toHaveURL(new RegExp("ply="+highlight.index));
     await page.goBack();
     await expect(shelf.getByRole("button",{name:/Dismiss suggestion/})).toBeVisible();

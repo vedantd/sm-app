@@ -10,7 +10,7 @@ import { Feedback } from "@/components/Flow";
 import { errorMessage } from "@/lib/errors";
 import { v1Mode,v1Request } from "@/lib/api/compat";
 import type { ChallengeView } from "@/lib/social-types";
-import { positionResults, resultStatus } from "@/lib/position-results";
+import { positionResults, resultStatus, responseComparison } from "@/lib/position-results";
 import { resultDate } from "@/lib/when";
 import { ResultStatusPill } from "@/components/ResultStatus";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
@@ -63,6 +63,12 @@ export default function Responses() {
           ...r.destinations.map((d) => d.name),
         ].some((s) => s.toLowerCase().includes(search.replace(/^@/, "")))),
   );
+  const sections=filter==="all"&&!search?[
+    {label:"New responses",items:visible.filter(({results:r})=>r.unread>0)},
+    {label:"Waiting for responses",items:visible.filter(({results:r})=>!r.unread&&!r.closed&&!r.notShared&&!r.responses.length)},
+    {label:"Ready to share",items:visible.filter(({results:r})=>!r.unread&&!r.closed&&r.notShared)},
+    {label:"Past challenges",items:visible.filter(({results:r})=>!r.unread&&(r.closed||(!r.notShared&&r.responses.length>0)))},
+  ].filter(s=>s.items.length):[{label:"",items:visible}];
   return (
     <PhoneShell className="wide">
       <main className="results-dashboard">
@@ -101,8 +107,11 @@ export default function Responses() {
           </label>
         </div>
         {visible.length > 0 ? (
-          <div className="results-grid">
-            {visible.map(({ c, results: r }) => {
+          <div className="response-inbox-sections">
+          {sections.map(section=><section key={section.label} aria-label={section.label||"Positions"} className="response-inbox-section">
+            {section.label && <h2 className="response-inbox-heading">{section.label} <span>{section.items.length}</span></h2>}
+            <div className="results-grid">
+            {section.items.map(({ c, results: r }) => {
               const destinationNames = r.destinations
                 .filter((d) => d.open && (d.kind !== "link" || d.linkScope === "named"))
                 .map((d) => d.name);
@@ -129,6 +138,7 @@ export default function Responses() {
                           {status !== "waiting" && !r.closed && r.waiting.length > 0 && <span className="result-waiting-text"> · {r.waiting.length} waiting</span>}
                           {r.closed && r.unread > 0 && <span> · {r.unread} new</span>}
                         </p>
+                        {r.responses.length>0&&<p className="response-card-payoff">{responseComparison(c).headline}</p>}
                       </div>
                     </div>
                   </Link>
@@ -140,6 +150,8 @@ export default function Responses() {
                 </article>
               );
             })}
+            </div>
+          </section>)}
           </div>
         ) : (
           <div className="results-empty">

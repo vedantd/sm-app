@@ -1527,3 +1527,56 @@ button.results-search { margin:0; width:min(100%,290px); }
 .home-create-tools .reveal-more-body { display:grid; gap:8px; }
 .share-primary-actions > * { flex:1; min-height:48px; justify-content:center; font-size:15px; font-weight:800; }
 .share-primary-actions > button { background:var(--ink); color:var(--lime); border-color:var(--ink); }
+
+/* Highlight review: browse the real game without changing the shared answer. */
+.highlight-review {display:flex;flex-direction:column;gap:10px;min-width:0;}
+.highlight-review-header,.highlight-selection {display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.highlight-review-header strong {font-size:13px;}
+.highlight-review-board {display:flex;gap:5px;align-items:stretch;width:100%;max-width:440px;align-self:center;}
+.highlight-review-controls {display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;}
+.highlight-review-controls .chip {min-height:36px;padding:5px 9px;font-size:12px;}
+.highlight-review input[type=range] {width:100%;accent-color:#6944c7;}
+.highlight-selection {border:1px solid #c6b4ee;background:#f1ebff;border-radius:12px;padding:10px;}
+.highlight-selection strong {display:block;font-size:15px;}
+.highlight-selection .chip {flex-shrink:0;}
+.highlight-engine {background:#fff;border:1px solid #d9d0bf;border-radius:10px;padding:10px;font-size:12px;display:grid;gap:6px;}
+.highlight-engine p {overflow-wrap:anywhere;font-family:monospace;}
+.highlight-review button:disabled {opacity:.45;cursor:default;}
+
+/* Social payoff comes first; one board replays the selected person's actual line. */
+.response-payoff {display:grid;gap:14px;padding:18px;border:1.5px solid var(--ink);border-radius:18px;background:#eaf5bf;box-shadow:3px 3px 0 var(--ink);}
+.response-payoff h2 {font-size:clamp(22px,4vw,32px);font-weight:850;line-height:1.08;letter-spacing:-.035em;margin-top:5px;}
+.response-payoff-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.response-payoff-stats>div {display:flex;flex-direction:column;gap:2px;border-radius:10px;background:#fffdf8;padding:10px;}
+.response-payoff-stats strong {font-size:26px;font-weight:850;line-height:1;}
+.response-payoff-stats span {font-size:11px;font-weight:700;}
+.response-choice {display:grid;gap:8px;padding:10px;border:1px solid #d9d0bf;border-radius:12px;background:#fff;}
+.response-choice-match {background:#f0f6db;border-color:#a9bd69;}
+.response-choice-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;font-size:12px;font-weight:750;}
+.response-choice-heading strong {font-size:20px;display:block;line-height:1.15;}
+.response-choice-heading small {font-size:11px;color:#365921;font-weight:800;}
+.response-choice-heading[aria-pressed=true] {color:#5e4595;}
+.response-choice-bar {height:7px;border-radius:10px;background:#e7e0da;overflow:hidden;}
+.response-choice-bar>div {height:100%;background:#8565c5;border-radius:10px;}
+.response-choice-match .response-choice-bar>div {background:#799635;}
+.response-choice-people {display:flex;flex-wrap:wrap;gap:5px;}
+.response-choice-person {display:flex;align-items:center;gap:5px;border-radius:8px;padding:4px 6px;min-width:0;max-width:100%;font-size:12px;font-weight:750;border:1px solid transparent;min-height:36px;text-align:left;}
+.response-choice-person span {overflow-wrap:anywhere;}
+.response-choice-person[aria-pressed=true] {background:#eee7ff;border-color:#6944c7;}
+.response-new-dot {width:7px;height:7px;border-radius:50%;background:#6944c7;flex-shrink:0;}
+.response-distribution,.response-review {scroll-margin-top:90px;}
+@media(max-width:899px){.response-distribution {grid-row:1;} .response-review {grid-row:2;}}
+.response-inbox-sections,.response-inbox-section {display:flex;flex-direction:column;gap:12px;min-width:0;}
+.response-inbox-sections {gap:24px;}
+.response-inbox-heading {font-size:16px;font-weight:850;display:flex;align-items:center;gap:8px;}
+.response-inbox-heading span {font-size:12px;color:var(--ink-muted);}
+.response-card-payoff {color:#5e4595;font-size:12px;font-weight:800;line-height:1.35;margin-top:6px;}
+@media(min-width:900px){.response-review {grid-column:1;grid-row:1;} .response-distribution {grid-column:2;grid-row:1;}}
+.quick-highlight-compose {display:flex;flex-direction:column;gap:14px;min-width:0;}
+.quick-highlight-heading {display:grid;gap:5px;}
+@media(min-width:900px){
+  .quick-highlight {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px 28px;align-items:start;max-width:900px;width:100%;margin-inline:auto;}
+  .quick-highlight-heading {grid-column:1/-1;}
+  .quick-highlight-compose {padding:16px;border:1.5px solid var(--ink);border-radius:16px;background:#fffdf8;box-shadow:3px 3px 0 var(--ink);}
+  .quick-highlight-caption {text-align:left;}
+}

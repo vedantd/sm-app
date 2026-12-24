@@ -1,5 +1,5 @@
 import { homeActions, hasRecap, recapMetrics, firstShareStep, responseReward } from "../src/lib/home";
-import { positionResults, resultStatus } from "../src/lib/position-results";
+import { positionResults, resultStatus, responseComparison } from "../src/lib/position-results";
 import {
   buildConversations,
   personChat,
@@ -910,6 +910,7 @@ test("sent position tracking counts one move per friend across direct, group and
   assert.equal(r.unread, 1);
   assert.equal(resultStatus(r), "new");
   assert.equal(r.responses[0].destinations.length, 3);
+  assert.deepEqual(responseComparison(sent()),{total:1,matched:r.matched,choices:1,headline:r.matched?"They played your move!":"They found a different idea"});
   assert.equal(responseReward(sent()),r.matched?"Same move as you!":"They found a different idea");
   assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 0);
   const digest=homeActions(view(db, a, {}, config), [sent()]);

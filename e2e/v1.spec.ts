@@ -235,6 +235,9 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/responses\//);
     await expect(a.getByText(new RegExp(data.recipientHandle)).first()).toBeVisible();
     await expect(a.getByText("d4",{exact:true}).first()).toBeVisible();
+    await expect(a.getByRole("region",{name:"Scoreboard"})).toContainText("They found a different idea");
+    await a.locator(".response-choice-person").first().click();
+    await expect(a.getByRole("region",{name:"Challenge analysis"}).locator('[data-square="d4"] [data-board-piece]')).toHaveCount(1);
     await a.getByText("Share the outcome",{exact:true}).click();
     const outcome=a.getByLabel("Spoiler-free outcome");
     await expect(outcome).toContainText("Attempts");
@@ -719,6 +722,10 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(quick.getByRole("heading",{name:"Mating combination."})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-recommended-picker.png")});
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
+    await quick.getByRole("button",{name:"Next move"}).click();
+    await expect(quick.locator(".highlight-review-board")).toHaveAttribute("data-ply","31");
+    // Browsing another ply alone must not change the published position.
+
     const published=a.waitForRequest(r=>r.url().endsWith("/api/v1/challenges") && r.method()==="POST");
     await quick.getByRole("button",{name:"Challenge friends"}).click();
     expect((await published).postDataJSON()).toMatchObject({plyIndex:30,question:"What would you play?",challengeMode:"move",includeLink:false,note:""});

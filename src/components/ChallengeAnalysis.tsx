@@ -15,7 +15,7 @@ export function ChallengeAnalysis({
   c, mine, selected, owner = false, request,
 }: {
   c: ChallengeView; mine?: Reply; selected?: Reply; owner?: boolean;
-  request?: {id: string; n: number};
+  request?: {id: string; n: number; ply?: number; play?: boolean};
 }) {
   const [practiceAt, setPracticeAt] = useState<number | null>(null);
   const practice = practiceAt !== null && practiceAt === (request?.n ?? 0);

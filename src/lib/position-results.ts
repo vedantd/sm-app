@@ -111,3 +111,15 @@ export function resultStatus(r: ReturnType<typeof positionResults>): ResultStatu
   if (r.openLink) return "link";
   return "inactive";
 }
+
+/** The social comparison describes recorded choices, not engine correctness. */
+export function responseComparison(c: ChallengeView) {
+  const {responses, matched} = positionResults(c);
+  const choices = new Set(responses.map(p => p.reply.uci)).size;
+  const total = responses.length;
+  const headline = !total ? "Waiting for the first move" :
+    matched === total ? (total === 1 ? "They played your move!" : "Everyone played your move!") :
+    matched === 0 ? (total === 1 ? "They found a different idea" : choices === 1 ? "Everyone chose a different move from you" : "Your friends saw different ideas") :
+    matched === 1 ? "One player matched your move" : matched + " players matched your move";
+  return {total, matched, choices, headline};
+}
