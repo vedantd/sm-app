@@ -51,8 +51,11 @@ async def claim_handle(sessions, config=None):
         # Give an account one immediate catch-up claim per scanner version.
         # Even historical scans outside the provider's recent-game window
         # won't trigger another early claim once this version was attempted.
-        catchup = and_(stale, or_(ChessHandle.moment_sync_version.is_(None),
-                                  ChessHandle.moment_sync_version < VERSION))
+        # CASE avoids evaluating the correlated scan lookup for the vast
+        # majority of accounts whose scanner version has already caught up.
+        # SQL AND does not guarantee evaluation order.
+        catchup = case((or_(ChessHandle.moment_sync_version.is_(None),
+                           ChessHandle.moment_sync_version < VERSION), stale), else_=False)
         due = or_(ChessHandle.moment_sync_after.is_(None), ChessHandle.moment_sync_after <= claimed_at)
         # The same timestamp is used for scheduling and the worker lease.
         # Never preempt anything within the lease window; those accounts
@@ -337,7 +340,9 @@ async def run_refresher(sessions, config, health):
                 raise
             except Exception as exc:
                 log.warning("moment_worker_failed error_type=%s", type(exc).__name__)
-            await asyncio.sleep(2)
+            # No due work: avoid hammering the global write lock and stale-scan
+            # query every two seconds. New links still start within five seconds.
+            await asyncio.sleep(5)
     await asyncio.gather(*(worker() for _ in range(config.engine_background_slots)))
 
 

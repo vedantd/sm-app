@@ -45,6 +45,7 @@ export async function v1Request<T>(
   signal?: AbortSignal,
   retried = false,
 ): Promise<T> {
+  const requestIdentity = identity;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (csrf && method !== "GET") headers["X-CSRF-Token"] = csrf;
@@ -68,18 +69,15 @@ export async function v1Request<T>(
     }
     const code: string | undefined = result?.detail?.code;
     if (code === "CSRF_INVALID" && !retried && method !== "GET") {
-      // A stale token after another tab signed in or the session rotated: fetch a fresh one and retry once.
-      applySession(
-        await v1Request<Bootstrap>(
-          "/bootstrap",
-          "GET",
-          undefined,
-          undefined,
-          signal,
-          true,
-        ),
+      // Retry a CSRF failure only if the same known account is still active.
+      // Another tab may have switched identities: never replay its predecessor's write.
+      const fresh = await v1Request<Bootstrap>(
+        "/bootstrap", "GET", undefined, undefined, signal, true,
       );
-      return v1Request<T>(path, method, body, key, signal, true);
+      const sameIdentity = !!requestIdentity && identity === requestIdentity && fresh.user?.id === requestIdentity;
+      applySession(fresh);
+      if (sameIdentity)
+        return v1Request<T>(path, method, body, key, signal, true);
     }
     throw new ApiError(
       errorText(code, result?.detail?.message),
@@ -106,7 +104,7 @@ export async function bootstrap(
     "GET",
     undefined,
     undefined,
-    signal,
+    signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
   );
 }
 export function applySession(v: Bootstrap) {

@@ -8,10 +8,12 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, text, update
 
 from app.auth import csrf_token, digest, now
-from app.models import Activity, Challenge, Draft, Game, RateBucket, Session, User
+from app.bootstrap import challenge_view, preload_owner_positions
+from app.models import Activity, Challenge, Draft, Game, RateBucket, Session, Share, User
+from app.social_policy import visible_attempts
 from test_core import PGN, app, client, login, SECRET, ORIGIN
 from test_social import cmd
 
@@ -112,6 +114,42 @@ async def test_projection_invalidation_spoilers_and_session_revocation(app):
         changed=(await a.get("/api/v1/bootstrap",params={"known":before["version"]})).json()
         assert changed["challenges"][0]["replies"][0]["uci"]=="f1c4"
         assert changed["version"]!=before["version"]
+        owner_deep=(await a.get("/api/v1/bootstrap",params={"token":cid})).json()
+        assert owner_deep["current"]==next(c for c in owner_deep["challenges"] if c["token"]==cid)
+        recipient_deep=(await b.get("/api/v1/bootstrap",params={"token":sid})).json()
+        assert recipient_deep["current"]==next(c for c in recipient_deep["challenges"] if c["token"]==sid)
+        # The read-only projection cache is viewer- and audience-scoped, and
+        # repeated activity notifications don't repeat the attempts query.
+        async with app.state.sessions() as db:
+            await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+            db.info["projection_cache"]={}
+            challenge=await db.get(Challenge,UUID(cid))
+            share=await db.get(Share,UUID(sid))
+            connection=await db.connection()
+            statements=[]
+            def count_attempt_queries(conn, cursor, statement, parameters, context, executemany):
+                if "FROM attempts" in statement: statements.append(statement)
+            event.listen(connection.sync_connection,"before_cursor_execute",count_attempt_queries)
+            try:
+                first=await visible_attempts(db,challenge,UUID(aid))
+                assert len(first)==1
+                count=len(statements)
+                assert count>=1
+                assert await visible_attempts(db,challenge,UUID(aid))==first
+                assert len(statements)==count
+                scoped=await visible_attempts(db,challenge,UUID(bid),share)
+                assert len(scoped)==1 and len(statements)>count
+                # A batched owner projection must preserve the same DTO and
+                # reuse the preloaded attempts rather than querying per challenge.
+                expected=await challenge_view(db,challenge,UUID(aid))
+                db.info["projection_cache"]={}
+                await preload_owner_positions(db,[challenge])
+                count=len(statements)
+                actual=await challenge_view(db,challenge,UUID(aid))
+                assert actual==expected
+                assert len(statements)==count
+            finally:
+                event.remove(connection.sync_connection,"before_cursor_execute",count_attempt_queries)
         # Logout-all remains effective even with a previous validator.
         b2,_=await seed_session(app,user_id=bid)
         async with b2:
@@ -298,3 +336,19 @@ async def test_cursor_history_and_deep_link_authorization(app):
         assert [c["token"] for c in r.json()["positions"]]==[ids[0]]
         assert (await b.get("/api/v1/history/responses",params={"before":ids[-1]})).status_code==404
         assert (await a.get("/api/v1/bootstrap",params={"token":ids[0]})).json()["current"]["token"]==ids[0]
+
+@pytest.mark.asyncio
+async def test_admission_logs_route_not_query_or_credentials(app, caplog):
+    import logging
+    async with client(app) as c:
+        app.state.inflight=app.state.config.max_inflight
+        try:
+            with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
+                r=await c.get("/api/v1/bootstrap",params={"token":"private-query-marker"})
+            assert r.status_code==503
+            assert r.headers["retry-after"]=="5"
+            lines=[record.getMessage() for record in caplog.records if "request_summary" in record.getMessage()]
+            assert any("route=/api/v1/bootstrap" in line and "code=BUSY" in line and r.headers["x-request-id"] in line for line in lines)
+            assert all("private-query-marker" not in line and SECRET not in line for line in lines)
+        finally:
+            app.state.inflight=0

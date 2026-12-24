@@ -71,8 +71,11 @@ def create_app(config: Settings):
     async def boundary(request: Request, call_next):
         rid = uuid4().hex
         start = time.monotonic()
+        problem_code = None
 
         def problem(status, code, retry=None):
+            nonlocal problem_code
+            problem_code = code
             return JSONResponse({"detail": {"code": code}}, status_code=status,
                                 headers={"Retry-After": str(retry)} if retry else {})
 
@@ -140,9 +143,19 @@ def create_app(config: Settings):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Request-ID"] = rid
         elapsed = time.monotonic() - start
-        if response.status_code >= 500 or elapsed > 2:
-            log.warning("request_summary request_id=%s method=%s status=%d duration_ms=%d",
-                        rid, request.method, response.status_code, round(elapsed * 1000))
+        # Keep exact resource IDs, query strings and credentials out of logs.
+        # Sample successful bootstrap calls to get a signal on the hot path;
+        # every slow, throttled or failed request is logged.
+        route = getattr(request.scope.get("route"), "path", None)
+        if not route:
+            route = "/api/v1/bootstrap" if request.url.path == "/api/v1/bootstrap" else "<unmatched>"
+        concerning = response.status_code >= 500 or response.status_code == 429 or elapsed > 2
+        sampled = route == "/api/v1/bootstrap" and int(rid[:4], 16) % 20 == 0
+        if concerning or sampled:
+            logger = log.warning if concerning else log.info
+            logger("request_summary request_id=%s method=%s route=%s status=%d duration_ms=%d code=%s inflight=%d imports=%d",
+                   rid, request.method, route, response.status_code, round(elapsed * 1000),
+                   problem_code or "-", app.state.inflight, app.state.imports)
         return response
 
     @app.get("/healthz")

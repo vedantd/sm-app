@@ -19,6 +19,7 @@ const sans = Syne({
 const mono = IBM_Plex_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
+  preload: false,
   weight: ["400", "500", "600", "700"],
 });
 

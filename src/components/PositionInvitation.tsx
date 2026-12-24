@@ -122,9 +122,13 @@ function InvitationBoard({ challenge, owner, played, publicVisitor, back }: {
     accepting.current = true;
     void act("accept", { share: token }).catch(e => setAcceptError(errorMessage(e)));
   }, [needsAccept, act, token]);
+  const hasPickedMove = !!move;
   useEffect(() => {
-    if (v1Mode && playable && !engineMode) warmEngine();
-  }, [playable, engineMode]);
+    // The 1.8 MB WASM download is for the reveal, never for initial invitation
+    // rendering. Warm it while the player confirms, unless they save data.
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (v1Mode && playable && !engineMode && hasPickedMove && !connection?.saveData) warmEngine();
+  }, [playable, engineMode, hasPickedMove]);
   useEffect(() => {
     if (played) clearPending(token);
   }, [played, token]);

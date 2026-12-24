@@ -23,7 +23,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import type { Draft, Game } from "./mock-data";
 import type { Player } from "./challenges";
 import { emptyView, type SocialView } from "./social-types";
-import { signInHref, projectionEndpoint as endpoint } from "./navigation";
+import { signInHref, projectionEndpoint as endpoint, canRenderBeforeBootstrap, shouldPollProjection } from "./navigation";
 import {
   v1Mode,
   bootstrap,
@@ -106,11 +106,13 @@ function useSocialApp() {
   const currentId = useRef(""),
     seq = useRef(0);
   const lastPoll = useRef<{ query: string; version: string } | null>(null);
+  const loadedScope = useRef("");
   const pollController = useRef<AbortController | null>(null);
   const writes = useRef(0);
   const retryAt = useRef(0);
   const pollFailures = useRef(0);
   const apply = useCallback((v: SocialView, requestPath: string, readEpoch = workspaceEpoch.current) => {
+    loadedScope.current = endpoint(requestPath);
     setLoaded(requestPath);
     setData(v);
     setReady(true);
@@ -219,20 +221,27 @@ function useSocialApp() {
     },
     [apply],
   );
+  // Changing tabs with the same projection scope doesn't require downloading
+  // all games and response history again. New resource scopes always reload.
+  const scope = v1Mode ? endpoint(path) : path;
   useEffect(() => {
     void refresh();
     const timer = setInterval(
       () => {
-        if (document.visibilityState === "visible") void refresh(false);
+        const visible = document.visibilityState === "visible";
+        if (v1Mode ? shouldPollProjection(visible, loadedScope.current === scope,
+          !!dataRef.current.user, !!dataRef.current.needsName) : visible) void refresh(false);
       },
       v1Mode
-        ? 7000 + Math.floor(Math.random() * 2000)
+        ? 15_000 + Math.floor(Math.random() * 5000)
         : data.hostedDemo
           ? 10000
           : 3500,
     );
     const focus = () => {
-      if (!v1Mode || Date.now() >= retryAt.current) void refresh(false);
+      // visibilitychange is also emitted when leaving a tab.
+      if (document.visibilityState === "visible" && (!v1Mode || Date.now() >= retryAt.current))
+        void refresh(false);
     };
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
@@ -241,7 +250,7 @@ function useSocialApp() {
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
     };
-  }, [path, refresh, data.hostedDemo]);
+  }, [scope, refresh, data.hostedDemo]);
   const userId = data.user?.id,
     pushKey = data.pushKey,
     unread = data.unread;
@@ -492,10 +501,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Keep the signed-in header and its badges mounted across scoped
   // navigation. Never render a destination with the previous route's private
   // projection; only the neutral route shell remains while it loads.
+  const publicShell = canRenderBeforeBootstrap(path);
   const tabPage = /^(?:\/home|\/inbox|\/games|\/responses|\/people|\/discover|\/profile|\/requests|\/requests\/sent)$/.test(path);
   return (
     <Context.Provider value={app}>
-      {app.initialized && <WebHeader path={path} signedIn={!!app.user && !app.guest} />}
+      {(app.initialized || publicShell) && <WebHeader path={path} signedIn={!!app.user && !app.guest} />}
       {app.ready && v1Mode && app.error && (
         <div
           role="status"
@@ -507,7 +517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           </button>
         </div>
       )}
-      {!app.ready ? (
+      {!app.ready && !publicShell ? (
         <PhoneShell className="wide route-loading-shell" bg={/^\/(?:c|play|daily|inbox\/position)\//.test(path) ? "lime" : "cream"}>
           {app.user && tabPage && <TabHeader className="px-5" />}
           <div className="route-loading-content" aria-busy={!app.loadingError}>

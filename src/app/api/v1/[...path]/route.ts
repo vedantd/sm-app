@@ -54,8 +54,10 @@ const routes: [RegExp, string[]][] = [
 const maxBody = 150_000;
 const safeHeaders = ["content-type", "origin", "x-csrf-token", "idempotency-key"];
 
-function error(status: number, code: string) {
-  return Response.json({ detail: { code } }, { status, headers: { "Cache-Control": "no-store" } });
+function error(status: number, code: string, requestId?: string) {
+  const headers: Record<string, string> = { "Cache-Control": "no-store, private" };
+  if (requestId) headers["X-Request-ID"] = requestId;
+  return Response.json({ detail: { code } }, { status, headers });
 }
 
 async function readBounded(req: Request): Promise<Uint8Array<ArrayBuffer> | undefined> {
@@ -88,8 +90,8 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
   if (req.nextUrl.search.length > 2048 || (req.headers.get("cookie")?.length || 0) > 8192) return error(413, "REQUEST_TOO_LARGE");
   const { path } = await context.params;
   const route = path.join("/");
-  if (!routes.some(([pattern, methods]) => pattern.test(route) && methods.includes(req.method)) ||
-      path.some((segment) => !/^[a-zA-Z0-9_-]+$/.test(segment))) return error(404, "NOT_FOUND");
+  const matched = routes.find(([pattern, methods]) => pattern.test(route) && methods.includes(req.method));
+  if (!matched || path.some((segment) => !/^[a-zA-Z0-9_-]+$/.test(segment))) return error(404, "NOT_FOUND");
   const apiOrigin = process.env.SAMEMOVE_API_ORIGIN;
   const publicOrigin = process.env.SAMEMOVE_PUBLIC_ORIGIN;
   const secret = process.env.SAMEMOVE_BFF_SECRET;
@@ -129,10 +131,11 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
   const cookies = req.headers.get("cookie")?.split(";").map((s) => s.trim())
     .filter((s) => /^(?:__Host-)?samemove_(?:session|flow)=/.test(s)).join("; ");
   if (cookies) headers.set("cookie", cookies);
+  const started = performance.now();
   try {
     const response = await fetch(upstreamOrigin.origin + "/api/v1/" + route + req.nextUrl.search, {
       method: req.method, headers, body, cache: "no-store", redirect: "manual",
-      signal: AbortSignal.timeout(70_000),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(70_000)]),
     });
     const out = new Headers({ "Cache-Control": "no-store, private", "Referrer-Policy": "no-referrer" });
     for (const name of ["content-type", "retry-after", "x-request-id"]) {
@@ -150,7 +153,14 @@ async function proxy(req: NextRequest, context: { params: Promise<{ path: string
     for (const cookie of response.headers.getSetCookie()) out.append("Set-Cookie", cookie);
     return new Response(response.body, { status: response.status, headers: out });
   } catch {
-    return error(502, "BACKEND_UNAVAILABLE");
+    const requestId = crypto.randomUUID();
+    // Only log the allow-listed route pattern, never a share ID, cookie,
+    // OAuth query, PGN or exception message. A disconnected tab is not an outage.
+    if (!req.signal.aborted) console.warn("backend_proxy_failed", {
+      request_id: requestId, method: req.method, route: matched[0].source,
+      duration_ms: Math.round(performance.now() - started),
+    });
+    return error(502, "BACKEND_UNAVAILABLE", requestId);
   }
 }
 

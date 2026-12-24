@@ -138,14 +138,28 @@ async def thread_allowed(db, thread, uid):
     return bool(delivery and delivery.attempt_id)
 
 
+def attempt_rows_query():
+    return (select(Attempt,User.handle,Delivery,Share).join(User,User.id==Attempt.respondent_id)
+            .join(Delivery,Delivery.attempt_id==Attempt.id).join(Share,Share.id==Delivery.share_id)
+            .where(User.status=="active",Delivery.revoked_at.is_(None)))
+
+
 async def visible_attempts(db, challenge, uid, share=None):
     """Only posted and currently eligible audience associations; deduplicate canonical attempts."""
-    query=select(Attempt,User.handle,Delivery,Share).join(User,User.id==Attempt.respondent_id).join(
-        Delivery,Delivery.attempt_id==Attempt.id).join(Share,Share.id==Delivery.share_id).where(
-        Attempt.challenge_id==challenge.id,User.status=="active",Delivery.revoked_at.is_(None))
-    if share:
-        query=query.where(Share.id==share.id)
-    rows=(await db.execute(query)).all()
+    cache = db.info.get("projection_cache")
+    key = ("visible_attempts", challenge.id, uid, share.id if share else None)
+    if cache is not None and key in cache:
+        return cache[key]
+    prefetched = db.info.get("owner_attempt_rows", {})
+    # Prefetched source rows are used only for the viewer's canonical owner
+    # projection. All existing eligibility and blocking checks still run.
+    if share is None and uid == challenge.owner_id and challenge.id in prefetched:
+        rows = prefetched[challenge.id]
+    else:
+        query=attempt_rows_query().where(Attempt.challenge_id==challenge.id)
+        if share:
+            query=query.where(Share.id==share.id)
+        rows=(await db.execute(query)).all()
     unique={}
     for attempt,handle,delivery,s in rows:
         if not await eligible(db,s,challenge,attempt.respondent_id) or await blocked(db,uid,attempt.respondent_id):
@@ -160,4 +174,7 @@ async def visible_attempts(db, challenge, uid, share=None):
         if share and not peer_visible and uid != challenge.owner_id and uid!=attempt.respondent_id:
             continue
         unique[attempt.id]=(attempt,handle)
-    return list(unique.values())
+    result = list(unique.values())
+    if cache is not None:
+        cache[key] = result
+    return result

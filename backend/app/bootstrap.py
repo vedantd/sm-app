@@ -8,9 +8,9 @@ from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import actor, csrf_token, now
 from .db import database
-from .models import (Activity, Block, Challenge, ChessHandle, Conversation, Delivery, Draft, Eligibility,
+from .models import (Activity, Attempt, Block, Challenge, ChessHandle, Conversation, Delivery, Draft, Eligibility,
     Friendship, Game, Group, GroupInvite, Membership, Message, PositionThread, Preference, ProjectionRevision, Reaction, Share, ThreadMute, User)
-from .social_policy import active_share, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
+from .social_policy import active_share, attempt_rows_query, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
 from .games import PLAYED,game_view,draft_view
 from .push import devices as push_devices
 from .share_stats import link_stats
@@ -36,6 +36,38 @@ async def audience(db,s):
 
 def reply(a,h):
     return {"playerId":a.respondent_id,"handle":h,"san":a.san,"uci":a.uci,"read":bool(a.author_read_at),"at":ms(a.created_at),"id":a.id,**line_fields(a)}
+
+
+async def preload_owner_positions(db, challenges):
+    """Batch read the bounded owner window in the same read-only snapshot.
+
+    These are raw records, not authorized DTOs. challenge_view/visible_attempts
+    still enforce eligibility, blocks and spoiler rules as before.
+    """
+    ids = [c.id for c in challenges]
+    if not ids:
+        return
+    shares_by_challenge = {cid: [] for cid in ids}
+    attempt_rows = {cid: [] for cid in ids}
+    shares = (await db.scalars(select(Share).where(Share.challenge_id.in_(ids)))).all()
+    for share in shares:
+        shares_by_challenge[share.challenge_id].append(share)
+    deliveries_by_share = {row.id: [] for row in shares}
+    deliveries = (await db.scalars(select(Delivery).where(Delivery.share_id.in_(list(deliveries_by_share))))).all() if shares else []
+    for delivery in deliveries:
+        deliveries_by_share[delivery.share_id].append(delivery)
+    for row in (await db.execute(attempt_rows_query().where(Attempt.challenge_id.in_(ids)))).all():
+        attempt_rows[row[0].challenge_id].append(row)
+
+    # Keep strong references for SQLAlchemy's weak identity map; subsequent
+    # db.get() calls need no per-row query for these already loaded objects.
+    game_ids = {c.game_id for c in challenges}
+    people = {d.recipient_id for d in deliveries} | {s.target_user_id for s in shares if s.target_user_id}
+    people.update(row[0].respondent_id for rows in attempt_rows.values() for row in rows)
+    games = (await db.scalars(select(Game).where(Game.id.in_(game_ids)))).all()
+    users = (await db.scalars(select(User).where(User.id.in_(people)))).all() if people else []
+    db.info.update(owner_shares=shares_by_challenge, owner_deliveries=deliveries_by_share,
+                   owner_attempt_rows=attempt_rows, owner_preloaded=(games,users))
 
 
 async def challenge_view(db,c,uid,s=None,d=None):
@@ -70,7 +102,9 @@ async def challenge_view(db,c,uid,s=None,d=None):
     if own:
         result.update(canonicalId=c.id,revoked=bool(c.closed_at),createdAt=ms(c.created_at))
         if c.expires_at:result["expiresAt"]=ms(c.expires_at)
-        shares=(await db.scalars(select(Share).where(Share.challenge_id==c.id))).all()
+        shares=db.info.get("owner_shares",{}).get(c.id)
+        if shares is None:
+            shares=(await db.scalars(select(Share).where(Share.challenge_id==c.id))).all()
         link=next((s for s in shares if s.kind=="link" and s.link_key=="default" and not s.revoked_at),None)
         if link:result["linkId"]=link.id
         public=next((s for s in shares if s.kind=="link" and s.link_key=="public" and not s.revoked_at),None)
@@ -84,7 +118,9 @@ async def challenge_view(db,c,uid,s=None,d=None):
             for sh in shares:
                 if not await eligible(db,sh,c,uid):continue
                 recipients=[]
-                ds=(await db.scalars(select(Delivery).where(Delivery.share_id==sh.id))).all()
+                ds=db.info.get("owner_deliveries",{}).get(sh.id)
+                if ds is None:
+                    ds=(await db.scalars(select(Delivery).where(Delivery.share_id==sh.id))).all()
                 for dd in ds:
                     if not await eligible(db,sh,c,dd.recipient_id):continue
                     p=await db.get(User,dd.recipient_id)
@@ -101,7 +137,7 @@ async def challenge_view(db,c,uid,s=None,d=None):
                 if sh.target_user_id:
                     target=await db.get(User,sh.target_user_id);dest["name"]="@"+target.handle
                 thread=await db.scalar(select(PositionThread).where(PositionThread.share_id==sh.id).limit(1))
-                if thread and sh.kind!="link":dest["threadId"]=thread.id
+                if thread:dest["threadId"]=thread.id
                 destinations.append(dest)
             result["tracking"]={"everShared":bool(shares),"destinations":destinations}
     return result
@@ -206,6 +242,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
                 v["requests"].append({"id":m.id,"kind":kind,"direction":"incoming" if incoming else "outgoing","status":status,
                     "person":p,"group":{"id":g.id,"name":g.name,"accessible":bool(mine and mine.state=="active")},"at":ms(m.resolved_at or m.requested_at or m.created_at)})
         cs=(await db.scalars(select(Challenge).where(Challenge.owner_id==uid).order_by(Challenge.created_at.desc(), Challenge.id.desc()).limit(100))).all()
+        await preload_owner_positions(db,cs)
         for c in cs:
             v["challenges"].append(await challenge_view(db,c,uid))
         # Owner and recipient deliveries are scoped in SQL, never anonymous visitors.
@@ -330,7 +367,9 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
         if s:
             c=await db.get(Challenge,s.challenge_id)
             d=await db.scalar(select(Delivery).where(Delivery.share_id==s.id,Delivery.recipient_id==uid,Delivery.revoked_at.is_(None))) if uid else None
-            cv=await challenge_view(db,c,uid,s,d)
+            cv=next((row for row in v["challenges"] if row["token"]==s.id), None)
+            if cv is None:
+                cv=await challenge_view(db,c,uid,s,d)
             if cv:
                 v["current"]=cv;await person(c.owner_id)
             elif await eligible(db,s,c,uid,public=True) and not await active_share(db,s,c,uid):
@@ -340,8 +379,11 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
         elif uid:
             c=await db.get(Challenge,parse_id(token))
             if c and c.owner_id==uid:
-                v["current"]=await challenge_view(db,c,uid)
-                if not any(row["token"]==c.id for row in v["challenges"]):v["challenges"].append(v["current"])
+                current=next((row for row in v["challenges"] if row["token"]==c.id), None)
+                if current is None:
+                    current=await challenge_view(db,c,uid)
+                    v["challenges"].append(current)
+                v["current"]=current
     v["players"]=list(people.values())
     return v
 
@@ -358,5 +400,6 @@ async def response_history(request:Request,before:UUID,limit:int=25,db:AsyncSess
     rows=(await db.scalars(select(Challenge).where(Challenge.owner_id==user.id,
         or_(Challenge.created_at<cursor.created_at,(Challenge.created_at==cursor.created_at)&(Challenge.id<cursor.id)))
         .order_by(Challenge.created_at.desc(),Challenge.id.desc()).limit(limit+1))).all()
+    await preload_owner_positions(db,rows[:limit])
     return {"positions":[await challenge_view(db,c,user.id) for c in rows[:limit]],
             "nextCursor":rows[limit-1].id if len(rows)>limit else None}

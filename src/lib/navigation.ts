@@ -39,3 +39,15 @@ export function projectionEndpoint(path: string) {
     );
   return "/api/social?" + params;
 }
+
+/** Marketing and legal content contain no viewer-scoped data. Render them even
+ * while session discovery is pending or temporarily unavailable. */
+export function canRenderBeforeBootstrap(path: string) {
+  return path === "/" || path === "/privacy" || path === "/terms";
+}
+
+/** A ready anonymous tab has no personal activity to poll for. A focus event
+ * still revalidates its session, and a failed initial load remains retryable. */
+export function shouldPollProjection(visible: boolean, scopeLoaded: boolean, signedIn: boolean, needsName: boolean) {
+  return visible && (!scopeLoaded || signedIn || needsName);
+}

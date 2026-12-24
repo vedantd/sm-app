@@ -10,10 +10,10 @@ export default function Terms() {
       <h1 className="title">
         Terms<em>.</em>
       </h1>
-      <p className="sub">SameMove is a free private beta. By using it you agree to the following.</p>
+      <p className="sub">SameMove is a free beta. By using it you agree to the following.</p>
       <LegalSection title="Fair play">
         <ul>
-          <li>Each position gives you one move. Don’t use an engine or ask someone else before locking yours in.</li>
+          <li>Each challenge allows one submission, which may include a short continuation. Don’t use outside engine assistance or ask someone else before submitting.</li>
           <li>Only import games you played, or games you have the right to share.</li>
           <li>Be decent in messages and groups. No harassment, threats, hate, sexual content or sharing someone’s personal details.</li>
         </ul>

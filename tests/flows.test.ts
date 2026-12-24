@@ -16,7 +16,9 @@ import {
   challengeFromDraft,
   unavailable,
 } from "../src/lib/challenges";
-import { destination } from "../src/lib/navigation";
+import { destination, projectionEndpoint, canRenderBeforeBootstrap, shouldPollProjection } from "../src/lib/navigation";
+import { applySession, v1Request, ApiError } from "../src/lib/api/compat";
+import { emptyView } from "../src/lib/social-types";
 
 const owner = { id: "a", handle: "alice" },
   friend = { id: "b", handle: "bob" };
@@ -220,4 +222,53 @@ test("piece slides handle both castling directions, promotion, en passant and un
   ep.move("exd6");
   assert.deepEqual(pieceSlides(epBefore,ep.fen()), [{from:"e5",to:"d6"}]);
   assert.deepEqual(pieceSlides(new Chess().fen(),p.fen()), []);
+});
+
+test("only marketing and legal content may render before bootstrap", () => {
+  for (const path of ["/", "/privacy", "/terms"]) assert.equal(canRenderBeforeBootstrap(path), true);
+  for (const path of ["/home", "/games", "/profile", "/responses", "/play/secret", "/c/secret", "/sign-in", "/username"]) {
+    assert.equal(canRenderBeforeBootstrap(path), false, path);
+  }
+  assert.equal(projectionEndpoint("/home"), projectionEndpoint("/responses"));
+  assert.notEqual(projectionEndpoint("/home"), projectionEndpoint("/responses/secret"));
+  assert.notEqual(projectionEndpoint("/play/one"), projectionEndpoint("/play/two"));
+});
+
+test("skip background or settled anonymous polling; retry failures and refresh signed-in tabs", () => {
+  assert.equal(shouldPollProjection(false, false, true, false), false);
+  assert.equal(shouldPollProjection(false, true, true, false), false);
+  assert.equal(shouldPollProjection(true, true, false, false), false);
+  assert.equal(shouldPollProjection(true, false, false, false), true);
+  assert.equal(shouldPollProjection(true, true, true, false), true);
+  assert.equal(shouldPollProjection(true, true, false, true), true);
+});
+
+test("CSRF recovery replays a write only for the original authenticated account", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: {path:string; csrf:string|null}[] = [];
+  try {
+    for (const same of [true,false]) {
+      requests.length=0;
+      applySession({...emptyView,user:{id:"alice",handle:"alice"},csrfToken:"old"});
+      globalThis.fetch = async (input,init) => {
+        const path=String(input);
+        const csrf=new Headers(init?.headers).get("X-CSRF-Token");
+        requests.push({path,csrf});
+        if (path.endsWith("/bootstrap")) return Response.json({...emptyView,user:{id:same?"alice":"bob",handle:same?"alice":"bob"},csrfToken:"fresh"});
+        if (csrf==="old") return Response.json({detail:{code:"CSRF_INVALID"}},{status:403});
+        return Response.json({ok:true});
+      };
+      if (same) {
+        assert.deepEqual(await v1Request("/me","PATCH",{handle:"new"}),{ok:true});
+        assert.equal(requests.length,3);
+        assert.equal(requests[2].csrf,"fresh");
+      } else {
+        await assert.rejects(v1Request("/me","PATCH",{handle:"new"}), (error: unknown) => error instanceof ApiError && error.code==="CSRF_INVALID");
+        assert.equal(requests.length,2,"must not issue second mutation for a different account");
+      }
+    }
+  } finally {
+    globalThis.fetch=originalFetch;
+    applySession(emptyView);
+  }
 });

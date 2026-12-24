@@ -10,7 +10,7 @@ export default function Privacy() {
       <h1 className="title">
         Privacy<em>.</em>
       </h1>
-      <p className="sub">SameMove is a small private beta. This page says plainly what it keeps and why.</p>
+      <p className="sub">SameMove is currently in beta. This page says plainly what it keeps and why.</p>
       <LegalSection title="What we store">
         <ul>
           <li>Your Google account ID, used only to sign you in. We don’t ask Google for your email address or contacts, and we don’t keep your Google name or photo.</li>
@@ -22,7 +22,7 @@ export default function Privacy() {
         </ul>
       </LegalSection>
       <LegalSection title="Who sees it">
-        <p>Your SameMove username, follower and following lists, and statistics for explicitly published positions are public, including to people without an account. Imported games, chess usernames, friends, private groups, and chats are not published on your profile. A position shared privately is visible only to eligible recipients; an external invitation link is accessible to people who have it. Publishing a position on your profile makes its board and question publicly discoverable, with the original move, replay and optional note revealed under the same one-attempt rules. You can remove individual positions from your public profile without revoking their existing share links.</p>
+        <p>Your SameMove username, follower and following lists, and statistics for explicitly published positions are public, including to people without an account. Imported games, chess usernames, friends, private groups, and chats are not published on your profile. A position shared privately is visible only to eligible recipients; an external invitation link is accessible to people who have it. On unlisted and named sharing links, the creator and other people who play that same link can see submitted moves and optional reasoning after they submit. Publishing a position on your profile makes its board and question publicly discoverable, with the original move, replay and optional note revealed under the same one-attempt rules. You can remove individual positions from your public profile without revoking their existing share links.</p>
       </LegalSection>
       <LegalSection title="Engine analysis">
         <p>Prove your idea challenges and suggested moments from your imported games are analysed on our own servers with a fixed version of Stockfish. Nothing is sent to an outside engine service. For a Prove your idea response we store the engine’s replies, your move grades and which engine version produced them; the sender and eligible recipients see them only after you submit. Optional analysis you run after a reveal happens in your own browser and is not stored on our servers.</p>
