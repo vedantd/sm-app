@@ -515,7 +515,8 @@ async def test_connect_second_provider_after_full_history_reserves_recent_window
         start = now()
         async with app.state.sessions() as db:
             await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid).values(
-                moment_sync_after=start+timedelta(days=1), moment_lease_until=None))
+                moment_sync_after=start+timedelta(days=1), moment_lease_until=None,
+                moment_sync_version=moments.VERSION))
             for i in range(100):
                 game = Game(owner_id=uid, provider="chesscom", imported_for="alice",
                             raw_pgn=MATE_PGN, external_key=f"both:{suffix}:{i}", source_verified=True,
