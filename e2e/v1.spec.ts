@@ -721,11 +721,14 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=30&highlight=1$/);
     const quick=a.getByRole("region",{name:"Share-ready highlight"});
     await expect(quick.getByRole("heading",{name:"Mating combination."})).toBeVisible();
+    await expect(quick.locator(".highlight-review-board")).toHaveAttribute("data-ply","31");
     await a.screenshot({path:test.info().outputPath("mobile-recommended-picker.png")});
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
     await quick.getByRole("button",{name:"Next move"}).click();
-    await expect(quick.locator(".highlight-review-board")).toHaveAttribute("data-ply","31");
-    // Browsing another ply alone must not change the published position.
+    await expect(quick.locator(".highlight-review-board")).toHaveAttribute("data-ply","32");
+    await quick.getByRole("button",{name:"Engine off"}).click();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    // Browsing another ply or turning on the engine must not change the published position.
 
     const published=a.waitForRequest(r=>r.url().endsWith("/api/v1/challenges") && r.method()==="POST");
     await quick.getByRole("button",{name:"Challenge friends"}).click();
