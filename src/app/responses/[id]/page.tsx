@@ -146,7 +146,7 @@ function Results({
     <PhoneShell className="wide">
       <main className="results-dashboard results-detail">
         <Link className="results-back" href="/responses">
-          ← Results
+          ← Responses
         </Link>
         <header className="results-heading">
           <div className="min-w-0">
@@ -320,6 +320,9 @@ function Results({
         {!sample && (results.waiting.length > 0 || results.unavailablePlayers.length > 0) && (
           <WaitingList results={results} c={c}/>
         )}
+        {!sample && results.responses.length>0 && <Link href="/home" className="reveal-sendback">
+          <span><strong>Share another highlight</strong><small>Keep the challenge going.</small></span><span aria-hidden>→</span>
+        </Link>}
         {sample ? (
           <Button href="/games" className="!w-auto self-start">
             Pick your own game

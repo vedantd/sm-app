@@ -15,7 +15,7 @@ const legacyTabs = [
 ] as const;
 const challengeTabs = [
   {href:"/home", label:"Home"}, {href:"/discover", label:"Discover"},
-  {href:"/games", label:"Create"}, {href:"/responses", label:"Results"},
+  {href:"/games", label:"Share"}, {href:"/responses", label:"Responses"},
   {href:"/profile", label:"Profile"},
 ] as const;
 export const navTabs = v1Mode ? challengeTabs : legacyTabs.filter(tab=>tab.href!=="/home");

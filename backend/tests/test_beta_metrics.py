@@ -35,6 +35,7 @@ async def test_beta_metrics_real_funnel(app):
         base="/api/v1/challenges/"+cid
         # Prepared is not yet shared; anonymous users cannot access a report.
         mid=await report()
+        assert mid["completedSocialLoops"]==before["completedSocialLoops"]
         assert mid["newAccountActivation"]["prepared_position"]-before["newAccountActivation"]["prepared_position"]==1
         assert mid["newAccountActivation"]["shared_or_created_link"]==before["newAccountActivation"]["shared_or_created_link"]
         assert (await guest.get("/api/v1/beta-metrics")).status_code==404
@@ -59,6 +60,8 @@ async def test_beta_metrics_real_funnel(app):
         reply=await prepare(b,"b",2)
         assert (await b.post("/api/v1/challenges/"+reply+"/shares/link")).status_code==200
         after=await report()
+        for k in ("creators_with_responses","positions_with_responses","creators_viewed_responses"):
+            assert after["completedSocialLoops"][k]-before["completedSocialLoops"][k]==1
         expected={"new_named_accounts":2,"imported":2,"prepared_position":2,"shared_or_created_link":2,"played":1,"received_reply":1,"viewed_response":1}
         assert {k:after["newAccountActivation"][k]-before["newAccountActivation"][k] for k in expected}==expected
         assert after["recipientToCreator"]["firstTimeResponders"]-before["recipientToCreator"]["firstTimeResponders"]==1

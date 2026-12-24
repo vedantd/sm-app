@@ -1,3 +1,5 @@
+import { highlightDraft } from "../src/lib/highlight-draft";
+import type { Game } from "../src/lib/mock-data";
 import { highlightReplay } from "../src/lib/board-motion";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -372,4 +374,27 @@ test("highlight replays quiet moves, castling and promotion without guessing", (
   const promotion = highlightReplay("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "w", "a8=Q+");
   assert.equal(new Chess(promotion!.fen).get("a8")?.type, "q");
   assert.deepEqual(highlightReplay(start, "w", "Nf3")?.slides, [{from:"g1",to:"f3"}]);
+});
+
+test("share-ready highlight defaults to a spoiler-free one-move challenge", () => {
+  const fixture = JSON.parse(readFileSync("backend/tests/fixtures/moment_episodes.json","utf8"));
+  const chess = new Chess(fixture.start);
+  for(const uci of fixture.moves.slice(0,fixture.expectedIndex)) chess.move(uci);
+  const fen=chess.fen(), move=chess.move("Rxe5");
+  const game: Game = {id:"owner-game",pgn:fixture.pgn,side:"black",result:"WON",source:"chesscom",opponent:"opponent",timeControl:"10 min",playedAgo:"Today"};
+  const moment: RecommendedMoment = {gameId:game.id,fen,side:"b",playedSan:move.san,index:fixture.expectedIndex,
+    opponent:"opponent",provider:"chesscom",finishedAt:null,moveNumber:24,tag:"sacrifice",motif:"exchangeSacrifice",
+    impact:95,best:300,played:300,question:"Would you sacrifice?",note:"I played Rxe5",reason:"Exchange sacrifice",outcome:"win"};
+  const draft=highlightDraft(game,moment);
+  assert.ok(draft);
+  assert.equal(draft.plyIndex,fixture.expectedIndex);
+  assert.equal(draft.question,"What would you play?");
+  assert.equal(draft.note,"");
+  assert.equal(draft.challengeMode,"move");
+  assert.equal(draft.includeLink,false);
+  assert.equal(highlightDraft(game,{...moment,playedSan:"Nf6"}),null);
+  assert.equal(highlightDraft(game,{...moment,side:"w"}),null);
+  assert.equal(highlightDraft(game,{...moment,fen:start}),null);
+  assert.equal(highlightDraft({...game,result:"LOST"},moment),null);
+  assert.equal(highlightDraft(game,{...moment,tag:"missedWin"}),null);
 });

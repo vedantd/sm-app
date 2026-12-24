@@ -1513,3 +1513,17 @@ button.results-search { margin:0; width:min(100%,290px); }
 .highlight-collection .home-title-row .chip { align-self:flex-start; }
 @media(min-width:820px) { .highlight-collection .home-title-row { align-items:center; } }
 .highlight-collection.dashboard { display:flex; flex-direction:column; align-items:stretch; gap:14px; }
+
+/* Personal highlights are the primary creation surface. */
+.connect-highlights { border:1.5px solid #8eac39; border-radius:16px; padding:18px; background:#f2fad7; display:flex; flex-direction:column; gap:12px; }
+.connect-highlights h2 { font-size:clamp(22px,4vw,28px); font-weight:900; letter-spacing:-.03em; }
+.connect-highlights > p:not(.sub) { font-size:14px; font-weight:650; }
+.home-response-reward { color:#375e1f!important; font-weight:800; }
+.quick-highlight { display:flex; flex-direction:column; gap:14px; }
+.quick-highlight .highlight-card-board { max-width:340px; align-self:center; }
+.quick-highlight-caption { font-size:13px; color:#514b40; font-weight:650; text-align:center; }
+.quick-highlight-edit { text-align:center; padding:8px; text-decoration:underline; font-size:14px; font-weight:700; }
+.share-tab-highlight { margin-block:16px; }
+.home-create-tools .reveal-more-body { display:grid; gap:8px; }
+.share-primary-actions > * { flex:1; min-height:48px; justify-content:center; font-size:15px; font-weight:800; }
+.share-primary-actions > button { background:var(--ink); color:var(--lime); border-color:var(--ink); }

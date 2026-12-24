@@ -65,15 +65,15 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
           </details>)}
           {friend?.reasoning && <p className="sub mt-2">@{friend.handle}: “{friend.reasoning}”</p>}
         </section>}
+        {!app.guest && <Link href={sendBack} className="reveal-sendback">
+          <span className="min-w-0"><strong>Send one back</strong><small>{app.user?.chesscom || app.user?.lichess ? "Share one of your own highlights." : "Find the moves worth sharing from your games."}</small></span><span aria-hidden>→</span>
+        </Link>}
+        {app.guest && <GuestClaim next={sendBack} highlight/>}
         <Link className="reveal-replay" href={"/ending/" + c.token}>
           <span className="replay-symbol" aria-hidden>▶</span>
           <span className="text-left flex-1"><strong>See how the game ended</strong><small>Replay the actual game</small></span>
           <span aria-hidden>→</span>
         </Link>
-        {!app.guest && <Link href={sendBack} className="reveal-sendback">
-          <span className="min-w-0"><strong>Send one back</strong><small>{app.games.length ? "Pick a moment from your own games." : "Import your own game and challenge a friend."}</small></span><span aria-hidden>→</span>
-        </Link>}
-        {app.guest && <GuestClaim next={sendBack}/>}
         {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
         </>}/>
         {thread && !app.guest && <PositionDiscussion key={thread.id} thread={thread}/>}

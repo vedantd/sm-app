@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { PhoneShell } from "@/components/PhoneShell";
 import { TabHeader } from "@/components/TabHeader";
 import { GuestClaim } from "@/components/GuestPlay";
+import { ConnectChess } from "@/components/ConnectChess";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { WeeklyRecap } from "@/components/WeeklyRecap";
@@ -14,7 +15,8 @@ import { IncomingPositionCard } from "@/components/IncomingPositionCard";
 import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
-import { homeActions, firstShareStep } from "@/lib/home";
+import { homeActions, firstShareStep, responseReward } from "@/lib/home";
+import { storeIntent } from "@/lib/share-intent";
 import { discoverPositions, type PublicPosition } from "@/lib/public-social";
 
 export default function HomePage() {
@@ -27,6 +29,7 @@ export default function HomePage() {
 
 function Home({owner,handle}:{owner:string;handle:string}) {
   const app=useApp();
+  useEffect(()=>{storeIntent(undefined);},[owner]);
   const {waiting,replies}=useMemo(()=>homeActions(app,app.sent),[app]);
   const [expandedWaiting,setExpandedWaiting]=useState(false);
   const [expandedReplies,setExpandedReplies]=useState(false);
@@ -52,9 +55,17 @@ function Home({owner,handle}:{owner:string;handle:string}) {
     window.addEventListener("focus",load);
     return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener("focus",load);};
   },[owner,quiet]);
+  const linked=!!(app.user?.chesscom||app.user?.lichess);
   const next=firstShareStep(app.sent,app.games.length,app.deliveries.some(d=>d.played));
   const pendingIds=new Set(waiting.map(d=>d.challenge));
   const followPositions=following?.filter(p=>!p.own&&!p.played&&!pendingIds.has(p.id)&&!app.deliveries.some(d=>d.challenge===p.id&&d.played)).slice(0,2);
+  const incoming=waiting.length>0 && <section aria-label="Your turn" className="home-section">
+            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2>{waiting.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedWaiting} onClick={()=>setExpandedWaiting(v=>!v)}>{expandedWaiting?"Show less":"Show all"}</button>}</div>
+            <div className="home-action-list">{waiting.slice(0,expandedWaiting?waiting.length:2).map(d=>{
+              const c=app.challenges.find(c=>c.token===d.share);
+              return <IncomingPositionCard key={d.challenge} delivery={d} challenge={c}/>;
+            })}</div>
+          </section>;
   return <PhoneShell className="wide">
     <main className="personal-home">
       <TabHeader />
@@ -64,45 +75,37 @@ function Home({owner,handle}:{owner:string;handle:string}) {
       </header>
       <div className="personal-home-grid">
         <div className="home-primary">
-          {waiting.length>0 && <section aria-label="Your turn" className="home-section">
-            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2>{waiting.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedWaiting} onClick={()=>setExpandedWaiting(v=>!v)}>{expandedWaiting?"Show less":"Show all"}</button>}</div>
-            <div className="home-action-list">{waiting.slice(0,expandedWaiting?waiting.length:2).map(d=>{
-              const c=app.challenges.find(c=>c.token===d.share);
-              return <IncomingPositionCard key={d.challenge} delivery={d} challenge={c}/>;
-            })}</div>
-          </section>}
           {replies.length>0&&<section aria-label="New responses" className="home-section">
-            <div className="home-section-heading"><h2>New moves <span>{replies.reduce((n,r)=>n+r.count,0)}</span></h2>{replies.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedReplies} onClick={()=>setExpandedReplies(v=>!v)}>{expandedReplies?"Show less":"Show all"}</button>}</div>
+            <div className="home-section-heading"><h2>New responses <span>{replies.reduce((n,r)=>n+r.count,0)}</span></h2>{replies.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedReplies} onClick={()=>setExpandedReplies(v=>!v)}>{expandedReplies?"Show less":"Show all"}</button>}</div>
             <div className="home-action-list">{replies.slice(0,expandedReplies?replies.length:2).map(({challenge:c,count,recent})=><Link href={"/responses/"+c.token} className="home-action-card" key={c.token}>
               <PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>
-              <span className="home-action-text"><strong>{c.question}</strong><small>@{recent.handle}{count>1?" and "+(count-1)+" more":" played"}</small></span>
+              <span className="home-action-text"><strong>{c.question}</strong><small>@{recent.handle}{count>1?" and "+(count-1)+" more":" played"}</small><small className="home-response-reward">{responseReward(c)}</small></span>
               <span className="home-action-cta">Compare →</span>
             </Link>)}</div>
           </section>}
           {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
-          <MomentRecommendations/>
-          {quiet&&<section className={"home-quiet"+(next.kind==="resume"?" home-resume":"")} aria-label="Next step">
-            <h2>{next.title}</h2>
-            <p>{next.description}</p>
+          {!linked&&incoming}
+          {linked ? <MomentRecommendations/> : <ConnectChess/>}
+          {next.kind==="resume"&&<section className="home-quiet home-resume" aria-label="Next step">
+            <h2>{next.title}</h2><p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
-
-          {quiet&&!app.user?.chesscom&&!app.user?.lichess&&next.kind==="caught-up"&&<Link href="/profile/edit" className="home-connect">
-            <span><strong>Find moments in your games</strong><small>Add your Chess.com or Lichess username.</small></span><b aria-hidden>→</b>
-          </Link>}
+          {linked&&incoming}
           {quiet && followPositions && followPositions.length>0&&<section className="home-section home-follow" aria-label="From players you follow">
             <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
           </section>}
-          <section className="home-section home-create-tools" aria-label="Create a challenge">
-            <div className="home-section-heading"><h2>{quiet && next.href === "/games" ? "Other import options" : "Create a challenge"}</h2></div>
-            {(!quiet || next.href !== "/games") && <Link href="/games" className="home-connect"><span><strong>Pick from your games</strong><small>Find an interesting moment.</small></span><b aria-hidden>→</b></Link>}
-            <div className="home-import-links"><Link href="/create/import?source=chesscom">Chess.com</Link><Link href="/create/import?source=lichess">Lichess</Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
-          </section>
+          <details className="reveal-more home-create-tools">
+            <summary>Pick a different position</summary>
+            <div className="reveal-more-body">
+              <Link href="/games" className="home-connect"><span><strong>All your games</strong><small>Choose any moment manually.</small></span><b aria-hidden>→</b></Link>
+              <div className="home-import-links"><Link href="/create/import?source=chesscom">Chess.com</Link><Link href="/create/import?source=lichess">Lichess</Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
+            </div>
+          </details>
         </div>
         <aside className="home-secondary">
           <PuzzleShelf dailyOnly/>
-          <WeeklyRecap owner={owner} handle={handle} compact={!quiet}/>
+          <WeeklyRecap owner={owner} handle={handle} compact/>
         </aside>
       </div>
     </main>

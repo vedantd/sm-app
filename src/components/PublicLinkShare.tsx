@@ -91,10 +91,10 @@ export function PublicLinkShare({
 
   return (
     <div className="space-y-3">
-      <CopyField label={label} value={link} copyValue={withSource(link, "copy")} />
-      <div className="flex gap-2"><a className="chip public-whatsapp" rel="noreferrer" target="_blank" href={targets.wa}>
+      <div className="flex gap-2 share-primary-actions"><a className="chip public-whatsapp" rel="noreferrer" target="_blank" href={targets.wa}>
         WhatsApp
       </a><button className="chip flex-1 whitespace-nowrap" onClick={()=>void shareLink()}>Share…</button></div>
+      <CopyField label={label} value={link} copyValue={withSource(link, "copy")} />
       <details className="reveal-more">
         <summary>More sharing options</summary>
         <div className="reveal-more-body">

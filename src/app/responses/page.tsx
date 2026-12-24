@@ -69,7 +69,7 @@ export default function Responses() {
         <TabHeader />
         <header className="results-heading">
           <h1 className="title">
-            Results<em>.</em>
+            Responses<em>.</em>
           </h1>
           <p className="sub">See what people played on your positions.</p>
         </header>
@@ -152,11 +152,11 @@ export default function Responses() {
             </h2>
             <p className="sub">
               {!positions.length
-                ? "Send a position from one of your games. Their moves appear here."
+                ? "Share one of your highlights. See what people play right here."
                 : "Try another filter or search."}
             </p>
             {!positions.length ? (
-              <Button href="/games" className="!w-auto">
+              <Button href="/home" className="!w-auto">
                 Send a position
               </Button>
             ) : (

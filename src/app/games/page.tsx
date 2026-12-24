@@ -208,8 +208,12 @@ function GamesContent() {
             {reply ? <>Send one <em>back.</em></> : <>Send a <em>position.</em></>}
           </h1>
           <p className="sub">
-            {audience? "Pick a moment to send to "+audience+". You’ll confirm the destination before sharing." : "Pick a finished game, then the moment you want friends to try."}
+            {audience? "Pick a moment to send to "+audience+". You’ll confirm the destination before sharing." : "Share a highlight, or choose any move from your games."}
           </p>
+          {highlights.size>0 && !audience && <section className="share-tab-highlight home-section" aria-label="Recommended highlight">
+            <div className="home-section-heading"><h2>Your best highlight</h2><Link href={highlightsHref}>See all</Link></div>
+            <HighlightCard moment={[...highlights.values()][0]}/>
+          </section>}
           {returning ? (
             <div className="games-import-row">
               <button

@@ -41,10 +41,10 @@ export function GuestPlay({share,puzzle,onReady,onBusyChange,label="Play as gues
   </form>;
 }
 
-export function GuestClaim({next="/home"}:{next?:string}){
+export function GuestClaim({next="/home",highlight=false}:{next?:string;highlight?:boolean}){
   return <section className="guest-claim text-left" aria-label="Save your guest account">
-    <div><strong className="text-lg">Keep your moves.</strong><p className="sub">Save this guest account with Google to keep your responses and send positions of your own.</p></div>
-    <Button href={"/sign-in?next="+encodeURIComponent(next)}>Save my account</Button>
+    <div><strong className="text-lg">{highlight?"Send one back.":"Keep your moves."}</strong><p className="sub">{highlight?"Save your move and find highlights from your own chess games.":"Save this guest account with Google to keep your responses and send positions of your own."}</p></div>
+    <Button href={"/sign-in?next="+encodeURIComponent(next)}>{highlight?"Find my highlights":"Save my account"}</Button>
     <p className="sub">Guest play stays in this browser until the session expires. <Link className="underline" href="/profile/delete">Delete guest data</Link>.</p>
   </section>;
 }

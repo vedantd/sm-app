@@ -97,6 +97,26 @@ SELECT count(*) FILTER (WHERE current_active) AS active_accounts,
 FROM participants
 """)
 
+LOOP_QUERY = text("""
+WITH completed AS (
+    SELECT c.owner_id AS uid, c.id AS cid,
+           bool_or(a.author_read_at >= :start AND a.author_read_at < :end) AS viewed
+    FROM challenges c JOIN attempts a ON a.challenge_id=c.id
+    JOIN users u ON u.id=c.owner_id
+    WHERE u.status='active' AND u.handle IS NOT NULL
+      AND a.respondent_id<>c.owner_id AND a.created_at>=:start AND a.created_at<:end
+      AND EXISTS (
+          SELECT 1 FROM challenge_shares s WHERE s.challenge_id=c.id
+          AND s.created_at>=:start AND s.created_at<=a.created_at
+      )
+    GROUP BY c.owner_id,c.id
+)
+SELECT count(DISTINCT uid) AS creators_with_responses,
+       count(*) AS positions_with_responses,
+       count(DISTINCT uid) FILTER (WHERE viewed) AS creators_viewed_responses
+FROM completed
+""")
+
 LINK_QUERY = text("""
 SELECT coalesce(sum(opens),0) AS opens, coalesce(sum(picks),0) AS picks,
        coalesce(sum(signins),0) AS signins, coalesce(sum(accepted),0) AS accepted,
@@ -124,6 +144,7 @@ async def beta_report(db: AsyncSession, days: int = 7, end: datetime | None = No
     dates = {"first_day": start.date(), "last_day": end.date()}
     cohort = dict((await db.execute(ACCOUNT_QUERY, params)).mappings().one())
     activity = dict((await db.execute(ACTIVITY_QUERY, params)).mappings().one())
+    loop = dict((await db.execute(LOOP_QUERY, params)).mappings().one())
     link = dict((await db.execute(LINK_QUERY, dates)).mappings().one())
     channels = {row.source: int(row.opens) for row in await db.execute(CHANNEL_QUERY, dates)}
     def rate(n, d):
@@ -139,11 +160,13 @@ async def beta_report(db: AsyncSession, days: int = 7, end: datetime | None = No
             "percent": rate(cohort["responders_became_creators"], cohort["first_time_responders"]),
         },
         "activity": {**activity, "returningPercent": rate(activity["returning_active_accounts"], activity["previous_active_accounts"])},
+        "completedSocialLoops": loop,
         "externalLinkEvents": {**link, "opensByChannel": channels},
         "notes": [
             "Counts use currently retained data. Deleted accounts, games and responses are not reconstructed.",
             "New account activation is a current-window cohort, not a fully matured retention cohort. Signup time is account creation, restricted to named accounts.",
             "A created link is preparation to share, not confirmed external delivery. Creator conversion requires first-ever play followed by first-ever share within the window.",
+            "Completed social loops count distinct named creators and positions with a share and a subsequent response in the same window. Views are acknowledged response reads.",
             "Activity means an import, share/link creation, canonical play or acknowledged Results response.",
             "Previous period contains complete UTC days; today is partial.",
             "Link opens and picks are best-effort browser/tab event counts, sign-in starts are events, accepted and played are server counters. They are not a joined visitor funnel or conversion percentage. Picks are measured only since migration 0010.",

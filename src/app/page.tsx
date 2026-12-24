@@ -18,8 +18,8 @@ const steps = [
     "Enter your Chess.com or Lichess username, paste a game link or a PGN.",
   ],
   [
-    "Pick a position",
-    "Choose the move that made you think, or take a suggested one.",
+    "Find your highlights",
+    "SameMove finds the most interesting moves in your games.",
   ],
   [
     "Share it anywhere",
@@ -52,13 +52,11 @@ export default function Home() {
               <em>you play?</em>
             </h1>
             <p>
-              Share a moment from your chess game. Let anyone try the position, then compare how they think.
+              Find the moves worth sharing from your chess games. Challenge friends and see what they would play.
             </p>
             <div className="hero-actions">
-              <Button href="#try-position">Try a position ↓</Button>
-              <Button variant="secondary" href="/sign-in?next=/games">
-                Send a position <span aria-hidden>→</span>
-              </Button>
+              <Button href="/sign-in?next=/home">Find my highlights <span aria-hidden>→</span></Button>
+              <Button variant="secondary" href="#try-position">Try a position ↓</Button>
 
             </div>
           </div>

@@ -119,3 +119,10 @@ test("private invitation and old-position reshare bootstrap the exact token",()=
   assert.equal(destination("/responses/abc/share"),"/responses/abc/share");
   assert.equal(destination("/inbox/position/abc/evil"),"/inbox");
 });
+
+test("highlight deep links survive sign-in without accepting unrelated query parameters",()=>{
+  assert.equal(destination("/create/moment/abc?ply=30&highlight=1"),"/create/moment/abc?ply=30&highlight=1");
+  assert.equal(destination("/create/moment/abc?ply=30&highlight=2"),"/create/moment/abc?ply=30");
+  assert.equal(destination("/home?highlight=1"),"/home");
+  assert.equal(destination("/games?filter=highlights"),"/games?filter=highlights");
+});

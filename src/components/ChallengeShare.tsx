@@ -68,7 +68,7 @@ export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
         {active&&url&&<PublicLinkShare key={active} linkId={active} link={url} creator={user.handle} question={c.question}/>}
         <Feedback error={error}/>
       </section>
-      {canTrack&&<><Button href={"/responses/"+c.token}>Track results <span aria-hidden>→</span></Button><PushPrompt context="sent"/></>}
+      {canTrack&&<><Button variant="secondary" href={"/responses/"+c.token}>Track results <span aria-hidden>→</span></Button><PushPrompt context="sent"/></>}
       <details className="reveal-more">
         <summary>Advanced options{c.publicListed?" · Published publicly":""}</summary>
         <div className="reveal-more-body space-y-5">

@@ -1,4 +1,4 @@
-/** Return to the player's own games. Sharing happens in their existing channels. */
+/** Start the next social loop with personal highlights, not the manual picker. */
 export function useSendBack() {
-  return "/games?from=reply";
+  return "/home?from=reply";
 }

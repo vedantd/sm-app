@@ -41,3 +41,12 @@ export function firstShareStep(sent: ChallengeView[], gameCount: number, played:
   if(gameCount>0) return {kind:"pick",title:played?"Your turn to share.":"Pick your first position.",description:"Choose an interesting moment in one of your imported games.",href:"/games",action:"Pick a game"} as const;
   return {kind:"import",title:played?"Your turn to share.":"Share your first position.",description:"Import a finished game from Chess.com or Lichess. A game link or PGN works too.",href:"/games",action:"Import a game"} as const;
 }
+
+/** Match means the recorded human move, not an assertion of engine correctness. */
+export function responseReward(c: ChallengeView) {
+  const {responses,matched}=positionResults(c);
+  const n=responses.length;
+  if(!n)return "Waiting for responses";
+  if(n===1)return matched ? "Same move as you!" : "They found a different idea";
+  return n+" played · "+(matched===n?"Everyone matched your move":matched===0?"No one matched your move":matched+" matched your move");
+}

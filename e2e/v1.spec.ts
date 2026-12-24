@@ -27,7 +27,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     }
     await a.goto(origin+"/");
     await expect(a).toHaveURL(/\/home$/);
-    await expect(a.getByRole("region",{name:"Next step"}).getByRole("link",{name:"Import a game"})).toBeVisible();
+    await expect(a.getByRole("region",{name:"Find your highlights"}).getByRole("button",{name:"Find my highlights"})).toBeVisible();
     await a.goto(origin+"/create/pgn");
     await a.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
     await a.getByPlaceholder("Your chess username").fill("not-a-participant");
@@ -178,11 +178,13 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     // The recipient becomes a creator without adding a friendship or
     // authenticating to a chess provider.
     await b.getByRole("link",{name:"Send one back"}).click();
-    await expect(b).toHaveURL(/\/games\?from=reply$/);
-    await expect(b.getByRole("heading",{name:"Send one back."})).toBeVisible();
+    await expect(b).toHaveURL(/\/home\?from=reply$/);
+    await expect(b.getByRole("region",{name:"Find your highlights"})).toBeVisible();
+    await b.getByRole("link",{name:"Import a game instead"}).click();
+    await expect(b).toHaveURL(/\/games$/);
     await b.screenshot({path:test.info().outputPath("mobile-send-back-import.png")});
     await b.getByRole("link",{name:"Use Lichess, a game link or PGN"}).click();
-    await expect(b).toHaveURL(/from=reply/);
+    await expect(b).toHaveURL(/source=lichess/);
     await b.getByRole("tab",{name:"PGN"}).click();
     await b.getByPlaceholder("1. e4 e5 2. Nf3 …").fill(pgn);
     await b.getByPlaceholder("Your chess username").fill("alice");
@@ -502,7 +504,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await b.screenshot({path:test.info().outputPath("mobile-personal-home.png")});
     await b.goto(origin+"/inbox");
     await expect(b.getByRole("heading",{name:"Activity."})).toBeVisible();
-    await expect(b.locator(".bottom-nav a").nth(2)).toHaveText("Create");
+    await expect(b.locator(".bottom-nav a").nth(2)).toHaveText("Share");
     await expect(b.locator(".bottom-nav").getByRole("link",{name:"Discover"})).toBeVisible();
     await expect(b.locator(".bottom-nav").getByRole("link",{name:"Profile"})).toBeVisible();
     await expect(b.locator(".bottom-nav").getByRole("link",{name:"Friends"})).toHaveCount(0);
@@ -698,7 +700,7 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await a.goto(origin+"/home");
     const shelf=a.getByRole("region",{name:"Your highlights"});
     await expect(shelf.getByText("Mating combination",{exact:true})).toBeVisible();
-    await expect(a.getByRole("region",{name:"Next step"})).toBeVisible();
+    await expect(shelf.getByRole("link",{name:/Review and share/})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-worth-sharing.png")});
     await a.goto(origin+"/games");
     const highlight=a.getByRole("link",{name:/game against sampleopponent.*highlight, mating combination, move 16/i});
@@ -711,12 +713,15 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(board).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-highlight-gallery.png")});
     await board.click();
-    await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=30$/);
-    await expect(a.getByRole("button",{name:/Mating combination/})).toHaveAttribute("aria-pressed","true");
+    await expect(a).toHaveURL(/\/create\/moment\/[a-f0-9-]+\?ply=30&highlight=1$/);
+    const quick=a.getByRole("region",{name:"Share-ready highlight"});
+    await expect(quick.getByRole("heading",{name:"Mating combination."})).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-recommended-picker.png")});
-    await a.getByRole("button",{name:"Use this position"}).click();
-    await expect(a.getByPlaceholder("What would you play?")).toHaveValue("How would you finish this?");
-    await a.getByRole("button",{name:"Continue"}).click();
+    await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
+    const published=a.waitForRequest(r=>r.url().endsWith("/api/v1/challenges") && r.method()==="POST");
+    await quick.getByRole("button",{name:"Challenge friends"}).click();
+    expect((await published).postDataJSON()).toMatchObject({plyIndex:30,question:"What would you play?",challengeMode:"move",includeLink:false,note:""});
+    await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     await expect(a).toHaveURL(/\/create\/share\?token=/);
     await a.goto(origin+"/home");
     await expect(shelf.getByText(/No highlights waiting right now/)).toBeVisible();
@@ -737,7 +742,7 @@ test("share again from archived Results, keeping navigation mounted during scope
     const a=await context.newPage();
     await a.goto(origin+"/responses");
     const share=a.getByRole("link",{name:"Share again: Archive challenge to share again"});
-    await expect(a.getByRole("heading",{name:"Results."})).toBeVisible();
+    await expect(a.getByRole("heading",{name:"Responses."})).toBeVisible();
     await expect(share).toHaveCount(0);
     await expect(a.getByRole("link",{name:/Share again: Closed archive fixture/})).toHaveCount(0);
     await a.getByRole("button",{name:"Load older positions"}).click();
@@ -756,7 +761,7 @@ test("share again from archived Results, keeping navigation mounted during scope
       await expect(a).toHaveURL(new RegExp("/responses/"+data.archive.challenge+"/share$"));
       await expect(a.locator(".route-loading-content")).toBeVisible();
       await expect(header).toHaveAttribute("data-persistence-check","same-node");
-      await expect(header.getByRole("link",{name:"Results"})).toBeVisible();
+      await expect(header.getByRole("link",{name:"Responses"})).toBeVisible();
     } finally {release();}
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(origin+"/c/"+data.archive.link);
     await expect(a.getByText("Archive challenge to share again",{exact:true})).toBeVisible();
@@ -1121,7 +1126,7 @@ test("phase 3: playable landing, automatic unlisted link and nickname-only revea
     await expect(p.getByRole("heading",{name:"Same move!"})).toBeVisible();
     const guestSession=await (await p.request.get(origin+"/api/v1/session")).json();
     expect(guestSession.guest).toBe(true);
-    await p.getByRole("link",{name:"Save my account"}).click();
+    await p.getByRole("link",{name:"Find my highlights"}).click();
     await expect(p.getByRole("button",{name:"Continue with Google"})).toBeVisible();
     await a.goto(origin+"/responses/"+cid);
     await expect(a.getByText(/@rookfriend_.*guest/).first()).toBeVisible();

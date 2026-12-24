@@ -65,7 +65,7 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(shelf.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
     await expect(shelf.locator(".moment-discovery-share svg")).toBeVisible();
     await expect(shelf.getByText("Review & share →",{exact:true})).toHaveCount(0);
-    await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}`);
+    await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}&highlight=1`);
     const preview=shelf.locator(".highlight-preview");
     await preview.scrollIntoViewIfNeeded();
     await expect(preview).toHaveAttribute("data-preview-state","played");
@@ -76,8 +76,11 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
       .toEqual(viewport.width===390 ? [] : ["e8"]);
     await expect(preview.locator("button")).toHaveCount(0);
     await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
-    await expect(page.getByRole("region",{name:"Suggested moments"}).getByText("Exchange sacrifice",{exact:true})).toBeVisible();
-    await expect(page.getByRole("button",{name:"Use this position"})).toBeEnabled();
+    const quick=page.getByRole("region",{name:"Share-ready highlight"});
+    await expect(quick.getByRole("heading",{name:"Exchange sacrifice."})).toBeVisible();
+    await expect(quick.getByRole("button",{name:"Challenge friends"})).toBeEnabled();
+    await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
+    await expect(quick.getByRole("link",{name:"Choose another move"})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}`);
     await expect(page).toHaveURL(new RegExp("ply="+highlight.index));
     await page.goBack();
     await expect(shelf.getByRole("button",{name:/Dismiss suggestion/})).toBeVisible();
@@ -118,7 +121,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   found=true;
   await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
   await expect(shelf.getByText(/Earlier game/)).toBeVisible();
-  await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}`);
+  await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}&highlight=1`);
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
   const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
@@ -232,4 +235,37 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   await expect(page.getByText(/Automatic highlights come from wins and draws/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Use this position"})).toBeEnabled();
   expect(requests.some(q=>q.includes("gameId="+losses.id))).toBeFalsy();
+});
+
+test("onboarding connects a chess username directly on Home and promotes the first confirmed highlight",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  let linked=false, found=false;
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",...(linked?{lichess:"fixture_owner"}:{})},csrfToken:"fixture",
+      workspace:{games:linked?[game]:[],draft:null,revision:0},features:{engineChallenges:true}}});
+    if(url.pathname.endsWith("/me") && route.request().method()==="PATCH"){
+      expect(route.request().postDataJSON()).toEqual({lichess:"fixture_owner"});
+      linked=true;
+      return route.fulfill({json:{ok:true}});
+    }
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:found,moments:found?[highlight]:[],
+      scanProgress:{scanned:found?20:3,total:20}}});
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto("/home");
+  const connect=page.getByRole("region",{name:"Find your highlights"});
+  await expect(connect).toBeVisible();
+  await connect.getByRole("button",{name:"Lichess"}).click();
+  await connect.getByPlaceholder("Your chess username").fill("Fixture_Owner");
+  await connect.getByRole("button",{name:"Find my highlights"}).click();
+  const shelf=page.getByRole("region",{name:"Your highlights"});
+  await expect(shelf.getByText("Checking recent games · 3 of 20")).toBeVisible();
+  await expect(connect).toHaveCount(0);
+  found=true;
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await expect(shelf.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
+  await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
+  await expect(page.getByRole("region",{name:"Share-ready highlight"}).getByRole("button",{name:"Challenge friends"})).toBeEnabled();
 });

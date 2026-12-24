@@ -1,6 +1,7 @@
 "use client";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { QuickHighlight } from "@/components/QuickHighlight";
 import { Button } from "@/components/Button";
 import { ChessBoard } from "@/components/ChessBoard";
 import { LiveEvalBar } from "@/components/LiveEvalBar";
@@ -22,10 +23,10 @@ export default function Page({
   params, searchParams,
 }: {
   params: Promise<{ gameId: string }>;
-  searchParams: Promise<{ ply?: string | string[] }>;
+  searchParams: Promise<{ ply?: string | string[]; highlight?: string }>;
 }) {
   const { gameId } = use(params);
-  const { ply } = use(searchParams);
+  const { ply, highlight } = use(searchParams);
   const requested = typeof ply === "string" && /^\d+$/.test(ply) ? Number(ply) : undefined;
   const { games, draft } = useApp();
   const game = [...games, ...(v1Mode ? [] : mockGames), draft?.game].find(
@@ -37,6 +38,7 @@ export default function Page({
         {v1Mode ? "Try opening a game from your library." : "Imports are saved in the tab where you opened the game."}
       </Notice>
     );
+  if (v1Mode && highlight === "1" && requested !== undefined) return <QuickHighlight key={game.id + ":" + requested} game={game} index={requested}/>;
   return <Picker key={game.id + ":" + (requested ?? "")} game={game} requested={requested} />;
 }
 function Picker({ game, requested }: { game: Game; requested?: number }) {
