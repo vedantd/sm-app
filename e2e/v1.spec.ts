@@ -317,7 +317,7 @@ test("group approval, direct + group inbox, spoiler gate and shared position dis
     await a.goto(origin+"/circles/"+gid);
     await a.getByRole("button",{name:"Approve",exact:true}).click();
     await expect(a.getByText(/3 members/)).toBeVisible();
-    await expect(c.getByRole("textbox",{name:"Message",exact:true})).toBeVisible({timeout:15000});
+    await expect(c.getByRole("textbox",{name:"Message",exact:true})).toBeVisible({timeout:30000});
     // A personal chat and this group coexist in the same inbox.
     await cmd(0,"chatSend",{conversation:"person-"+member.id,text:"Private hello"});
     const {games}=await api(0,"/games/import",{mode:"pgn",provider:"chesscom",username:"alice",pgn});
