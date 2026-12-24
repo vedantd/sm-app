@@ -546,7 +546,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const senderPage=await contexts[0].newPage();
     await senderPage.goto(origin+"/responses/"+challenge);
     await expect(senderPage.getByText("d4",{exact:true}).first()).toBeVisible();
-    await expect(senderPage.locator(".result-status-new").first()).toBeVisible();
+    await expect(senderPage.getByLabel("New response").first()).toBeVisible();
     await senderPage.goto(origin+"/responses");
     await expect(senderPage.getByRole("article").filter({hasText:"Direct puzzle"}).locator(".result-status-played")).toBeVisible();
     // An old notification URL goes straight to the saved reveal, never a second attempt.
