@@ -49,7 +49,9 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
   const [selected,setSelected]=useState(draft.plyIndex);
   const [cursor,setCursor]=useState(draft.plyIndex);
   const [engine,setEngine]=useState(false);
-  const [replaying,setReplaying]=useState(false);
+  // Show the actual highlight on entry, but keep the challenge anchored to
+  // the original position. Any manual navigation cancels the pending replay.
+  const [replaying,setReplaying]=useState(true);
   useEffect(()=>{
     if(!replaying)return;
     const timer=setTimeout(()=>{setCursor(selected+1);setReplaying(false);},280);
@@ -67,6 +69,7 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
   const {evaluation,failed,retry}=useLiveEval(fen,engine);
   const best=evaluation?.lines[0];
   const canSelect=!!current && current.color===side && cursor!==selected;
+  const browsing=cursor!==selected && cursor!==selected+1;
 
   async function go(customize:boolean) {
     if(working.current)return;
@@ -88,7 +91,7 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
       </header>
       <div className="highlight-review" aria-label="Review game">
         <div className="highlight-review-header">
-          <strong aria-live="polite">{cursor===0?"Start of game":"After "+last.label}</strong>
+          <strong aria-live="polite">{cursor===selected?"Before "+chosen.label:cursor===0?"Start of game":"After "+last.label}</strong>
           <button className="chip" aria-pressed={engine} onClick={()=>setEngine(v=>!v)}>Engine {engine?"on":"off"}</button>
         </div>
         <div className="highlight-review-board" data-ply={cursor}>
@@ -99,7 +102,7 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
         <div className="highlight-review-controls">
           <button className="chip" aria-label="First position" disabled={cursor===0} onClick={()=>navigate(0)}>⏮</button>
           <button className="chip" aria-label="Previous move" disabled={cursor===0} onClick={()=>navigate(cursor-1)}>←</button>
-          <button className="chip" onClick={()=>navigate(selected)} disabled={cursor===selected}>Before</button>
+          <button className="chip" onClick={()=>navigate(selected)} disabled={cursor===selected&&!replaying} aria-pressed={cursor===selected}>Before</button>
           <button className="chip" onClick={replay} disabled={replaying}>Replay {chosen.san}</button>
           <button className="chip" aria-label="Next move" disabled={cursor===moves.length} onClick={()=>navigate(cursor+1)}>→</button>
           <button className="chip" aria-label="Last position" disabled={cursor===moves.length} onClick={()=>navigate(moves.length)}>⏭</button>
@@ -116,10 +119,10 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
         <div className="highlight-selection">
           <div><span className="eyebrow">Selected challenge</span><strong>Before {chosen.label}</strong></div>
           {canSelect?<button className="chip" disabled={busy} onClick={()=>setSelected(cursor)}>Use this position</button>:
-            cursor!==selected?<button className="chip" onClick={()=>navigate(selected)}>Back to selection</button>:null}
+            browsing?<button className="chip" onClick={()=>navigate(selected)}>Back to selection</button>:null}
         </div>
         {selected!==draft.plyIndex && <button className="quick-highlight-edit" onClick={()=>{setSelected(draft.plyIndex);navigate(draft.plyIndex);}} disabled={busy}>Restore original highlight</button>}
-        {cursor!==selected && !canSelect && <p className="sub">{current?"Your opponent’s turn. Choose one of your own moves.":"End of game."}</p>}
+        {browsing && !canSelect && <p className="sub">{current?"Your opponent’s turn. Choose one of your own moves.":"End of game."}</p>}
       <p className="quick-highlight-caption">Friends start before the selected move. Your answer stays hidden until they play.</p>
       <label className="block"><span className="eyebrow">Ask your friends</span>
         <input className="field" aria-label="Question" maxLength={80} value={question} onChange={e=>setQuestion(e.target.value)} disabled={busy}/>
