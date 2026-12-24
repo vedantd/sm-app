@@ -12,6 +12,10 @@ import { ChessBoard } from "@/components/ChessBoard";
 import { v1Mode } from "@/lib/api/compat";
 import { useApp } from "@/lib/store";
 
+// Levitsky–Marshall, Breslau 1912, after 23.Rc5, before the famous queen sacrifice.
+const GOLD_COINS_FEN = "5rk1/pp4pp/4p3/2R3Q1/3n4/2q4r/P1P2PPP/5RK1 b - - 1 23";
+const GOLD_COINS_MOVE = "c3g3";
+
 const steps = [
   [
     "Import your games",
@@ -42,7 +46,7 @@ export default function Home() {
   if (user) return <PageLoading />;
   return (
     <PhoneShell className="home">
-      <TopBar center={<Logo />} right={<Link href="/sign-in?next=/home" className="text-xs font-bold whitespace-nowrap">Sign in</Link>} />
+      <div className="mobile-only"><TopBar center={<Logo />} right={<Link href="/sign-in?next=/home" className="text-xs font-bold whitespace-nowrap">Sign in</Link>} /></div>
       <main>
         <section className="hero">
           <div className="hero-copy">
@@ -65,17 +69,18 @@ export default function Home() {
             <Sparkle size={24} className="absolute -left-[14%] top-[19%]" />
             <ChessBoard
               className="hero-board"
-              fen={picked?.fen ?? "r3r1k1/pp3ppp/2p2n2/3q4/3P4/2N1Q3/PP3PPP/R3R1K1 w - - 0 19"}
+              fen={picked?.fen ?? GOLD_COINS_FEN}
+              orientation="b"
               interactive={!picked} readOnly={!!picked} onMoveSelect={setPicked}
-              highlightLast={picked ?? { from: "d8", to: "d5" }}
+              highlightLast={picked ?? { from: "e5", to: "c5" }}
             />
             <Rook size={132} className="hero-rook" eyes="wow" />
-            <span className="hero-tag" aria-hidden>White to move</span>
+            <span className="hero-tag" aria-hidden>Black to move</span>
             <Sparkle size={42} className="absolute -right-[7%] bottom-[9%]" />
             <div className="hero-play-controls">
               {!picked ? <p className="text-sm font-bold">Pick a legal move to try SameMove.</p> : revealed ? <>
-                <h2 className="text-xl font-extrabold">{picked.uci==="c3d5"?"Same move!":"Different moves!"}</h2>
-                <p className="text-sm">You played {picked.san}. The sample move was Nxd5. This is a demonstration, not a live opponent.</p>
+                <h2 className="text-xl font-extrabold">{picked.uci===GOLD_COINS_MOVE?"Same move!":"Different moves!"}</h2>
+                <p className="text-sm">You played {picked.san}. Frank Marshall played 23…Qg3 in the Gold Coins Game (1912).</p>
                 <Button href="/discover">Play a real challenge →</Button>
                 <button className="text-sm underline font-bold" onClick={()=>{setPicked(undefined);setRevealed(false);}}>Try again</button>
               </> : <div className="flex flex-wrap gap-2"><Button className="!w-auto" onClick={()=>setRevealed(true)}>Lock in {picked.san}</Button><button className="chip" onClick={()=>setPicked(undefined)}>Change</button></div>}

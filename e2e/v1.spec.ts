@@ -1106,8 +1106,8 @@ test("phase 3: playable landing, automatic unlisted link and nickname-only revea
     await p.goto(origin+"/");
     const sample=p.getByRole("group",{name:"Try a sample position"});
     await sample.getByRole("button",{name:"c3",exact:true}).click();
-    await sample.getByRole("button",{name:"d5",exact:true}).click();
-    await sample.getByRole("button",{name:/Lock in Nxd5/}).click();
+    await sample.getByRole("button",{name:"g3",exact:true}).click();
+    await sample.getByRole("button",{name:/Lock in Qg3/}).click();
     await expect(sample.getByRole("heading",{name:"Same move!"})).toBeVisible();
     expect(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
     await a.goto(origin+"/games");
