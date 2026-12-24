@@ -31,13 +31,15 @@ export const metadata: Metadata = {
     default: "SameMove — One move. No takebacks.",
     template: "%s · SameMove",
   },
-  description: "One position, one move per friend. What would you play?",
+  description: "Find your best moves. Challenge your friends and see what they would play.",
   appleWebApp: { capable: true, title: "SameMove", statusBarStyle: "default" },
   openGraph: {
-    title: "SameMove · What would you play?",
-    description:
-      "A friend sent you a chess position. One move. No takebacks.",
+    title: "SameMove · Find your best moves.",
+    description: "Challenge your friends and see what they would play.",
+    siteName: "SameMove",
+    type: "website",
   },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

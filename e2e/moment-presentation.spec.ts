@@ -170,6 +170,44 @@ test("highlight review shares an explicitly changed position even while replayin
   await expect(page).toHaveURL(/\/create\/share\?token=fixture-challenge$/);
 });
 
+test("publishing a highlight keeps the review visible while navigation is pending",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  let published=false;
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  let refreshStarted!:()=>void;
+  const refreshing=new Promise<void>(resolve=>{refreshStarted=resolve;});
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap")){
+      if(published){refreshStarted();await gate;}
+      return route.fulfill({json:{...emptyView,
+        user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
+        workspace:{games:[game],draft:null,revision:0},features:{engineChallenges:true}}});
+    }
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:true,moments:published?[]:[highlight]}});
+    if(url.pathname.endsWith("/draft")&&route.request().method()==="PUT")return route.fulfill({json:{revision:1}});
+    if(url.pathname.endsWith("/challenges")&&route.request().method()==="POST"){
+      published=true;
+      return route.fulfill({json:{id:"fixture-challenge"}});
+    }
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto(`/create/moment/${game.id}?ply=${highlight.index}&highlight=1`);
+  const quick=page.getByRole("region",{name:"Share-ready highlight"});
+  await expect(quick.getByRole("button",{name:"Challenge friends"})).toBeEnabled();
+  await quick.getByRole("button",{name:"Challenge friends"}).click();
+  try {
+    await refreshing;
+    // The store has consumed the original recommendation but the post-publish
+    // refresh is still in flight. The old implementation flashed a fallback here.
+    await expect(quick.getByRole("button",{name:"Preparing…"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Choose a position."})).toHaveCount(0);
+    await expect(quick.locator(".highlight-review-board")).toBeVisible();
+  } finally {release();}
+  await expect(page).toHaveURL(/\/create\/share\?token=fixture-challenge$/);
+});
+
 test("adaptive discovery surfaces older confirmed games beyond the first library page",async({page})=>{
   const old={...game,id:"00000000-0000-4000-8000-000000000099",white:"older_opponent",finishedAt:1700000000000};
   const oldMoment={...highlight,gameId:old.id,opponent:old.white,finishedAt:old.finishedAt,historical:true};
@@ -379,4 +417,19 @@ test("both connected providers have independent selection and source filters",as
   await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).toBeVisible();
   await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).not.toContainText("Chess.com");
   await expect(page.getByRole("link",{name:/game against lichess_opponent/i})).toHaveCount(0);
+});
+
+test("homepage exposes a branded large social image",async({request})=>{
+  const page=await request.get("/",{headers:{"User-Agent":"Twitterbot/1.0"}});
+  expect(page.ok()).toBeTruthy();
+  const html=await page.text();
+  const og=html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+  expect(og).toBeTruthy();
+  expect(html).toContain('name="twitter:card" content="summary_large_image"');
+  const image=await request.get(new URL(og!,page.url()).pathname);
+  expect(image.ok()).toBeTruthy();
+  expect(image.headers()["content-type"]).toContain("image/png");
+  const png=await image.body();
+  expect(png.readUInt32BE(16)).toBe(1200);
+  expect(png.readUInt32BE(20)).toBe(630);
 });

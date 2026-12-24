@@ -26,19 +26,23 @@ import { UiIcon } from "./UiIcon";
 export function QuickHighlight({game,index}: {game:Game;index:number}) {
   const {user}=useApp();
   const {result,loading,unavailable}=useRecommendedMoments(user?.id,game.id);
-  const moment=result?.moments.find(m=>m.index===index);
-  const draft=moment && highlightDraft(game,moment);
-  if(loading) return <PageLoading/>;
-  if(!moment || !draft || unavailable) return <Flow back="/home">
+  // Publishing consumes the recommendation before the router finishes the
+  // navigation. Retain the reviewed position for this visit once sharing starts.
+  const [pinned,setPinned]=useState<{owner:string;moment:RecommendedMoment;draft:Draft}>();
+  const retained=pinned?.owner===user?.id?pinned:undefined;
+  const moment=retained?.moment??result?.moments.find(m=>m.index===index);
+  const draft=retained?.draft??(moment && highlightDraft(game,moment));
+  if(loading&&!retained) return <PageLoading/>;
+  if(!moment || !draft || (unavailable&&!retained)) return <Flow back="/home">
     <h1 className="title">Choose a position.</h1>
     <p className="sub">This highlight is no longer available. You can still choose a move from the game.</p>
     <Button href={"/create/moment/"+game.id+"?ply="+index}>Open game</Button>
     <Button variant="secondary" href="/home">Back to highlights</Button>
   </Flow>;
-  return <ReadyHighlight key={game.id+":"+index} moment={moment} draft={draft}/>;
+  return <ReadyHighlight key={user?.id+":"+game.id+":"+index} moment={moment} draft={draft} pin={()=>{if(user)setPinned({owner:user.id,moment,draft});}}/>;
 }
 
-function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) {
+function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draft;pin:()=>void}) {
   const {save,publish,user}=useApp();
   const router=useRouter();
   const [question,setQuestion]=useState(draft.question);
@@ -74,6 +78,7 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
   async function go(customize:boolean) {
     if(working.current)return;
     working.current=true;setBusy(true);setError("");
+    pin();
     const next:Draft={...draft,plyIndex:selected,question:question.trim()||draft.question,
       ...(selected!==draft.plyIndex?{suggested:undefined,intendedLine:[],note:"",positionEval:undefined,gameEval:undefined}:{})};
     try {
