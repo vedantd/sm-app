@@ -227,6 +227,7 @@ export async function actionV1(
           {
             ...positionBody(input.draft as Draft),
             draftRevision: input.draftRevision,
+            ...(input.prepareLink === true ? { prepareLink: true } : {}),
           },
           publishKey,
         )

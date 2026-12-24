@@ -24,15 +24,40 @@ export function PublicLinkShare({
   const ios = typeof navigator !== "undefined" && isIOS(navigator.userAgent);
   const targets = shareTargets(text, link, ios);
   const [status, setStatus] = useState("");
-  const [preparing, setPreparing] = useState(false);
-  const story = useRef<Promise<File | undefined> | null>(null);
-  // Fetch the story image ahead of the tap: Safari drops the share permission if the tap waits on a network request.
-  useEffect(() => {
-    story.current = fetch("/c/" + linkId + "/story")
-      .then((r) => (r.ok ? r.blob() : undefined))
-      .then((b) => (b ? new File([b], "samemove-position.png", { type: "image/png" }) : undefined))
-      .catch(() => undefined);
+  const [story, setStory] = useState<{ id: string; file?: File; failed?: boolean }>();
+  const [pending, setPending] = useState<string>();
+  const request = useRef<{ id: string; controller: AbortController } | null>(null);
+  const file = story?.id === linkId ? story.file : undefined;
+  const preparing = pending === linkId;
+  const failed = story?.id === linkId && story.failed;
+  // No image work for users copying a link or opening WhatsApp. Prepare on
+  // expansion so the eventual native-share tap does not await the network.
+  useEffect(() => () => {
+    request.current?.controller.abort();
+    request.current = null;
   }, [linkId]);
+
+  async function prepareImage() {
+    if (file || request.current?.id === linkId) return;
+    request.current?.controller.abort();
+    const controller = new AbortController();
+    request.current = { id: linkId, controller };
+    setPending(linkId);
+    setStory(undefined);
+    try {
+      const r = await fetch("/c/" + linkId + "/story", { signal: controller.signal });
+      if (!r.ok) throw new Error("Image unavailable");
+      const blob = await r.blob();
+      if (!controller.signal.aborted) setStory({ id: linkId, file: new File([blob], "samemove-position.png", { type: "image/png" }) });
+    } catch {
+      if (!controller.signal.aborted) setStory({ id: linkId, failed: true });
+    } finally {
+      if (request.current?.controller === controller) {
+        request.current = null;
+        setPending(undefined);
+      }
+    }
+  }
 
   async function shareLink() {
     setStatus("");
@@ -47,21 +72,13 @@ export function PublicLinkShare({
     }
   }
 
-  async function shareImage() {
-    if (preparing) return;
+  async function shareImage(file: File) {
     setStatus("");
     const storyLink = withSource(link, "story");
     const copied = navigator.clipboard?.writeText(storyLink).then(
       () => true,
       () => false,
     );
-    setPreparing(true);
-    const file = await (story.current ?? Promise.resolve(undefined));
-    setPreparing(false);
-    if (!file) {
-      setStatus("Couldn't make the image. Try again in a moment.");
-      return;
-    }
     if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file], text: text + " " + storyLink });
@@ -70,11 +87,11 @@ export function PublicLinkShare({
             ? "Link copied. In Instagram or Snapchat, add a Link sticker and paste it."
             : "Add a Link sticker and paste " + storyLink,
         );
+        return;
       } catch (e) {
-        if (!aborted(e)) setStatus("Sharing didn't open. The image is downloading instead.");
-        else return;
+        if (aborted(e)) return;
+        // Fall through to downloading if the native sheet fails.
       }
-      return;
     }
     const url = URL.createObjectURL(file);
     const a = document.createElement("a");
@@ -95,12 +112,12 @@ export function PublicLinkShare({
         WhatsApp
       </a><button className="chip flex-1 whitespace-nowrap" onClick={()=>void shareLink()}>Share…</button></div>
       <CopyField label={label} value={link} copyValue={withSource(link, "copy")} />
-      <details className="reveal-more">
+      <details className="reveal-more" onToggle={e => { if (e.currentTarget.open) void prepareImage(); }}>
         <summary>More sharing options</summary>
         <div className="reveal-more-body">
           <div className="grid gap-2">
-            <Button variant="secondary" disabled={preparing} onClick={() => void shareImage()}>
-              {preparing ? "Making image…" : "Share as image"}
+            <Button variant="secondary" disabled={preparing} onClick={() => file ? void shareImage(file) : void prepareImage()}>
+              {preparing ? "Making image…" : failed ? "Retry image" : "Share as image"}
             </Button>
           </div>
           <div className="flex flex-wrap gap-2" aria-label="Share to an app">

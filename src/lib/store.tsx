@@ -102,7 +102,7 @@ function useSocialApp() {
     draftPending = useRef(0),
     workspaceEpoch = useRef(0),
     draftQueue = useRef<Promise<void>>(Promise.resolve()),
-    publishReceipt = useRef<{ fingerprint: string; key: string } | null>(null);
+    publishReceipt = useRef<{ fingerprint: string; key: string; prepareLink: boolean } | null>(null);
   const currentId = useRef(""),
     seq = useRef(0);
   const lastPoll = useRef<{ query: string; version: string } | null>(null);
@@ -288,16 +288,17 @@ function useSocialApp() {
           let key: string | undefined;
           if (action === "publish") {
             await draftQueue.current;
-            const fingerprint = JSON.stringify(
-              positionBody(input.draft as Draft),
-            );
+            // Feature negotiation supports independent frontend/backend
+            // deployments. Only the normal external-share path opts in.
+            const fingerprint = JSON.stringify({ ...positionBody(input.draft as Draft), prepareLink: input.prepareLink === true });
             if (publishReceipt.current?.fingerprint !== fingerprint)
               publishReceipt.current = {
                 fingerprint,
                 key: crypto.randomUUID(),
+                prepareLink: input.prepareLink === true && dataRef.current.features?.atomicShare === true,
               };
             key = publishReceipt.current.key;
-            input = { ...input, draftRevision: revision.current };
+            input = { ...input, draftRevision: revision.current, prepareLink: publishReceipt.current.prepareLink };
           }
           const result = await actionV1(
             action,
@@ -432,7 +433,7 @@ function useSocialApp() {
     setWorkspace(next);
   }, [workspace, refresh]);
   const publish = useCallback(
-    (draft: Draft) => act<string>("publish", { draft }),
+    (draft: Draft, prepareLink = false) => act<string>("publish", { draft, prepareLink }),
     [act],
   );
   const lockMove = useCallback(

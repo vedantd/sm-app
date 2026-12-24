@@ -183,7 +183,7 @@ async def test_engine_failures_recovery_and_server_side_gating(app, monkeypatch)
         broken_engine(monkeypatch, OSError("missing binary"))
         assert (await b.post(s.base + "/line", json={"step": 0, "uci": "e2e4"})).status_code == 503
         assert health.state == "unavailable" and not health.available
-        assert (await view(s.owner))["features"] == {"engineChallenges": False}
+        assert (await view(s.owner))["features"] == {"engineChallenges": False, "atomicShare": True}
         body = {"gameId": s.game, "plyIndex": 0, "challengeMode": "engine"}
         published = await s.owner.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "down-" + s.suffix})
         assert published.status_code == 503 and published.json()["detail"]["code"] == "ENGINE_UNAVAILABLE"
@@ -223,7 +223,7 @@ async def test_flag_off_stops_new_challenges_but_existing_ones_stay_playable(app
         (b, _), (c, _) = s.players
         assert (await b.post(s.base + "/line", json={"step": 0, "uci": "e2e4"})).status_code == 200
         monkeypatch.setattr(app.state.config, "engine_challenges_enabled", False)
-        assert (await view(s.owner))["features"] == {"engineChallenges": False}
+        assert (await view(s.owner))["features"] == {"engineChallenges": False, "atomicShare": True}
         body = {"gameId": s.game, "plyIndex": 0, "challengeMode": "engine"}
         off = await s.owner.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "flag-" + s.suffix})
         assert off.status_code == 409 and off.json()["detail"]["code"] == "FEATURE_DISABLED"
@@ -259,7 +259,7 @@ async def test_cold_start_with_engine_down_recovers_the_cached_profile(app, monk
         assert (await c.post(s.base + "/line/finish", json={"step": 1})).status_code == 200
         board = chess.Board(played.json()["fen"])
         assert (await b.post(s.base + "/line", json={"step": 1, "uci": first_legal(board).uci()})).status_code == 503
-        assert (await view(s.owner))["features"] == {"engineChallenges": False}
+        assert (await view(s.owner))["features"] == {"engineChallenges": False, "atomicShare": True}
 
 
 @pytest.mark.asyncio

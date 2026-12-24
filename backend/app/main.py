@@ -70,8 +70,10 @@ def create_app(config: Settings):
     @app.middleware("http")
     async def boundary(request: Request, call_next):
         rid = uuid4().hex
+        request.state.request_id = rid
         start = time.monotonic()
         problem_code = None
+        admission_ms = None
 
         def problem(status, code, retry=None):
             nonlocal problem_code
@@ -80,6 +82,7 @@ def create_app(config: Settings):
                                 headers={"Retry-After": str(retry)} if retry else {})
 
         async def admitted():
+            nonlocal admission_ms
             if not request.url.path.startswith("/api/v1/"):
                 return await call_next(request)
             supplied = request.headers.get("x-samemove-bff", "")
@@ -115,6 +118,7 @@ def create_app(config: Settings):
                     if chunks and not request.headers.get("content-type", "").lower().startswith("application/json"):
                         return problem(415, "JSON_REQUIRED")
                 retry = await take_limit(app, request)
+                admission_ms = round((time.monotonic() - start) * 1000)
                 if retry:
                     return problem(429, "RATE_LIMITED", retry)
                 return await call_next(request)
@@ -150,12 +154,12 @@ def create_app(config: Settings):
         if not route:
             route = "/api/v1/bootstrap" if request.url.path == "/api/v1/bootstrap" else "<unmatched>"
         concerning = response.status_code >= 500 or response.status_code == 429 or elapsed > 2
-        sampled = route == "/api/v1/bootstrap" and int(rid[:4], 16) % 20 == 0
+        sampled = route == "/api/v1/bootstrap" and (elapsed >= .5 or int(rid[:4], 16) % 20 == 0)
         if concerning or sampled:
             logger = log.warning if concerning else log.info
-            logger("request_summary request_id=%s method=%s route=%s status=%d duration_ms=%d code=%s inflight=%d imports=%d",
+            logger("request_summary request_id=%s method=%s route=%s status=%d duration_ms=%d code=%s inflight=%d imports=%d admission_ms=%s",
                    rid, request.method, route, response.status_code, round(elapsed * 1000),
-                   problem_code or "-", app.state.inflight, app.state.imports)
+                   problem_code or "-", app.state.inflight, app.state.imports, admission_ms if admission_ms is not None else "-")
         return response
 
     @app.get("/healthz")

@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from .auth import now
-from .models import ShareStat
+from .models import Share, ShareStat
 
 SOURCES = {"native", "copy", "wa", "x", "tg", "sms", "mail", "story", "disc"}
 FIELDS = ("opens", "picks", "signins", "accepted", "played")
@@ -28,8 +28,28 @@ async def link_stats(db, share_ids):
         select(ShareStat.source, *(func.sum(ShareStat.__table__.c[f]) for f in FIELDS))
         .where(ShareStat.share_id.in_(share_ids)).group_by(ShareStat.source)
     )).all()
+    return aggregate(rows)
+
+
+def aggregate(rows):
     if not rows:
         return None
     totals = {f: sum(int(r[i + 1] or 0) for r in rows) for i, f in enumerate(FIELDS)}
     by_source = {r[0]: int(r[1] or 0) for r in rows if r[0] and r[1]}
     return {**totals, "bySource": by_source}
+
+
+async def owner_link_stats(db, challenge_ids):
+    """One grouped query for the owner window, including previously revoked links."""
+    if not challenge_ids:
+        return {}
+    rows = (await db.execute(
+        select(Share.challenge_id, ShareStat.source, *(func.sum(ShareStat.__table__.c[f]) for f in FIELDS))
+        .select_from(Share).join(ShareStat, ShareStat.share_id == Share.id)
+        .where(Share.challenge_id.in_(challenge_ids), Share.kind == "link")
+        .group_by(Share.challenge_id, ShareStat.source)
+    )).all()
+    by_challenge = {cid: [] for cid in challenge_ids}
+    for row in rows:
+        by_challenge[row[0]].append(row[1:])
+    return {cid: aggregate(stats) for cid, stats in by_challenge.items()}

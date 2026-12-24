@@ -3,6 +3,8 @@ from uuid import UUID
 import hashlib
 import hmac
 import json
+import logging
+import time
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,10 +15,11 @@ from .models import (Activity, Attempt, Block, Challenge, ChessHandle, Conversat
 from .social_policy import active_share, attempt_rows_query, blocked, chat_key, eligible, member, thread_allowed, visible_attempts
 from .games import PLAYED,game_view,draft_view
 from .push import devices as push_devices
-from .share_stats import link_stats
+from .share_stats import link_stats, owner_link_stats
 from .line_engine import line_fields
 
 router=APIRouter()
+log = logging.getLogger("uvicorn.error")
 
 
 def ms(date):
@@ -67,7 +70,8 @@ async def preload_owner_positions(db, challenges):
     games = (await db.scalars(select(Game).where(Game.id.in_(game_ids)))).all()
     users = (await db.scalars(select(User).where(User.id.in_(people)))).all() if people else []
     db.info.update(owner_shares=shares_by_challenge, owner_deliveries=deliveries_by_share,
-                   owner_attempt_rows=attempt_rows, owner_preloaded=(games,users))
+                   owner_attempt_rows=attempt_rows, owner_preloaded=(games,users),
+                   owner_link_stats=await owner_link_stats(db, ids))
 
 
 async def challenge_view(db,c,uid,s=None,d=None):
@@ -111,7 +115,8 @@ async def challenge_view(db,c,uid,s=None,d=None):
         if public:result["publicLinkId"]=public.id
         if c.public_collection:result["publicCollection"]=c.public_collection
         result["publicListed"]=bool(public and c.listed_at and await active_share(db,public,c,uid))
-        stats=await link_stats(db,[sh.id for sh in shares if sh.kind=="link"])
+        preloaded_stats = db.info.get("owner_link_stats", {})
+        stats = preloaded_stats[c.id] if c.id in preloaded_stats else await link_stats(db,[sh.id for sh in shares if sh.kind=="link"])
         if stats:result["linkStats"]=stats
         if not s:
             destinations=[]
@@ -157,6 +162,15 @@ def member_dto(m):
 
 @router.get("/bootstrap")
 async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",game:str="",known:str="",db:AsyncSession=Depends(database)):
+    # Timings are request-local and contain no resource identifiers or PGN.
+    started = previous = time.perf_counter()
+    stages = {}
+    def stage(name):
+        nonlocal previous
+        current = time.perf_counter()
+        stages[name] = round((current - previous) * 1000)
+        previous = current
+
     # MVCC snapshot: no long read lock blocks a friend submitting a move.
     await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     db.info["projection_cache"] = {}
@@ -166,12 +180,13 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
     # A conditional poll can skip the expensive projection. Bind the opaque validator
     # to session, requested resources, and a 30-second bucket (time-based expiries).
     clock = await db.scalar(select(ProjectionRevision.revision).where(ProjectionRevision.id == 1))
-    features = {"engineChallenges": request.app.state.engine.available}
+    features = {"engineChallenges": request.app.state.engine.available, "atomicShare": True}
     stamp = json.dumps([clock, int(now().timestamp()) // 30, str(session.id) if session else None, token, profile, invite, game,
-                        features["engineChallenges"]], separators=(",", ":"))
+                        features], separators=(",", ":"))
     version = hmac.new(request.app.state.config.csrf_secret.get_secret_value().encode(), stamp.encode(), hashlib.sha256).hexdigest()
     if known and hmac.compare_digest(known.encode(), version.encode()):
         return {"unchanged": True, "version": version}
+    stage("session")
     v=base_view();v["needsName"]=bool(user and not user.handle)
     v["guest"] = bool(user and user.guest)
     v["version"] = version
@@ -241,10 +256,12 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
                 status="pending" if m.state in {"invited","requested"} else m.resolution or "cancelled"
                 v["requests"].append({"id":m.id,"kind":kind,"direction":"incoming" if incoming else "outgoing","status":status,
                     "person":p,"group":{"id":g.id,"name":g.name,"accessible":bool(mine and mine.state=="active")},"at":ms(m.resolved_at or m.requested_at or m.created_at)})
+        stage("people")
         cs=(await db.scalars(select(Challenge).where(Challenge.owner_id==uid).order_by(Challenge.created_at.desc(), Challenge.id.desc()).limit(100))).all()
         await preload_owner_positions(db,cs)
         for c in cs:
             v["challenges"].append(await challenge_view(db,c,uid))
+        stage("owner_positions")
         # Owner and recipient deliveries are scoped in SQL, never anonymous visitors.
         deliveries=(await db.scalars(select(Delivery).join(Challenge,Challenge.id==Delivery.challenge_id).where(
             or_(Delivery.recipient_id==uid,Challenge.owner_id==uid),Delivery.revoked_at.is_(None)).order_by(Delivery.created_at.desc()).limit(500))).all()
@@ -279,6 +296,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
                 "read":True,"at":ms(s.created_at),"challenge":c.id,"question":c.question,"creator":await person(uid),
                 "audience":await audience(db,s),"circleId":s.group_id,"played":True,"shared":True,"owner":True,
                 "available":await active_share(db,s,c,uid),"progress":cv.get("progress")})
+        stage("deliveries")
         for tid in thread_ids:
             t=await db.get(PositionThread,tid)
             if not t or not await thread_allowed(db,t,uid):continue
@@ -297,6 +315,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
             moves=[reply(a,h) for a,h in await visible_attempts(db,c,uid,s) if a.respondent_id in pids and (not t.recipient_id or a.respondent_id==t.recipient_id)]
             v["threads"].append({"id":tid,"share":s.id,"recipient":t.recipient_id,"messages":messages,"mutedBy":[uid] if await db.get(ThreadMute,(tid,uid)) else [],
                 "title":c.question,"audience":await audience(db,s),"challenge":c.id,"members":peers,"moves":moves,"mine":c.owner_id==uid})
+        stage("threads")
         convs=(await db.scalars(select(Conversation).where(or_(Conversation.user_low==uid,Conversation.user_high==uid,Conversation.group_id.in_(list(active_groups)))))).all()
         for conv in convs:
             if not conv.group_id and await blocked(db,uid,conv.user_high if conv.user_low==uid else conv.user_low):continue
@@ -305,6 +324,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
             for msg in (await db.scalars(query.order_by(Message.created_at.desc()).limit(150))).all():
                 if await person(msg.author_id):
                     v["messages"].append({"id":msg.id,"conversation":chat_key(conv,uid),"author":msg.author_id,"text":msg.body,"at":ms(msg.created_at)})
+        stage("conversations")
         thread_map={t["id"]:t for t in v["threads"]}
         for n in (await db.scalars(select(Activity).where(Activity.recipient_id==uid).order_by(Activity.created_at.desc()).limit(250))).all():
             if not await person(n.actor_id):continue
@@ -340,6 +360,7 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
             v["activity"].append({k:value for k,value in {"id":n.id,"player":uid,"actor":n.actor_id,"kind":kind,"text":label,"href":href,
                 "share":n.share_id,"thread":n.thread_id,"circle":n.group_id,"chat":chat,"read":bool(n.read_at),"at":ms(n.created_at)}.items() if value is not None})
         v["unread"]=sum(not a["read"] for a in v["activity"])
+        stage("activity")
         # Private workspace, same API response to avoid per-game requests on the legacy UI.
         games=(await db.scalars(select(Game).where(Game.owner_id==uid,Game.hidden_at.is_(None)).order_by(PLAYED.desc(), Game.id.desc()).limit(100))).all()
         draft=await db.get(Draft,uid)
@@ -349,7 +370,9 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
                 record=await db.get(Game,gid)
                 if record and record.owner_id==uid and not record.hidden_at:
                     games.append(record)
+        stage("workspace_sql")
         v["workspace"]={"games":[game_view(g,True) for g in games],**draft_view(draft)}
+        stage("workspace_dto")
     if profile and uid:
         target=await db.get(User,parse_id(profile)) if parse_id(profile) else await db.scalar(select(User).where(User.handle==profile.lower()))
         if target:
@@ -385,6 +408,17 @@ async def bootstrap(request:Request,token:str="",profile:str="",invite:str="",ga
                     v["challenges"].append(current)
                 v["current"]=current
     v["players"]=list(people.values())
+    stage("scoped_resources")
+    elapsed = round((time.perf_counter() - started) * 1000)
+    # Log slow full projections only. Request ID is generated by middleware,
+    # never a client header. Correlate with request_summary for admission and
+    # response serialization time. Numbers are wall time including DB awaits.
+    if elapsed >= 500:
+        log.info("bootstrap_profile request_id=%s total_ms=%d games=%d positions=%d deliveries=%d threads=%d stages_ms=%s",
+                 getattr(request.state, "request_id", "-"), elapsed,
+                 len(v.get("workspace", {}).get("games", [])), len(v["challenges"]),
+                 len(v["deliveries"]) + len(v["sentDeliveries"]), len(v["threads"]),
+                 json.dumps(stages, separators=(",", ":")))
     return v
 
 

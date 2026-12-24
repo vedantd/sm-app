@@ -352,3 +352,62 @@ async def test_admission_logs_route_not_query_or_credentials(app, caplog):
             assert all("private-query-marker" not in line and SECRET not in line for line in lines)
         finally:
             app.state.inflight=0
+
+@pytest.mark.asyncio
+async def test_atomic_unlisted_publish_is_opt_in_and_retry_safe(app):
+    a, _ = await seed_session(app)
+    b, _ = await seed_session(app)
+    async with a, b:
+        body = await create_position(a)
+        legacy = await a.post("/api/v1/challenges", json=body, headers={"Idempotency-Key": "legacy-publish-test"})
+        assert legacy.status_code == 201
+        cid_legacy = legacy.json()["id"]
+        payload = {**body, "prepareLink": True}
+        headers = {"Idempotency-Key": "atomic-publish-test"}
+        r = await a.post("/api/v1/challenges", json=payload, headers=headers)
+        assert r.status_code == 201, r.text
+        cid = r.json()["id"]
+        snapshot = (await a.get("/api/v1/bootstrap")).json()
+        assert snapshot["features"]["atomicShare"] is True
+        positions = {c["token"]: c for c in snapshot["challenges"]}
+        assert "linkId" not in positions[cid_legacy]
+        sid = positions[cid]["linkId"]
+        assert positions[cid]["publicListed"] is False
+        assert positions[cid]["tracking"]["destinations"][0]["linkScope"] == "default"
+        guest = await b.get(f"/api/v1/shares/{sid}")
+        assert guest.status_code == 200
+        assert "answerUci" not in guest.json() and "gamePgn" not in guest.json()
+        assert guest.json().get("note") is None
+        retry = await a.post("/api/v1/challenges", json=payload, headers=headers)
+        assert retry.status_code == 201 and retry.json()["id"] == cid
+        assert (await a.post(f"/api/v1/challenges/{cid}/shares/link", json={})).json()["shareId"] == sid
+        named = await a.post(f"/api/v1/challenges/{cid}/shares/link", json={"label": "Study group"})
+        assert named.status_code == 200 and named.json()["shareId"] != sid
+        assert (await a.delete(f"/api/v1/challenges/{cid}/shares/link/{sid}")).status_code == 204
+        retry = await a.post("/api/v1/challenges", json=payload, headers=headers)
+        assert retry.status_code == 201 and retry.json()["id"] == cid
+        snapshot = (await a.get("/api/v1/bootstrap")).json()
+        position = next(c for c in snapshot["challenges"] if c["token"] == cid)
+        assert "linkId" not in position
+        assert position["tracking"]["everShared"]
+        assert (await b.get(f"/api/v1/shares/{sid}")).status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_stage_logs_are_correlated_and_redacted(app, caplog, monkeypatch):
+    from types import SimpleNamespace
+    import importlib
+    import itertools
+    import logging
+
+    bootstrap_module = importlib.import_module("app.bootstrap")
+    clock = itertools.count()
+    monkeypatch.setattr(bootstrap_module, "time", SimpleNamespace(perf_counter=lambda: next(clock)))
+    a, _ = await seed_session(app)
+    async with a:
+        with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+            r = await a.get("/api/v1/bootstrap", params={"token": "private-query-marker"})
+        assert r.status_code == 200
+        lines = [record.getMessage() for record in caplog.records if "bootstrap_profile" in record.getMessage()]
+        assert any("workspace_dto" in line and r.headers["x-request-id"] in line for line in lines)
+        assert all("private-query-marker" not in line and SECRET not in line for line in lines)

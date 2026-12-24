@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { Feedback, Flow, Notice } from "@/components/Flow";
@@ -37,7 +37,8 @@ export default function QuestionPage() {
     if (editingLine && window.matchMedia("(max-width:819px)").matches)
       boardRef.current?.scrollIntoView({block:"start", behavior:"smooth"});
   }, [editingLine]);
-  if (!draft)
+  const m = useMemo(() => draft ? readGame(draft.game.pgn).moves[draft.plyIndex] : undefined, [draft]);
+  if (!draft || !m)
     return (
       <Notice
         title="Pick a position first"
@@ -45,9 +46,9 @@ export default function QuestionPage() {
         action="Find a game"
       />
     );
-  const m = readGame(draft.game.pgn).moves[draft.plyIndex];
   const next = { ...draft, question, note, includeLink, challengeMode: mode, intendedLine: intended };
-  const line = lineFrom(m.before, intended, 12);
+  const before = m.before;
+  const line = lineFrom(before, intended, 12);
   const contextSummary = [note.trim() ? "Note" : "", intended.length ? "Intended line" : "", includeLink && draft.game.url ? "Original game" : ""].filter(Boolean).join(" · ");
   async function edit() {
     if(busy)return;
@@ -66,9 +67,10 @@ export default function QuestionPage() {
     try {
       await save({ draft: next });
       // Real games may take time to analyze. Do not block the social loop.
-      const token = await publish(next);
-      router.replace("/create/share?token=" + token + (user && readIntent(user.id)?.target ? "&legacy=1" : ""));
-      if (!v1Mode) void analyzePosition(m.before)
+      const legacy = !!(user && readIntent(user.id)?.target);
+      const token = await publish(next, !legacy);
+      router.replace("/create/share?token=" + token + (legacy ? "&legacy=1" : ""));
+      if (!v1Mode) void analyzePosition(before)
         .then((positionEval) => act("attachEval", { challenge: token, positionEval }))
         .catch(() => {}); // Classic reveal still works if the engine is unavailable.
     } catch (e) {

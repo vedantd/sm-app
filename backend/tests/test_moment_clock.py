@@ -2,6 +2,7 @@
 import asyncio
 import io
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,6 +12,7 @@ import chess.pgn
 import pytest
 
 from app.games import game_view
+from app import moment_clock
 from app.moment_clock import clock_boosts, replay_clock_boosts, enrich_clock_source
 from app.moment_engine import (acceptance_probe, counterfactual_bonus, probe_confirmed,
                                COUNTERFACTUAL_NODES, MAX_COUNTERFACTUALS)
@@ -41,6 +43,63 @@ def test_raw_clocks_align_to_clean_replay_and_do_not_leak():
     dto = game_view(game, detail=True)
     assert dto["pgn"] == replay and dto["momentClockBoosts"] == FIXTURES[0]["expected"]
     assert "raw_pgn" not in dto
+
+
+def test_clock_cache_is_content_keyed_bounded_and_immutable(monkeypatch):
+    moment_clock._CLOCK_CACHE.clear()
+    monkeypatch.setattr(moment_clock, "_CLOCK_CACHE_MAX", 2)
+    raw = FIXTURES[0]["pgn"]
+    replay = raw
+    calls = []
+    parse = chess.pgn.read_game
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return parse(*args, **kwargs)
+
+    monkeypatch.setattr(chess.pgn, "read_game", counted)
+    first = replay_clock_boosts(replay, raw)
+    assert first == FIXTURES[0]["expected"] and len(calls) == 2
+    first[0] = 99
+    assert replay_clock_boosts(replay, raw) == FIXTURES[0]["expected"]
+    assert len(calls) == 2
+    # Clock enrichment or a different replay cannot reuse a stale result.
+    assert replay_clock_boosts(replay, raw.replace("1. e4", "1. d4")) == [0]*len(first)
+    assert len(calls) == 4
+    other = raw.replace("1. e4", "1. d4")
+    replay_clock_boosts(other, raw)
+    assert len(moment_clock._CLOCK_CACHE) == 2
+    before = len(calls)
+    assert replay_clock_boosts(replay, raw) == FIXTURES[0]["expected"]
+    assert len(calls) == before + 2  # evicted oldest
+    moment_clock._CLOCK_CACHE.clear()
+
+
+def test_clock_cache_100_game_repeated_bootstrap_work(monkeypatch):
+    """Measure derivation alone on representative completed fixture games."""
+    moment_clock._CLOCK_CACHE.clear()
+    replay = EPISODE["pgn"]
+    raw = EPISODE["clockPgn"]
+    # Vary a harmless PGN header so this represents 100 distinct content keys.
+    inputs = [(replay, f'[Site "fixture-{i}"]\n' + raw) for i in range(100)]
+    parse = chess.pgn.read_game
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return parse(*args, **kwargs)
+
+    monkeypatch.setattr(chess.pgn, "read_game", counted)
+    start = time.perf_counter()
+    cold = [replay_clock_boosts(*args) for args in inputs]
+    cold_ms = (time.perf_counter()-start)*1000
+    assert len(calls) == 200 and all(v[47] == 6.1 for v in cold)
+    start = time.perf_counter()
+    warm = [replay_clock_boosts(*args) for args in inputs]
+    warm_ms = (time.perf_counter()-start)*1000
+    assert warm == cold and len(calls) == 200  # zero re-parses
+    print(f"clock DTO benchmark 100 games: cold={cold_ms:.1f}ms warm={warm_ms:.1f}ms PGN parses=200/0")
+    moment_clock._CLOCK_CACHE.clear()
 
 
 def test_clock_actual_sacrifice_took_longer_than_execution():

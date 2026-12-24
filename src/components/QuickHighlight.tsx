@@ -84,8 +84,9 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
     try {
       await save({draft:next});
       if(customize) {router.push("/create/question");return;}
-      const token=await publish(next);
-      router.replace("/create/share?token="+encodeURIComponent(token)+(user&&readIntent(user.id)?.target?"&legacy=1":""));
+      const legacy=!!(user&&readIntent(user.id)?.target);
+      const token=await publish(next,!legacy);
+      router.replace("/create/share?token="+encodeURIComponent(token)+(legacy?"&legacy=1":""));
     } catch(e) {setError(errorMessage(e));working.current=false;setBusy(false);}
   }
   return <Flow back="/home" wide>

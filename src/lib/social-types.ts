@@ -232,7 +232,7 @@ export type SocialView = {
   /** Devices with push on for this account; never includes endpoints or keys. */
   pushDevices?: PushDevice[];
   /** Server-reported availability; engine challenges are off when the engine is down. */
-  features?: { engineChallenges?: boolean };
+  features?: { engineChallenges?: boolean; atomicShare?: boolean };
 };
 export type PushDevice = {
   id: string;

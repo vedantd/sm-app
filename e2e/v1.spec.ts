@@ -71,8 +71,14 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(thought).toHaveValue("I wanted to control the center.");
     await contextToggle.click();
     await a.screenshot({path:test.info().outputPath("desktop-question-composer.png")});
+    const eagerStories: string[] = [], separateLinks: string[] = [];
+    a.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (/\/c\/[^/]+\/story$/.test(path)) eagerStories.push(path);
+      if (request.method() === "POST" && path.endsWith("/shares/link")) separateLinks.push(path);
+    });
     await a.getByRole("button",{name:"Continue"}).click();
-    // The challenge-first share page generates only its unlisted link.
+    // The challenge-first share page gets its unlisted link in the publish transaction.
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     await expect(a.getByRole("link",{name:"Track results",exact:true})).toBeVisible();
     await expect(a.getByRole("button",{name:"Publish publicly",exact:true})).toBeHidden();
@@ -86,9 +92,12 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a.getByRole("link",{name:"WhatsApp"})).toHaveAttribute("href",/https:\/\/wa.me/);
     await expect(a.getByRole("link",{name:"Track results",exact:true})).toBeVisible();
     await expect(a.getByRole("link",{name:"Telegram"})).toBeHidden();
+    expect(separateLinks).toHaveLength(0);
+    expect(eagerStories).toHaveLength(0);
     await a.getByText("More sharing options",{exact:true}).click();
     await expect(a.getByRole("link",{name:"Telegram"})).toBeVisible();
-    await expect(a.getByRole("button",{name:"Share as image",exact:true})).toBeVisible();
+    await expect(a.getByRole("button",{name:"Share as image",exact:true})).toBeEnabled();
+    await expect.poll(() => eagerStories.length).toBe(1);
     await a.getByText("More sharing options",{exact:true}).click();
 
     // Link unfurlers get per-link Open Graph and X card tags in the first HTML.

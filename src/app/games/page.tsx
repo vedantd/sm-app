@@ -1,7 +1,7 @@
 "use client";
 
 import { ProviderIcon } from "@/components/ProviderIcon";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
@@ -77,10 +77,15 @@ function GamesContent() {
     return () => clearTimeout(t);
   }, [toast]);
   const older = history?.owner === user?.id ? history : null;
-  const allGames = [
-    ...games,
-    ...(older?.games || []).filter((g) => !games.some((x) => x.id === g.id)),
-  ].sort((a, b) => (b.finishedAt ?? Infinity) - (a.finishedAt ?? Infinity));
+  const allGames = useMemo(() => {
+    const seen = new Set(games.map(g => g.id));
+    const additional = (older?.games || []).filter(g => {
+      if (seen.has(g.id)) return false;
+      seen.add(g.id);
+      return true;
+    });
+    return [...games, ...additional].sort((a, b) => (b.finishedAt ?? Infinity) - (a.finishedAt ?? Infinity));
+  }, [games, older]);
   const cursor = older
     ? older.cursor
     : games.length === 100

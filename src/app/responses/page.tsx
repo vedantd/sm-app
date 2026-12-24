@@ -34,10 +34,17 @@ export default function Responses() {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const positions = useMemo(
-    () =>
-      [...sent,...(older?.positions||[]).filter(c=>!sent.some(x=>x.token===c.token))]
+    () => {
+      const seen = new Set(sent.map(c => c.token));
+      const additional = (older?.positions || []).filter(c => {
+        if (seen.has(c.token)) return false;
+        seen.add(c.token);
+        return true;
+      });
+      return [...sent, ...additional]
         .map((c, i) => ({ c, results: positionResults(c), i }))
-        .sort((a, b) => b.results.latest - a.results.latest || a.i - b.i),
+        .sort((a, b) => b.results.latest - a.results.latest || a.i - b.i);
+    },
     [sent,older],
   );
   const unreadMoves = positions.reduce((n, { results: r }) => n + r.unread, 0);

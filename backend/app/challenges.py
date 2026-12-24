@@ -26,6 +26,7 @@ router = APIRouter()
 
 class PublishBody(PositionInput):
     draftRevision: int | None = Field(default=None, ge=0)
+    prepareLink: bool = False
 
 
 class LinkBody(BaseModel):
@@ -107,6 +108,8 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
     await db.execute(select(User).where(User.id == user.id).with_for_update())
     # Preserve the V1 receipt hash for ordinary move-only publications.
     excluded = {"draftRevision"}
+    if not body.prepareLink:
+        excluded.add("prepareLink")  # older idempotency receipts remain valid
     if body.challengeMode == "move" and not body.intendedLine:
         excluded.update({"challengeMode", "intendedLine"})
     payload_hash = hashlib.sha256(body.model_dump_json(exclude=excluded).encode()).hexdigest()
@@ -141,6 +144,11 @@ async def publish(body: PublishBody, request: Request, db: AsyncSession = Depend
                           challenge_mode=body.challengeMode, intended_line=body.intendedLine, **pos)
     db.add(challenge)
     await db.flush()
+    # The normal external-share flow already creates this unlisted link on
+    # the next screen. Opt-in moves the same operation into the publish
+    # transaction. Receipt replay never reopens a revoked link.
+    if body.prepareLink:
+        await ensure_link(db, challenge)
     if draft and body.draftRevision == draft.revision and draft.game_id == game.id:
         await db.delete(draft)
     db.add(Idempotency(user_id=user.id, key=idempotency_key, operation="publish", request_hash=payload_hash,

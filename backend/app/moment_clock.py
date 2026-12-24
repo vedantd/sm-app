@@ -1,12 +1,21 @@
 """Optional, local PGN clock evidence. Never a tactical eligibility gate."""
+import hashlib
 import io
 import math
 import re
+from collections import OrderedDict
+from threading import Lock
 
 import chess.pgn
 
 MAX_CLOCK_BONUS = 8.0
 MAX_PGN_BYTES = 100_000
+# Only the deterministic, viewer-independent derived clock vector is cached.
+# 1024 imported plies, one byte per ply, at most 1024 entries (~1 MiB of
+# vectors), plus digest keys and dict overhead. No raw PGN or user IDs retained.
+_CLOCK_CACHE_MAX = 1024
+_CLOCK_CACHE: OrderedDict[tuple[bytes, bytes], bytes] = OrderedDict()
+_CLOCK_CACHE_LOCK = Lock()
 
 
 def simple_control(value):
@@ -83,11 +92,32 @@ def replay_clock_boosts(replay_pgn, raw_pgn):
     """Owner-only DTO helper. No parsing if the source has no clock annotations."""
     if not raw_pgn or "[%clk" not in raw_pgn:
         return []
+    raw_bytes, replay_bytes = raw_pgn.encode(), replay_pgn.encode()
+    # Oversized inputs are not cacheable. Preserve the original neutral
+    # result for oversized raw input rather than changing DTO behavior.
+    cacheable = len(raw_bytes) <= MAX_PGN_BYTES and len(replay_bytes) <= MAX_PGN_BYTES
+    key = (hashlib.sha256(replay_bytes).digest(), hashlib.sha256(raw_bytes).digest())
+    with _CLOCK_CACHE_LOCK:
+        cached = _CLOCK_CACHE.get(key)
+        if cached is not None:
+            _CLOCK_CACHE.move_to_end(key)
+    if cached is not None:
+        return [v / 10 for v in cached]
     try:
         game = chess.pgn.read_game(io.StringIO(replay_pgn))
-        return clock_boosts(game, raw_pgn) if game and not game.errors else []
+        result = clock_boosts(game, raw_pgn) if game and not game.errors else []
     except (ValueError, RecursionError, OverflowError):
-        return []
+        result = []
+    # Keep the existing exact one-decimal scores and return a fresh list on
+    # every call. Clock enrichment changes the raw digest automatically.
+    if cacheable and len(result) <= 1024:
+        packed = bytes(round(v * 10) for v in result)
+        with _CLOCK_CACHE_LOCK:
+            _CLOCK_CACHE[key] = packed
+            _CLOCK_CACHE.move_to_end(key)
+            while len(_CLOCK_CACHE) > _CLOCK_CACHE_MAX:
+                _CLOCK_CACHE.popitem(last=False)
+    return result
 
 
 def enrich_clock_source(game, row):
