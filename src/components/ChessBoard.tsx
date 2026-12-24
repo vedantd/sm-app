@@ -30,6 +30,8 @@ type Props = {
   highlightLast?: { from?: string; to?: string };
   /** Known replay frames, for adjacent owner turns that span two plies. */
   replayPositions?: readonly string[];
+  /** A longer glide for the landing-page showcase; ordinary boards keep the default. */
+  slideDurationMs?: number;
   /** Grade-coloured last move, with the grade icon on its destination. */
   marker?: { square: string; grade: GradeLabel };
   /** A square to ring, e.g. the piece a hint points at. */
@@ -109,6 +111,7 @@ export function ChessBoard({
   onMoveSelect,
   highlightLast,
   replayPositions,
+  slideDurationMs = PIECE_SLIDE_MS,
   marker,
   hint,
   arrows = [],
@@ -163,7 +166,7 @@ export function ChessBoard({
       square.style.zIndex = "10";
       const animation = piece.animate(
         [{transform: `translate(${x}%, ${y}%)`}, {transform: "translate(0, 0)"}],
-        {duration: PIECE_SLIDE_MS, delay, fill: "backwards", easing: "cubic-bezier(.2,.65,.35,1)"}
+        {duration: slideDurationMs, delay, fill: "backwards", easing: "cubic-bezier(.2,.65,.35,1)"}
       );
       const settle = () => { square.style.removeProperty("z-index"); };
       animation.onfinish = settle;
@@ -171,7 +174,7 @@ export function ChessBoard({
     }
     // A fast scrub cancels old animations rather than queueing or delaying input.
     return () => cleanups.forEach(cleanup => cleanup());
-  }, [shown, orientation, replayPositions]);
+  }, [shown, orientation, replayPositions, slideDurationMs]);
   const sideToMove = shown.split(" ")[1];
   const targets = useMemo(() => {
     const from = drag?.from ?? selected;

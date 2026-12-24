@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-type Icon = "external" | "up" | "chevron" | "play" | "pause" | "flip" | "share" | "bell" | "close" | "check" | "arrow" | "flame";
+type Icon = "external" | "up" | "chevron" | "play" | "replay" | "pause" | "flip" | "share" | "bell" | "close" | "check" | "arrow" | "flame";
 const paths: Record<Icon, React.ReactNode> = {
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
@@ -12,6 +12,7 @@ const paths: Record<Icon, React.ReactNode> = {
   up: <path d="M12 19V5m-6 6 6-6 6 6"/>,
   chevron: <path d="m9 6 6 6-6 6"/>,
   play: <path d="m8 5 12 7-12 7Z" fill="currentColor" stroke="none"/>,
+  replay: <><path d="M3 11a9 9 0 1 1 3 7M3 4v7h7"/></>,
   pause: <><path d="M9 5v14M15 5v14" strokeWidth="3"/></>,
   flip: <path d="M8 19V5m-4 4 4-4 4 4m4-4v14m-4-4 4 4 4-4"/>,
 };
