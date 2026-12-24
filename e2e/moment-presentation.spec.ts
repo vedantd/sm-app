@@ -198,7 +198,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
   const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
-  await expect(gallery.getByText(/^vs older_opponent · /)).toBeVisible();
+  await expect(gallery.getByText("vs older_opponent",{exact:true})).toBeVisible();
   await expect(gallery.locator("img.provider-icon")).toHaveAttribute("src","/providers/chesscom.svg");
   await expect(gallery.locator(".highlight-card-board")).toHaveCount(1);
   await expect(gallery.locator(".moment-discovery-share svg")).toBeVisible();
@@ -362,6 +362,7 @@ test("both connected providers have independent selection and source filters",as
     const icon=provider.getByRole("button",{name:new RegExp(name)}).locator("img.provider-icon");
     await expect(icon).toHaveAttribute("src",`/providers/${asset}.svg`);
     await expect(icon).toHaveAttribute("alt","");
+    await expect(provider.getByRole("button",{name:new RegExp(name)})).not.toContainText(name);
     await expect.poll(()=>icon.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
   await provider.getByRole("button",{name:/Lichess/}).click();
@@ -371,8 +372,11 @@ test("both connected providers have independent selection and source filters",as
   const source=page.getByLabel("Game source");
   await source.getByRole("button",{name:"Lichess"}).click();
   await expect(page.getByRole("link",{name:/game against lichess_opponent/i})).toBeVisible();
+  await expect(page.getByRole("link",{name:/game against lichess_opponent/i})).not.toContainText("Lichess");
+  await expect(page.getByRole("link",{name:/game against lichess_opponent/i}).locator("img.provider-icon")).toHaveAttribute("src","/providers/lichess.svg");
   await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).toHaveCount(0);
   await source.getByRole("button",{name:"Chess.com"}).click();
   await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).toBeVisible();
+  await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).not.toContainText("Chess.com");
   await expect(page.getByRole("link",{name:/game against lichess_opponent/i})).toHaveCount(0);
 });

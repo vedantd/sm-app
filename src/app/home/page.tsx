@@ -98,12 +98,12 @@ function Home({owner}:{owner:string;handle:string}) {
             <summary>Pick a different position</summary>
             <div className="reveal-more-body">
               <Link href="/games" className="home-connect"><span><strong>All your games</strong><small>Choose any moment manually.</small></span><b aria-hidden>→</b></Link>
-              <div className="home-import-links"><Link href="/create/import?source=chesscom"><ProviderIcon provider="chesscom"/>Chess.com</Link><Link href="/create/import?source=lichess"><ProviderIcon provider="lichess"/>Lichess</Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
+              <div className="home-import-links"><Link href="/create/import?source=chesscom" className="provider-icon-only" aria-label="Import from Chess.com" title="Import from Chess.com"><ProviderIcon provider="chesscom"/></Link><Link href="/create/import?source=lichess" className="provider-icon-only" aria-label="Import from Lichess" title="Import from Lichess"><ProviderIcon provider="lichess"/></Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
             </div>
           </details>
         </div>
         <aside className="home-secondary">
-          {linked&&(!app.user?.chesscom||!app.user?.lichess)&&<Link href="/profile/edit" className="home-action-card"><span className={"provider-mark "+(app.user?.chesscom?"lichess":"chesscom")} aria-hidden><ProviderIcon provider={app.user?.chesscom?"lichess":"chesscom"}/></span><span className="home-action-text"><strong>Add {app.user?.chesscom?"Lichess":"Chess.com"}</strong><small>Find highlights across both accounts.</small></span><UiIcon name="chevron"/></Link>}
+          {linked&&(!app.user?.chesscom||!app.user?.lichess)&&<Link href="/profile/edit" className="home-action-card" aria-label={"Add "+(app.user?.chesscom?"Lichess":"Chess.com")+" account"}><span className={"provider-mark "+(app.user?.chesscom?"lichess":"chesscom")} aria-hidden><ProviderIcon provider={app.user?.chesscom?"lichess":"chesscom"}/></span><span className="home-action-text"><strong>Add account</strong><small>Find highlights across both accounts.</small></span><UiIcon name="chevron"/></Link>}
           <Link href="/discover" className="home-action-card"><UiIcon name="play" width="24" height="24"/><span className="home-action-text"><strong>Discover positions</strong><small>Play the daily challenge or try a player’s position.</small></span><UiIcon name="chevron"/></Link>
         </aside>
       </div>

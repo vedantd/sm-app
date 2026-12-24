@@ -1616,3 +1616,10 @@ button.results-search { margin:0; width:min(100%,290px); }
 .provider-mark .provider-icon { width:24px; height:24px; margin:0; }
 .chat-filters button[aria-pressed="true"] .provider-icon[data-provider="lichess"] { filter:invert(1); }
 .import-tabs .provider-icon { width:1em; height:1em; }
+
+/* Provider marks stand on their own in compact cards and source controls. */
+.provider-icon-only { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:40px; min-width:44px; }
+.provider-icon-only .provider-icon { width:24px; height:24px; margin:0; }
+.home-import-links .provider-icon-only { padding:8px; }
+.chat-filters .provider-icon-only { padding:6px 12px; }
+.chat-filters .provider-icon-only .provider-icon { width:20px; height:20px; }

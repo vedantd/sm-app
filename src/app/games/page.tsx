@@ -221,7 +221,7 @@ function GamesContent() {
             <HighlightCard moment={[...highlights.values()][0]}/>
           </section>}
           {v1Mode && <div className="chat-filters provider-switch" aria-label="Import provider">
-            {(["chesscom","lichess"] as const).map(p=><button key={p} type="button" aria-pressed={provider===p} disabled={busy||historyBusy} onClick={()=>{setChosenProvider(p);setUsername(user?.[p]||"");setEditing(false);setError("");setNotice("");setOlderNotice("");}}><ProviderIcon provider={p}/>{p==="chesscom"?"Chess.com":"Lichess"}{user?.[p]?" ✓":""}</button>)}
+            {(["chesscom","lichess"] as const).map(p=><button key={p} type="button" className="provider-icon-only" aria-label={(p==="chesscom"?"Chess.com":"Lichess")+(user?.[p]?", connected":"")} title={p==="chesscom"?"Chess.com":"Lichess"} aria-pressed={provider===p} disabled={busy||historyBusy} onClick={()=>{setChosenProvider(p);setUsername(user?.[p]||"");setEditing(false);setError("");setNotice("");setOlderNotice("");}}><ProviderIcon provider={p}/>{user?.[p]&&<span aria-hidden>✓</span>}</button>)}
           </div>}
           {returning ? (
             <div className="games-import-row">
@@ -420,7 +420,7 @@ function FilteredGames({games, highlights, onHighlights}: {games:Game[]; highlig
   ];
   const shown = games.filter(g=>matches(g,filter)&&(source==="all"||g.source===source));
   return <>
-    {new Set(games.map(g=>g.source)).size>1&&<div className="chat-filters" aria-label="Game source">{(["all","chesscom","lichess","pgn"] as const).filter(p=>p==="all"||games.some(g=>g.source===p)).map(p=><button key={p} aria-pressed={source===p} onClick={()=>setSource(p)}><ProviderIcon provider={p}/>{p==="all"?"All sources":p==="chesscom"?"Chess.com":p==="lichess"?"Lichess":"PGN"}</button>)}</div>}
+    {new Set(games.map(g=>g.source)).size>1&&<div className="chat-filters" aria-label="Game source">{(["all","chesscom","lichess","pgn"] as const).filter(p=>p==="all"||games.some(g=>g.source===p)).map(p=><button key={p} className={p==="chesscom"||p==="lichess"?"provider-icon-only":undefined} aria-label={p==="all"?"All sources":p==="chesscom"?"Chess.com":p==="lichess"?"Lichess":"PGN"} title={p==="chesscom"?"Chess.com":p==="lichess"?"Lichess":undefined} aria-pressed={source===p} onClick={()=>setSource(p)}><ProviderIcon provider={p}/>{p==="all"?"All sources":p==="pgn"?"PGN":null}</button>)}</div>}
     {(chips.length > 2 || highlights.size > 0) && <div className="chat-filters games-filters" aria-label="Filter games">
       {chips.map(([id,label])=><button key={id} aria-pressed={filter===id}
         className={id==="highlights"?"game-highlight-filter":undefined}
@@ -498,6 +498,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
     (ending ? " by " + ending : "") +
     (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "") +
     (game.source==="chesscom"?", Chess.com":game.source==="lichess"?", Lichess":"") +
+    (game.importedFor ? ", imported for " + game.importedFor : "") +
     (highlight ? ", highlight, " + momentPresentation(highlight).label + ", move " + highlight.moveNumber : "");
   return (
     <Link
@@ -517,7 +518,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15.5px] font-extrabold">
-          vs @{game.opponent}
+          {!sample&&<ProviderIcon provider={game.source}/>}vs @{game.opponent}
           {opponentElo && (
             <span className="ml-1 font-semibold text-ink/50">
               ({opponentElo})
@@ -535,17 +536,9 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
             .join(" · ")}
         </span>
         {highlight && <span className="game-highlight-badge"><TacticMark motif={highlight.motif??(highlight.tag==="foundMate"?"matingCombination":highlight.tag==="sacrifice"?"sacrifice":undefined)}/> {momentPresentation(highlight).label} · Move {highlight.moveNumber}</span>}
-        <span className="block truncate text-[11px] font-semibold text-ink/45">
-          {!sample&&<ProviderIcon provider={game.source}/>}
-          {sample
-            ? "Sample game"
-            : game.source === "chesscom"
-              ? "Chess.com" +
-                (game.importedFor ? " · @" + game.importedFor : "")
-              : game.source === "lichess"
-                ? "Lichess"+(game.importedFor?" · @"+game.importedFor:"")
-                : "PGN import"}
-        </span>
+        {(sample||game.source==="pgn")&&<span className="block truncate text-[11px] font-semibold text-ink/45">
+          {sample?"Sample game":"PGN import"}
+        </span>}
       </span>
       <span className="flex shrink-0 flex-col items-center gap-0.5">
         <span className={"game-result " + resultTone[game.result]} aria-hidden>

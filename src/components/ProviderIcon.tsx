@@ -4,5 +4,5 @@ import Image from "next/image";
 export function ProviderIcon({provider}: {provider?: string}) {
   if (provider !== "chesscom" && provider !== "lichess") return null;
   return <Image src={`/providers/${provider}.svg`} alt="" aria-hidden="true"
-    data-provider={provider} className="provider-icon" width={24} height={24} unoptimized/>;
+    title={provider === "chesscom" ? "Chess.com" : "Lichess"} data-provider={provider} className="provider-icon" width={24} height={24} unoptimized/>;
 }
