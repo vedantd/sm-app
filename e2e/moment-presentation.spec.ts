@@ -145,7 +145,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
   const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
-  await expect(gallery.getByText("vs older_opponent",{exact:true})).toBeVisible();
+  await expect(gallery.getByText(/^vs older_opponent · /)).toBeVisible();
   await expect(gallery.locator(".highlight-card-board")).toHaveCount(1);
   await expect(gallery.locator(".moment-discovery-share svg")).toBeVisible();
 });
