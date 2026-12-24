@@ -1,4 +1,4 @@
-import { homeActions, incomingPositions, hasRecap, recapMetrics, firstShareStep, responseReward } from "../src/lib/home";
+import { HOME_RESPONSE_WINDOW_MS, homeActions, incomingPositions, hasRecap, recapMetrics, firstShareStep, responseReward } from "../src/lib/home";
 import { positionResults, resultStatus, responseComparison } from "../src/lib/position-results";
 import {
   buildConversations,
@@ -1102,4 +1102,31 @@ test("recap exposes only four aggregate metrics and hides an empty week", () => 
   const active={...zero,positionsShared:1,positionsPlayed:3,movesReceived:4,playersReached:2};
   assert.equal(hasRecap(active),true);
   assert.deepEqual(recapMetrics(active).map(m=>m.value),[4,2,1,3]);
+});
+
+
+test("home response cue counts only recent unread moves received on the viewer's own positions", () => {
+  const {db,a,b,c,d}=setup();
+  const ch=publish(db,a);
+  const mine=view(db,a,{},config).challenges.find(c=>c.token===ch)!;
+  const now=1_800_000_000_000;
+  const response=(playerId:string,at?:number,read=false)=>({playerId,handle:playerId,san:"e4",uci:"e2e4",read,at});
+  const received={...mine,replies:[
+    response(b,now-HOME_RESPONSE_WINDOW_MS),
+    response(c,now-HOME_RESPONSE_WINDOW_MS-1),
+    response(d,now-1000,true),
+    response(a,now-1000),
+    response("unknown-time"),
+    response("future",now+1000),
+  ]};
+  const other={...received,token:"received",owner:b,shareId:"invited",replies:[response(a,now-1000)]};
+  const otherCanonical={...other,shareId:undefined};
+  const duplicateShare={...received,token:"duplicate-share",shareId:"duplicate-share"};
+  const digest=homeActions(view(db,a,{},config),[received,other,otherCanonical,duplicateShare],now);
+  assert.equal(digest.replies.length,1);
+  assert.equal(digest.replies[0].count,4); // future/undated/old still unread outside Home
+  assert.equal(digest.recentResponseCount,1);
+  assert.equal(homeActions(view(db,a,{},config),[received],now+1).recentResponseCount,0);
+  assert.equal(homeActions(view(db,a,{},config),[{...received,replies:received.replies.map(r=>({...r,read:true}))}],now).recentResponseCount,0);
+  assert.equal(positionResults({...received,replies:received.replies.filter(r=>r.playerId!==a)}).unread,4);
 });

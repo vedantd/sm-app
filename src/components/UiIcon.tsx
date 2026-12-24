@@ -1,7 +1,8 @@
 import type { SVGProps } from "react";
 
-type Icon = "external" | "up" | "chevron" | "play" | "replay" | "pause" | "flip" | "share" | "bell" | "close" | "check" | "arrow" | "flame";
+type Icon = "external" | "up" | "chevron" | "play" | "replay" | "pause" | "flip" | "share" | "bell" | "close" | "check" | "arrow" | "flame" | "responses";
 const paths: Record<Icon, React.ReactNode> = {
+  responses: <path d="M3 17V10M9 17V5M15 17V8M21 17H1"/>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,
   check: <path d="m5 12 4 4L19 6"/>,

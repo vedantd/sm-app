@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Chess } from "chess.js";
 import { readFileSync } from "node:fs";
-import { emptyView } from "../src/lib/social-types";
+import { emptyView, type ChallengeView, type DeliveryView } from "../src/lib/social-types";
 
 const episode=JSON.parse(readFileSync("backend/tests/fixtures/moment_episodes.json","utf8"));
 const chess=new Chess(episode.start);
@@ -433,3 +433,57 @@ test("homepage exposes a branded large social image",async({request})=>{
   expect(png.readUInt32BE(16)).toBe(1200);
   expect(png.readUInt32BE(20)).toBe(630);
 });
+
+for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
+  test(`Home is highlights-first with only a compact recent-response cue at ${viewport.width}px`,async({page})=>{
+    await page.setViewportSize(viewport);
+    const owner="fixture_owner",now=Date.now();
+    const base:ChallengeView={
+      token:"recent",owner,creator:owner,question:"Recent reply position",gamePgn:game.pgn,plyIndex:highlight.index,
+      fen,sideToMove:"b",moveNumber:highlight.moveNumber,answerSan:"Rxe5",answerUci:episode.moves[highlight.index],
+      createdAt:now-7*86_400_000,replies:[],tracking:{everShared:true,destinations:[]}
+    };
+    const reply=(id:string,at:number,read=false)=>({id,playerId:id,handle:id,san:"Rxe5",uci:base.answerUci,read,at});
+    const recent={...base,replies:[reply("friend-recent",now-5*60_000)]};
+    const old={...base,token:"old",question:"Old unread reply position",replies:[reply("friend-old",now-5*86_400_000)]};
+    const viewed={...base,token:"viewed",question:"Already read reply position",replies:[reply("friend-viewed",now-60_000,true)]};
+    const played={...base,token:"played-share",owner:"friend-recent",creator:"friend-recent",question:"My previous attempt",shareId:"played-share",replies:[reply(owner,now-60_000)]};
+    const incoming:DeliveryView={id:"pending",share:"waiting-share",player:owner,thread:"",read:false,at:now,
+      challenge:"waiting",question:"A challenge from a friend",creator:{id:"friend-old",handle:"friend-old"},
+      audience:"Personal chat",played:false,available:true,shared:false};
+    let newUnread=true;
+    await page.route("**/api/v1/**",async route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+        user:{id:owner,handle:owner,chesscom:owner},csrfToken:"fixture",
+        challenges:[{...recent,replies:recent.replies.map(r=>({...r,read:!newUnread}))},old,viewed,played],
+        deliveries:[incoming],
+        workspace:{games:[game],draft:null,revision:0},features:{engineChallenges:true}}});
+      if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:true,moments:[highlight]}});
+      return route.fulfill({json:{items:[],total:0}});
+    });
+    await page.goto("/home");
+    const shelf=page.getByRole("region",{name:"Your highlights",exact:true});
+    await expect(shelf.getByRole("link",{name:/Review and share/})).toBeVisible();
+    await expect(page.locator(".home-primary > section").first()).toHaveAttribute("aria-label","Your highlights");
+    await expect(page.getByRole("region",{name:"Your turn"})).toContainText("A challenge from a friend");
+    const cue=page.getByRole("region",{name:"Recent responses"});
+    await expect(cue.getByRole("link",{name:"1 new response · View responses"})).toBeVisible();
+    await expect(cue.getByRole("link")).toHaveCount(1);
+    await expect(page.getByText("Old unread reply position",{exact:true})).toHaveCount(0);
+    await expect(page.getByText("Already read reply position",{exact:true})).toHaveCount(0);
+    await expect(page.getByText("My previous attempt",{exact:true})).toHaveCount(0);
+    await page.screenshot({path:test.info().outputPath(`highlights-first-${viewport.width}.png`)});
+    await cue.getByRole("link").click();
+    await expect(page).toHaveURL(/\/responses$/);
+    const unread=page.getByRole("region",{name:"Unread responses"});
+    await expect(unread.getByText("Recent reply position",{exact:true})).toBeVisible();
+    await expect(unread.getByText("Old unread reply position",{exact:true})).toBeVisible();
+    await expect(page.getByRole("region",{name:"Past challenges"}).getByText("Already read reply position",{exact:true})).toBeVisible();
+    // Old unread remains unread in Responses but doesn't keep the Home cue alive.
+    newUnread=false;
+    await page.goto("/home");
+    await expect(page.getByRole("region",{name:"Your highlights",exact:true})).toBeVisible();
+    await expect(page.getByRole("region",{name:"Recent responses"})).toHaveCount(0);
+  });
+}

@@ -201,8 +201,10 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
 
     await a.goto(origin+"/");
     await expect(a).toHaveURL(/\/home$/);
-    const responses=a.getByRole("region",{name:"New responses"});
-    await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
+    const responses=a.getByRole("region",{name:"Recent responses"});
+    await expect(responses.getByRole("link",{name:/1 new response · View responses/})).toBeVisible();
+    await expect(responses.getByText("Browser smoke: What would you play?")).toHaveCount(0);
+    await expect(a.locator(".home-primary > section").first()).toHaveAttribute("aria-label","Find your highlights");
     await expect(a.getByRole("region",{name:"Community puzzles"})).toHaveCount(0);
     await expect(a.getByRole("region",{name:"Your highlights",exact:true})).toHaveCount(0);
     await expect(a.getByRole("region",{name:"Find your highlights",exact:true})).toBeVisible();
@@ -546,7 +548,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     const senderPage=await contexts[0].newPage();
     await senderPage.goto(origin+"/responses/"+challenge);
     await expect(senderPage.getByText("d4",{exact:true}).first()).toBeVisible();
-    await expect(senderPage.getByLabel("New response").first()).toBeVisible();
+    await expect(senderPage.getByLabel("Unread response").first()).toBeVisible();
     await senderPage.goto(origin+"/responses");
     await expect(senderPage.getByRole("article").filter({hasText:"Direct puzzle"}).locator(".result-status-played")).toBeVisible();
     // An old notification URL goes straight to the saved reveal, never a second attempt.

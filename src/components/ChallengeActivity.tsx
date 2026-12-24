@@ -8,7 +8,7 @@ import { IncomingPositionCard } from "./IncomingPositionCard";
 import { ChatAvatar } from "./social/ChatAvatar";
 import { Button } from "./Button";
 import { incomingPositions, homeActions } from "@/lib/home";
-import { PositionThumbnail } from "./social/PositionThumbnail";
+import { ResponseShortcut } from "./ResponseShortcut";
 import { PushPrompt } from "./PushPrompt";
 import type { DeliveryView } from "@/lib/social-types";
 
@@ -34,10 +34,7 @@ export function ChallengeActivity(){
       <h2 className="section-title">To play {waiting.length>0&&<span className="pill">{waiting.length}</span>}</h2>
       {waiting.length? <div className="home-action-list">{waiting.map(card)}</div> : <p className="sub">You’re caught up.</p>}
     </section>
-    {replies.length>0&&<section className="home-section social-span" aria-label="New responses">
-      <h2 className="section-title">New responses</h2>
-      <div className="home-action-list">{replies.map(({challenge:c,count,recent})=><Link className="home-action-card" key={c.token} href={"/responses/"+c.token}><PositionThumbnail fen={c.fen} orientation={c.sideToMove}/><span className="home-action-text"><strong>{c.question}</strong><small>@{recent.handle}{count>1?" and "+(count-1)+" more":" played"}</small></span><span className="home-action-cta">Compare</span></Link>)}</div>
-    </section>}
+    {replies.length>0&&<div className="social-span"><ResponseShortcut count={replies.reduce((n,r)=>n+r.count,0)}/></div>}
     {(waiting.length>0||played.length>0||replies.length>0)&&<PushPrompt context="inbox"/>}
     {updates.length>0&&<section className="home-section social-span" aria-label="Discussion updates">
       <h2 className="section-title">Position replies</h2>

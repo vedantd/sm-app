@@ -38,7 +38,7 @@ export function activeTab(path: string, ownHandle?: string): Href | undefined {
   if (/^\/(people|requests)/.test(path)) return "/people";
 }
 
-/** Counts shown on each tab. All badges mean "new for you" and share one colour. */
+/** Counts shown on each tab. All badges represent items awaiting attention and share one colour. */
 export function useNavBadges(): Partial<Record<Href, number>> {
   const { activity, sent, requests, deliveries } = useApp();
   return {
@@ -53,7 +53,7 @@ export function useNavBadges(): Partial<Record<Href, number>> {
 const badgeLabel: Partial<Record<Href, string>> = {
   "/home": "positions to play",
   "/inbox": "unread",
-  "/responses": "new moves",
+  "/responses": "unread moves",
   "/people": "friend requests",
 };
 

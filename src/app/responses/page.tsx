@@ -40,10 +40,10 @@ export default function Responses() {
         .sort((a, b) => b.results.latest - a.results.latest || a.i - b.i),
     [sent,older],
   );
-  const newMoves = positions.reduce((n, { results: r }) => n + r.unread, 0);
+  const unreadMoves = positions.reduce((n, { results: r }) => n + r.unread, 0);
   const filters: { id: Filter; label: string }[] = [
     { id: "all", label: "All" },
-    { id: "new", label: newMoves ? "New moves · " + newMoves : "New moves" },
+    { id: "new", label: unreadMoves ? "Unread · " + unreadMoves : "Unread" },
     { id: "waiting", label: "Waiting" },
     { id: "unshared", label: "Not shared" },
     { id: "closed", label: "Closed" },
@@ -64,7 +64,7 @@ export default function Responses() {
         ].some((s) => s.toLowerCase().includes(search.replace(/^@/, "")))),
   );
   const sections=filter==="all"&&!search?[
-    {label:"New responses",items:visible.filter(({results:r})=>r.unread>0)},
+    {label:"Unread responses",items:visible.filter(({results:r})=>r.unread>0)},
     {label:"Waiting for responses",items:visible.filter(({results:r})=>!r.unread&&!r.closed&&!r.notShared&&!r.responses.length)},
     {label:"Ready to share",items:visible.filter(({results:r})=>!r.unread&&!r.closed&&r.notShared)},
     {label:"Past challenges",items:visible.filter(({results:r})=>!r.unread&&(r.closed||(!r.notShared&&r.responses.length>0)))},
@@ -116,12 +116,14 @@ export default function Responses() {
                 .filter((d) => d.open && (d.kind !== "link" || d.linkScope === "named"))
                 .map((d) => d.name);
               const status = resultStatus(r);
+              const latestUnreadAt = r.responses.find(p=>!p.reply.read)?.reply.at;
+              const date = latestUnreadAt || r.lastShared || c.createdAt || 0;
               return (
                 <article className="position-card" key={c.token}>
                   <Link className="position-card-details" href={"/responses/" + c.token}>
                     <div className="position-card-top">
-                      <ResultStatusPill status={status} label={status === "new" ? r.unread + " new" : status === "waiting" ? r.waiting.length + " waiting" : undefined} />
-                      <time>{resultDate(r.lastShared || c.createdAt || 0)}</time>
+                      <ResultStatusPill status={status} label={status === "new" ? r.unread + " unread" : status === "waiting" ? r.waiting.length + " waiting" : undefined} />
+                      <time title={latestUnreadAt ? "Latest unread response" : "Shared"}>{resultDate(date)}</time>
                     </div>
                     <div className="position-card-main">
                       <PositionThumbnail fen={c.fen} orientation={c.sideToMove} />
@@ -136,7 +138,7 @@ export default function Responses() {
                         <p className="position-card-count">
                           <strong>{r.responses.length}</strong> {r.responses.length === 1 ? "response" : "responses"}
                           {status !== "waiting" && !r.closed && r.waiting.length > 0 && <span className="result-waiting-text"> · {r.waiting.length} waiting</span>}
-                          {r.closed && r.unread > 0 && <span> · {r.unread} new</span>}
+                          {r.closed && r.unread > 0 && <span> · {r.unread} unread</span>}
                         </p>
                         {r.responses.length>0&&<p className="response-card-payoff">{responseComparison(c).headline}</p>}
                       </div>

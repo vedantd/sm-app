@@ -3,17 +3,27 @@ import { positionResults } from "./position-results";
 import { unavailable } from "./challenges";
 import type { ChallengeView, SocialView } from "./social-types";
 
-/** The home digest is only a projection of existing viewer-scoped data.
- * Never derive a score or expose a solution for a pending challenge. */
-export function homeActions(view: SocialView, sent: ChallengeView[]) {
+/** Home is a short-lived cue, not the inbox. Older unread moves remain
+ * unread in Responses; this window never marks any attempt as read. */
+export const HOME_RESPONSE_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/** Only canonical positions owned by the viewer contribute to their response
+ * digest. A response they played on somebody else's position is not incoming. */
+export function homeActions(view: SocialView, sent: ChallengeView[], now = Date.now()) {
   const waiting = incomingPositions(view.deliveries).waiting;
   const replies = sent.flatMap(c => {
-    const unread = positionResults(c).responses.filter(r => !r.reply.read);
+    if (!view.user || c.owner !== view.user.id || c.shareId) return [];
+    const unread = positionResults(c).responses.filter(r => !r.reply.read && r.reply.playerId !== view.user?.id);
     if (!unread.length) return [];
-    return [{ challenge: c, count: unread.length, recent: unread[0].person,
+    const recentCount = unread.filter(({reply}) =>
+      typeof reply.at === "number" && reply.at > 0 && reply.at <= now &&
+      now - reply.at <= HOME_RESPONSE_WINDOW_MS,
+    ).length;
+    return [{ challenge: c, count: unread.length, recentCount, recent: unread[0].person,
       at: unread[0].reply.at ?? 0 }];
   }).sort((a,b) => b.at - a.at || a.challenge.token.localeCompare(b.challenge.token));
-  return { waiting, replies };
+  const recentResponseCount = replies.reduce((n,r) => n+r.recentCount,0);
+  return { waiting, replies, recentResponseCount };
 }
 
 export type WeeklyRecap = {

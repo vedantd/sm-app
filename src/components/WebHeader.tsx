@@ -52,7 +52,7 @@ function SignedInLinks({ path }: { path: string }) {
             {tab.href === "/games" && <span aria-hidden>+ </span>}
             {tab.label}
             {count > 0 && (
-              <span className="nav-badge nav-badge-inline" aria-label={count + " new"}>
+              <span className="nav-badge nav-badge-inline" aria-label={count + (tab.href === "/responses" ? " unread moves" : " awaiting attention")}>
                 {count > 99 ? "99+" : count}
               </span>
             )}

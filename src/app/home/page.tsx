@@ -11,12 +11,12 @@ import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { UiIcon } from "@/components/UiIcon";
 import { PublicPositionCard } from "@/components/public-social/PositionCard";
-import { PositionThumbnail } from "@/components/social/PositionThumbnail";
+import { ResponseShortcut } from "@/components/ResponseShortcut";
 import { IncomingPositionCard } from "@/components/IncomingPositionCard";
 import { Button } from "@/components/Button";
 import { useApp } from "@/lib/store";
 import { v1Mode } from "@/lib/api/compat";
-import { homeActions, firstShareStep, responseReward } from "@/lib/home";
+import { homeActions, firstShareStep } from "@/lib/home";
 import { storeIntent } from "@/lib/share-intent";
 import { discoverPositions, type PublicPosition } from "@/lib/public-social";
 
@@ -25,17 +25,16 @@ export default function HomePage() {
   if(!v1Mode) return <PhoneShell><main className="flow"><Button href="/inbox">Open Inbox</Button></main></PhoneShell>;
   if(!app.user)return null; // the AppProvider owns sign-in continuation
   if(app.guest)return <PhoneShell><main className="flow"><h1 className="title">Your move.</h1><GuestClaim/><PuzzleShelf dailyOnly/><Button href="/discover" variant="secondary">Explore positions</Button><button className="text-sm font-bold underline" onClick={()=>void app.signOut()}>Sign out</button></main></PhoneShell>;
-  return <Home key={app.user.id} owner={app.user.id} handle={app.user.handle}/>;
+  return <Home key={app.user.id} owner={app.user.id}/>;
 }
 
-function Home({owner}:{owner:string;handle:string}) {
+function Home({owner}:{owner:string}) {
   const app=useApp();
   useEffect(()=>{storeIntent(undefined);},[owner]);
-  const {waiting,replies}=useMemo(()=>homeActions(app,app.sent),[app]);
-  const [expandedReplies,setExpandedReplies]=useState(false);
+  const {waiting,recentResponseCount}=useMemo(()=>homeActions(app,app.sent),[app]);
   const [following,setFollowing]=useState<PublicPosition[]>();
   const discussionCount=app.activity.filter(n=>!n.read&&n.thread&&(n.kind==="comment"||n.kind==="reaction")).length;
-  const quiet=!waiting.length&&!replies.length&&!discussionCount;
+  const quiet=!waiting.length&&!recentResponseCount&&!discussionCount;
   // A small public preview below your private actions. Same scoped public-feed
   // endpoint and cards as Discover; never fetch recipient details or solutions.
   useEffect(()=>{
@@ -75,17 +74,10 @@ function Home({owner}:{owner:string;handle:string}) {
       </header>
       <div className="personal-home-grid">
         <div className="home-primary">
-          {incoming}
-          {replies.length>0&&<section aria-label="New responses" className="home-section">
-            <div className="home-section-heading"><h2>New responses <span>{replies.reduce((n,r)=>n+r.count,0)}</span></h2>{replies.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedReplies} onClick={()=>setExpandedReplies(v=>!v)}>{expandedReplies?"Show less":"Show all"}</button>}</div>
-            <div className="home-action-list">{replies.slice(0,expandedReplies?replies.length:2).map(({challenge:c,count,recent})=><Link href={"/responses/"+c.token} className="home-action-card" key={c.token}>
-              <PositionThumbnail fen={c.fen} orientation={c.sideToMove}/>
-              <span className="home-action-text"><strong>{c.question}</strong><small>@{recent.handle}{count>1?" and "+(count-1)+" more":" played"}</small><small className="home-response-reward">{responseReward(c)}</small></span>
-              <span className="home-action-cta">Compare →</span>
-            </Link>)}</div>
-          </section>}
-          {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
           {linked ? <MomentRecommendations/> : <ConnectChess/>}
+          {incoming}
+          {recentResponseCount>0&&<ResponseShortcut count={recentResponseCount} recent/>}
+          {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} unread {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
           {next.kind==="resume"&&<section className="home-quiet home-resume" aria-label="Next step">
             <h2>{next.title}</h2><p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
