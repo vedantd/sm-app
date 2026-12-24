@@ -8,7 +8,7 @@ import { GuestClaim } from "@/components/GuestPlay";
 import { ConnectChess } from "@/components/ConnectChess";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
-import { WeeklyRecap } from "@/components/WeeklyRecap";
+import { UiIcon } from "@/components/UiIcon";
 import { PublicPositionCard } from "@/components/public-social/PositionCard";
 import { PositionThumbnail } from "@/components/social/PositionThumbnail";
 import { IncomingPositionCard } from "@/components/IncomingPositionCard";
@@ -27,11 +27,10 @@ export default function HomePage() {
   return <Home key={app.user.id} owner={app.user.id} handle={app.user.handle}/>;
 }
 
-function Home({owner,handle}:{owner:string;handle:string}) {
+function Home({owner}:{owner:string;handle:string}) {
   const app=useApp();
   useEffect(()=>{storeIntent(undefined);},[owner]);
   const {waiting,replies}=useMemo(()=>homeActions(app,app.sent),[app]);
-  const [expandedWaiting,setExpandedWaiting]=useState(false);
   const [expandedReplies,setExpandedReplies]=useState(false);
   const [following,setFollowing]=useState<PublicPosition[]>();
   const discussionCount=app.activity.filter(n=>!n.read&&n.thread&&(n.kind==="comment"||n.kind==="reaction")).length;
@@ -60,8 +59,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
   const pendingIds=new Set(waiting.map(d=>d.challenge));
   const followPositions=following?.filter(p=>!p.own&&!p.played&&!pendingIds.has(p.id)&&!app.deliveries.some(d=>d.challenge===p.id&&d.played)).slice(0,2);
   const incoming=waiting.length>0 && <section aria-label="Your turn" className="home-section">
-            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2>{waiting.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedWaiting} onClick={()=>setExpandedWaiting(v=>!v)}>{expandedWaiting?"Show less":"Show all"}</button>}</div>
-            <div className="home-action-list">{waiting.slice(0,expandedWaiting?waiting.length:2).map(d=>{
+            <div className="home-section-heading"><h2>Your turn <span>{waiting.length}</span></h2>{<Link href="/inbox">See all</Link>}</div>
+            <div className="home-action-list">{waiting.slice(0,2).map(d=>{
               const c=app.challenges.find(c=>c.token===d.share);
               return <IncomingPositionCard key={d.challenge} delivery={d} challenge={c}/>;
             })}</div>
@@ -71,10 +70,11 @@ function Home({owner,handle}:{owner:string;handle:string}) {
       <TabHeader />
       <header className="home-title-row">
         <h1 className="title">Your <em>move.</em></h1>
-        <Link href="/inbox" className="desktop-activity chip">Activity</Link>
+
       </header>
       <div className="personal-home-grid">
         <div className="home-primary">
+          {incoming}
           {replies.length>0&&<section aria-label="New responses" className="home-section">
             <div className="home-section-heading"><h2>New responses <span>{replies.reduce((n,r)=>n+r.count,0)}</span></h2>{replies.length>2&&<button className="text-sm font-bold underline" aria-expanded={expandedReplies} onClick={()=>setExpandedReplies(v=>!v)}>{expandedReplies?"Show less":"Show all"}</button>}</div>
             <div className="home-action-list">{replies.slice(0,expandedReplies?replies.length:2).map(({challenge:c,count,recent})=><Link href={"/responses/"+c.token} className="home-action-card" key={c.token}>
@@ -84,13 +84,11 @@ function Home({owner,handle}:{owner:string;handle:string}) {
             </Link>)}</div>
           </section>}
           {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} new {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
-          {!linked&&incoming}
           {linked ? <MomentRecommendations/> : <ConnectChess/>}
           {next.kind==="resume"&&<section className="home-quiet home-resume" aria-label="Next step">
             <h2>{next.title}</h2><p>{next.description}</p>
             <Link className="home-quiet-action" href={next.href}>{next.action} →</Link>
           </section>}
-          {linked&&incoming}
           {quiet && followPositions && followPositions.length>0&&<section className="home-section home-follow" aria-label="From players you follow">
             <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
@@ -104,8 +102,8 @@ function Home({owner,handle}:{owner:string;handle:string}) {
           </details>
         </div>
         <aside className="home-secondary">
-          <PuzzleShelf dailyOnly/>
-          <WeeklyRecap owner={owner} handle={handle} compact/>
+          {linked&&(!app.user?.chesscom||!app.user?.lichess)&&<Link href="/profile/edit" className="home-action-card"><span className="provider-mark" aria-hidden>{app.user?.chesscom?"♞":"♟"}</span><span className="home-action-text"><strong>Add {app.user?.chesscom?"Lichess":"Chess.com"}</strong><small>Find highlights across both accounts.</small></span><UiIcon name="chevron"/></Link>}
+          <Link href="/discover" className="home-action-card"><UiIcon name="play" width="24" height="24"/><span className="home-action-text"><strong>Discover positions</strong><small>Play the daily challenge or try a player’s position.</small></span><UiIcon name="chevron"/></Link>
         </aside>
       </div>
     </main>

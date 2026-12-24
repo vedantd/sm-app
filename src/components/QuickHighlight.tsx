@@ -20,6 +20,7 @@ import { readGame } from "@/lib/chess-utils";
 import { lineFrom } from "@/lib/engine";
 import { formatScore } from "@/lib/grading";
 import { useLiveEval } from "@/lib/use-live-eval";
+import { TacticMark } from "./TacticMark";
 import { UiIcon } from "./UiIcon";
 
 export function QuickHighlight({game,index}: {game:Game;index:number}) {
@@ -82,7 +83,7 @@ function ReadyHighlight({moment,draft}: {moment:RecommendedMoment;draft:Draft}) 
   return <Flow back="/home" wide>
     <section className="quick-highlight" aria-label="Share-ready highlight">
       <header className="quick-highlight-heading">
-        <h1 className="title">{selected===draft.plyIndex?presentation.label:"Your position"}<em>.</em></h1>
+        <div className="highlight-review-title">{selected===draft.plyIndex&&<TacticMark motif={moment.motif??(moment.tag==="foundMate"?"matingCombination":moment.tag==="sacrifice"?"sacrifice":undefined)}/>}<h1 className="title">{selected===draft.plyIndex?presentation.label:"Your position"}<em>.</em></h1></div>
         <p className="sub">vs {moment.opponent} · Move {chosen.number} · {chosen.san}</p>
       </header>
       <div className="highlight-review" aria-label="Review game">

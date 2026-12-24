@@ -1,6 +1,7 @@
 "use client";
 
 import { v1Mode } from "@/lib/api/compat";
+import { incomingPositions } from "@/lib/home";
 import { useApp } from "@/lib/store";
 import { inboxUnread, responsesUnread } from "@/lib/conversations";
 import Link from "next/link";
@@ -41,7 +42,7 @@ export function activeTab(path: string, ownHandle?: string): Href | undefined {
 export function useNavBadges(): Partial<Record<Href, number>> {
   const { activity, sent, requests, deliveries } = useApp();
   return {
-    "/home": new Set(deliveries.filter(d=>!d.owner&&!d.played&&d.available).map(d=>d.challenge)).size + activity.filter(a=>!a.read && a.thread && (a.kind==="comment"||a.kind==="reaction")).length,
+    "/home": incomingPositions(deliveries).waiting.length,
     "/inbox": inboxUnread(activity),
     "/responses": responsesUnread(sent),
     "/people": requests.filter(
@@ -50,7 +51,7 @@ export function useNavBadges(): Partial<Record<Href, number>> {
   };
 }
 const badgeLabel: Partial<Record<Href, string>> = {
-  "/home": "pending challenges or updates",
+  "/home": "positions to play",
   "/inbox": "unread",
   "/responses": "new moves",
   "/people": "friend requests",

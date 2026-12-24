@@ -7,19 +7,16 @@ import { BottomNav } from "./BottomNav";
 import { IncomingPositionCard } from "./IncomingPositionCard";
 import { ChatAvatar } from "./social/ChatAvatar";
 import { Button } from "./Button";
+import { incomingPositions, homeActions } from "@/lib/home";
+import { PositionThumbnail } from "./social/PositionThumbnail";
+import { PushPrompt } from "./PushPrompt";
 import type { DeliveryView } from "@/lib/social-types";
 
 export function ChallengeActivity(){
   const app=useApp();
   const {act, deliveries, challenges, threads, activity, players}=app;
-  const unique=new Map<string,DeliveryView>();
-  for(const d of [...deliveries].sort((a,b)=>b.at-a.at)){
-    if(d.owner||(!d.played&&!d.available))continue;
-    const prior=unique.get(d.challenge);
-    if(!prior||(!prior.played&&d.played))unique.set(d.challenge,d);
-  }
-  const waiting=[...unique.values()].filter(d=>!d.played);
-  const played=[...unique.values()].filter(d=>d.played);
+  const {waiting,played}=incomingPositions(deliveries);
+  const {replies}=homeActions(app,app.sent);
   const updates=activity.filter(n=>n.thread&&(n.kind==="comment"||n.kind==="reaction")).flatMap(n=>{
     const t=threads.find(t=>t.id===n.thread);
     if(!t)return [];
@@ -32,11 +29,16 @@ export function ChallengeActivity(){
   };
   return <PhoneShell className="wide"><main className="flow dashboard">
     <TabHeader/>
-    <header><Link href="/home" className="results-back">← Home</Link><h1 className="title">Activity.</h1><p className="sub">Your received challenges and position replies.</p></header>
+    <header><Link href="/home" className="results-back">← Home</Link><h1 className="title">Activity.</h1><p className="sub">Positions to play and updates from your friends.</p></header>
     <section className="home-section social-span" aria-label="To play">
       <h2 className="section-title">To play {waiting.length>0&&<span className="pill">{waiting.length}</span>}</h2>
       {waiting.length? <div className="home-action-list">{waiting.map(card)}</div> : <p className="sub">You’re caught up.</p>}
     </section>
+    {replies.length>0&&<section className="home-section social-span" aria-label="New responses">
+      <h2 className="section-title">New responses</h2>
+      <div className="home-action-list">{replies.map(({challenge:c,count,recent})=><Link className="home-action-card" key={c.token} href={"/responses/"+c.token}><PositionThumbnail fen={c.fen} orientation={c.sideToMove}/><span className="home-action-text"><strong>{c.question}</strong><small>@{recent.handle}{count>1?" and "+(count-1)+" more":" played"}</small></span><span className="home-action-cta">Compare</span></Link>)}</div>
+    </section>}
+    {(waiting.length>0||played.length>0||replies.length>0)&&<PushPrompt context="inbox"/>}
     {updates.length>0&&<section className="home-section social-span" aria-label="Discussion updates">
       <h2 className="section-title">Position replies</h2>
       <div className="home-action-list">{updates.map(({n,t,to})=><Link className="home-action-card" href={to} key={n.id}

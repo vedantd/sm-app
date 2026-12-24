@@ -15,7 +15,8 @@ export type RecommendedMoment = Suggestion & {
   historical?: boolean;
   outcome?: "win" | "draw";
 };
-export type RecommendationResult = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: ScanProgress; discovery?: DiscoveryProgress; games?: Game[] };
+export type ProviderProgress = {provider:"chesscom"|"lichess";imported:number;checked:number;recentTotal:number;recentChecked:number;status:"waiting"|"checking"|"ready"|"retrying"};
+export type RecommendationResult = { ready: boolean; moments: RecommendedMoment[]; scanProgress?: ScanProgress; discovery?: DiscoveryProgress; games?: Game[]; providers?: ProviderProgress[] };
 type Snapshot = { result?: RecommendationResult; unavailable:boolean; revision:number };
 type Listener = () => void;
 

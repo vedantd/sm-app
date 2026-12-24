@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { UiIcon } from "./UiIcon";
 import { useApp } from "@/lib/store";
 import {
   enablePush,
@@ -24,7 +25,7 @@ function Card({
   children,
   actions,
 }: {
-  icon: string;
+  icon: "bell"|"check";
   title: string;
   children: React.ReactNode;
   actions: React.ReactNode;
@@ -32,7 +33,7 @@ function Card({
   return (
     <aside className="push-card" aria-label="Notifications">
       <span className="push-card-icon" aria-hidden>
-        {icon}
+        <UiIcon name={icon} width="24" height="24"/>
       </span>
       <div className="push-card-body">
         <strong>{title}</strong>
@@ -81,7 +82,7 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
   const elsewhere = pushDevices.map((d) => d.label);
   if (state === "enabled")
     return (
-      <Card icon="✅" title={"Notifications are on for this " + ctx.device} actions={null}>
+      <Card icon="check" title={"Notifications are on for this " + ctx.device} actions={null}>
         <p>We just sent a test notification. Other devices are set up separately.</p>
       </Card>
     );
@@ -91,7 +92,7 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
     );
     if (appOn)
       return (
-        <Card icon="📲" title={"You’re set on your " + ctx.device + " app"} actions={later}>
+        <Card icon="bell" title={"You’re set on your " + ctx.device + " app"} actions={later}>
           <p>
             Notifications are on in the SameMove Home Screen app. Open SameMove
             from your Home Screen to get them.
@@ -99,7 +100,7 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
         </Card>
       );
     return (
-      <Card icon="🔔" title={"Get move alerts on your " + ctx.device} actions={later}>
+      <Card icon="bell" title={"Get move alerts on your " + ctx.device} actions={later}>
         <p>
           {ctx.device}s only allow notifications from apps on the Home Screen.{" "}
           {installSteps(ctx)} Then open SameMove from the new icon and sign in
@@ -110,13 +111,13 @@ export function PushPrompt({ context }: { context: keyof typeof copy }) {
   }
   if (state === "denied")
     return (
-      <Card icon="🔕" title={"Notifications are blocked on this " + ctx.device} actions={later}>
+      <Card icon="bell" title={"Notifications are blocked on this " + ctx.device} actions={later}>
         <p>{blockedHelp(ctx)}</p>
       </Card>
     );
   return (
     <Card
-      icon="🔔"
+      icon="bell"
       title={"Turn on notifications for this " + ctx.device}
       actions={
         <>

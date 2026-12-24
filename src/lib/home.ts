@@ -1,4 +1,4 @@
-import { buildConversations, waitingPositions } from "./conversations";
+
 import { positionResults } from "./position-results";
 import { unavailable } from "./challenges";
 import type { ChallengeView, SocialView } from "./social-types";
@@ -6,7 +6,7 @@ import type { ChallengeView, SocialView } from "./social-types";
 /** The home digest is only a projection of existing viewer-scoped data.
  * Never derive a score or expose a solution for a pending challenge. */
 export function homeActions(view: SocialView, sent: ChallengeView[]) {
-  const waiting = waitingPositions(buildConversations(view));
+  const waiting = incomingPositions(view.deliveries).waiting;
   const replies = sent.flatMap(c => {
     const unread = positionResults(c).responses.filter(r => !r.reply.read);
     if (!unread.length) return [];
@@ -49,4 +49,18 @@ export function responseReward(c: ChallengeView) {
   if(!n)return "Waiting for responses";
   if(n===1)return matched ? "Same move as you!" : "They found a different idea";
   return n+" played · "+(matched===n?"Everyone matched your move":matched===0?"No one matched your move":matched+" matched your move");
+}
+
+/** All viewer-scoped deliveries, even when no legacy conversation exists.
+ * Public discovery cards are not deliveries. A played attempt wins over duplicate
+ * destinations; a revoked invitation cannot inflate the action count. */
+export function incomingPositions(deliveries: SocialView["deliveries"]) {
+  const unique=new Map<string,SocialView["deliveries"][number]>();
+  for(const d of [...deliveries].sort((a,b)=>b.at-a.at)){
+    if(d.owner||d.dismissed||(!d.played&&(!d.available||d.audience==="Public link")))continue;
+    const prior=unique.get(d.challenge);
+    if(!prior||(!prior.played&&d.played))unique.set(d.challenge,d);
+  }
+  const entries=[...unique.values()];
+  return {waiting:entries.filter(d=>!d.played),played:entries.filter(d=>d.played)};
 }

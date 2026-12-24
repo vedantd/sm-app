@@ -5,7 +5,7 @@ import Image from "next/image";
 import { boardSvg } from "@/lib/board-svg";
 import { puzzleShelf, type PuzzleShelf as Shelf, type Puzzle } from "@/lib/community-puzzles";
 import { useApp } from "@/lib/store";
-import { DailyHabit } from "./DailyHabit";
+
 
 function Card({ puzzle, daily }: {puzzle: Puzzle; daily: boolean}) {
   const side=puzzle.sideToMove === "w" ? "White" : "Black";
@@ -37,7 +37,7 @@ export function PuzzleShelf({ dailyOnly = false }: {dailyOnly?: boolean}) {
   return <section className="home-section puzzle-shelf" aria-label="Community puzzles">
     <div className="home-section-heading"><h2>{activeDaily ? "Today's challenge" : "Position archive"}</h2>{dailyOnly && <Link href="/discover">Discover →</Link>}</div>
     <div className="home-action-list">{shelf.items.slice(0, dailyOnly ? 1 : 3).map((p,i) => <Card key={p.id} puzzle={p} daily={activeDaily&&i===0}/>)}</div>
-    {activeDaily&&user&&shelf.habit&&<DailyHabit habit={shelf.habit}/>}
+
     {!dailyOnly && <p className="sub">From real Lichess games. One move, then compare with SameMove players.</p>}
   </section>;
 }

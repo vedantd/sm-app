@@ -62,17 +62,40 @@ def ranked_candidates(games, published, version):
     return sorted(candidates, key=lambda pair: -pair[1]["impact"])
 
 
+def recent_games(games):
+    """Reserve up to 20 recent games per linked provider, in recency order."""
+    counts = {}
+    selected = []
+    for game in games:
+        count = counts.get(game.provider, 0)
+        if count < RECENT_GAMES:
+            selected.append(game)
+            counts[game.provider] = count + 1
+    return selected
+
+
+def scan_order(games):
+    """Only scheduling is provider-fair; recommendation ranking stays chronological."""
+    recent = recent_games(games)
+    ids = {g.id for g in recent}
+    return recent + [g for g in games if g.id not in ids]
+
+
 def plan_window(games, published, version, *, exhausted, history_enabled, limit):
     """Find the next incomplete window; completion includes scanned empty games.
 
     Only expand urgently until three genuinely qualifying games exist, or 100
     games have been tried. History is always low priority, not a quota.
     """
-    for target in range(RECENT_GAMES, ADAPTIVE_LIMIT + 1, RECENT_GAMES):
+    games = scan_order(games)
+    recent_target = max(RECENT_GAMES, len(recent_games(games)))
+    targets = [recent_target] + [n for n in range(RECENT_GAMES, ADAPTIVE_LIMIT + 1, RECENT_GAMES)
+                                 if n > recent_target]
+    for target in targets:
         window = games[:target]
         if (len(window) < target and not exhausted) or any(not checked(g, version) for g in window):
-            return Window("recent" if target == RECENT_GAMES else "adaptive",
-                          min(len(window), target) if exhausted else target, 0 if target == RECENT_GAMES else 1)
+            return Window("recent" if target == recent_target else "adaptive",
+                          min(len(window), target) if exhausted else target, 0 if target == recent_target else 1)
         if sum(bool(available(g, published)) for g in window) >= ADAPTIVE_GOAL or exhausted and len(window) < target:
             break
     if history_enabled:
