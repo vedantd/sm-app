@@ -13,6 +13,16 @@ async function openLanding(page: Page) {
       }
       return animate.call(this,frames,options);
     };
+    // Record the short automatic lock-in phases even on a busy CI runner.
+    const observer=new MutationObserver(()=>{
+      const phase=document.querySelector("#try-position")?.getAttribute("data-demo-phase");
+      if(!phase)return;
+      const phases=JSON.parse(document.documentElement.dataset.heroPhases||"[]") as string[];
+      if(phases.at(-1)!==phase) {
+        document.documentElement.dataset.heroPhases=JSON.stringify([...phases,phase]);
+      }
+    });
+    observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:["data-demo-phase"]});
   });
   await page.route("**/api/v1/**", route=>route.fulfill({json:{...emptyView,user:null,workspace:{games:[],draft:null,revision:0}}}));
   await page.goto("/");
@@ -20,35 +30,41 @@ async function openLanding(page: Page) {
 }
 
 for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
-  test(`landing: automatic Gold Coins replay and playable demo at ${viewport.width}px`, async ({page})=>{
+  test(`landing: floating board, automatic queen move and lock-in at ${viewport.width}px`, async ({page})=>{
     await page.setViewportSize(viewport);
     await page.emulateMedia({reducedMotion:"no-preference"});
     const board=await openLanding(page);
     await expect(page.getByRole("link",{name:"Sign in",exact:true})).toHaveCount(1);
     await expect(board.locator("button[data-square]").first()).toHaveAttribute("data-square","h1");
+    await expect(board.locator(".hero-rook")).toBeVisible();
+    await expect(board).not.toHaveClass(/hero-game-card/);
+    await expect(board.locator(".hero-game-card,.hero-game-head")).toHaveCount(0);
+    await expect(board.getByRole("heading",{name:"The Gold Coins Game"})).toHaveCount(0);
 
-    // No click is necessary: only the historic queen glides and the payoff appears.
+    // The Easter egg performs the same pick, lock-in and reveal as an actual attempt.
     await expect(board).toHaveAttribute("data-demo-phase","shown");
     await expect(board.getByRole("button",{name:"g3",exact:true})).toHaveAccessibleDescription("Black queen");
     await expect(board.getByRole("button",{name:"c3",exact:true})).toHaveAccessibleDescription("Empty");
     await expect(board.locator(".hero-board-wrap")).toHaveAttribute("data-payoff","true");
-    await expect(board.getByText("Queen sacrifice. Three ways to take it. All lose.")).toBeVisible();
+    await expect(board.getByRole("heading",{name:"Same move!"})).toBeVisible();
+    await expect(board.locator(".hero-tag")).toHaveText("Qg3!!");
     await expect(page.locator("html")).toHaveAttribute("data-hero-slides",JSON.stringify([{square:"g3",duration:440}]));
+    await expect(page.locator("html")).toHaveAttribute("data-hero-phases",JSON.stringify(["preview","moving","selected","locking","shown"]));
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
-    await page.screenshot({path:test.info().outputPath(`gold-coins-${viewport.width}.png`)});
+    await page.screenshot({path:test.info().outputPath(`gold-coins-easter-egg-${viewport.width}.png`)});
 
     await board.getByRole("button",{name:"Replay move"}).click();
     await expect(board.getByRole("button",{name:"c3",exact:true})).toHaveAccessibleDescription("Black queen");
     await expect(board).toHaveAttribute("data-demo-phase","shown");
     await expect(page.locator("html")).toHaveAttribute("data-hero-slides",JSON.stringify([{square:"g3",duration:440},{square:"g3",duration:440}]));
 
-    // Enter try mode while another replay is queued. It must never steal a move.
+    // A visitor's explicit choice always wins over the automatic replay.
     await board.getByRole("button",{name:"Replay move"}).click();
-    await board.getByRole("button",{name:"Try it yourself"}).click();
+    await page.getByRole("button",{name:"Try a position",exact:true}).click();
     await expect(board).toHaveAttribute("data-demo-phase","try");
     await expect(board.getByRole("button",{name:"c3",exact:true})).toHaveAccessibleDescription("Black queen");
     await expect(board.getByRole("button",{name:"c5",exact:true})).toHaveAccessibleDescription("White rook");
-    await page.waitForTimeout(1300);
+    await page.waitForTimeout(2600);
     await expect(board).toHaveAttribute("data-demo-phase","try");
     await expect(board.getByRole("button",{name:"c3",exact:true})).toHaveAccessibleDescription("Black queen");
 
@@ -56,7 +72,6 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await board.getByRole("button",{name:"g3",exact:true}).click();
     await board.getByRole("button",{name:"Lock in Qg3"}).click();
     await expect(board.getByRole("heading",{name:"Same move!"})).toBeVisible();
-    await expect(board.getByText(/Frank Marshall played 23…Qg3/)).toBeVisible();
     await expect(board.locator(".hero-board-wrap")).toHaveAttribute("data-payoff","true");
     await board.getByRole("button",{name:"Try again"}).click();
     await expect(board.getByRole("button",{name:"c3",exact:true})).toHaveAccessibleDescription("Black queen");
@@ -75,7 +90,6 @@ test("landing: reduced motion shows the historic move without a glide",async({pa
   await expect(board).toHaveAttribute("data-demo-phase","shown");
   await expect(board.getByRole("button",{name:"g3",exact:true})).toHaveAccessibleDescription("Black queen");
   expect(await page.locator("html").getAttribute("data-hero-slides")).toBeNull();
-  // The secondary hero action also resets to an interactive, unspoiled position.
   await page.getByRole("button",{name:"Try a position",exact:true}).click();
   await expect(board).toHaveAttribute("data-demo-phase","try");
   await expect(board.getByRole("button",{name:"c3",exact:true})).toBeEnabled();

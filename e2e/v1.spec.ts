@@ -1105,7 +1105,7 @@ test("phase 3: playable landing, automatic unlisted link and nickname-only revea
     const a=await ctx.newPage(), p=await guest.newPage();
     await p.goto(origin+"/");
     const sample=p.getByRole("group",{name:"Try a sample position"});
-    await sample.getByRole("button",{name:"Try it yourself"}).click();
+    await p.getByRole("button",{name:"Try a position",exact:true}).click();
     await sample.getByRole("button",{name:"c3",exact:true}).click();
     await sample.getByRole("button",{name:"g3",exact:true}).click();
     await sample.getByRole("button",{name:/Lock in Qg3/}).click();
