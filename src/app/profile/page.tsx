@@ -1,4 +1,5 @@
 "use client";
+import { ProviderIcon } from "@/components/ProviderIcon";
 import Link from "next/link";
 import { BottomNav } from "@/components/BottomNav";
 import { Logo } from "@/components/Logo";
@@ -50,7 +51,7 @@ function AccountDetails(){
         {(["chesscom", "lichess"] as const).map(p=>{
           const progress=result?.providers?.find(x=>x.provider===p);
           return <div key={p} className="account-row provider-account">
-          <span className={"provider-mark "+p} aria-hidden>{p==="chesscom"?"♟":"♞"}</span>
+          <span className={"provider-mark "+p} aria-hidden><ProviderIcon provider={p}/></span>
           <div className="min-w-0 flex-1"><strong>{providerName[p]}</strong><small>{user?.[p] ? "@"+user[p] : "Not added"}</small>
           {user?.[p]&&<small className="provider-progress">{progress?.status==="retrying"?"Retrying automatically":progress?.status==="waiting"?"Fetching games":progress?.status==="checking"?progress.recentChecked+" of "+progress.recentTotal+" recent games checked":progress?.status==="ready"?progress.checked+" games checked":"Connected"}</small>}</div>
           <Link className="chip" href={user?.[p] ? "/create/import?source="+p : "/profile/edit"}>{user?.[p]?"Import games":"Add"}</Link>

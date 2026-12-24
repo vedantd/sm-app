@@ -199,6 +199,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
   const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
   await expect(gallery.getByText(/^vs older_opponent · /)).toBeVisible();
+  await expect(gallery.locator("img.provider-icon")).toHaveAttribute("src","/providers/chesscom.svg");
   await expect(gallery.locator(".highlight-card-board")).toHaveCount(1);
   await expect(gallery.locator(".moment-discovery-share svg")).toBeVisible();
 });
@@ -357,6 +358,12 @@ test("both connected providers have independent selection and source filters",as
   });
   await page.goto("/games");
   const provider=page.getByLabel("Import provider");
+  for(const [name,asset] of [["Chess.com","chesscom"],["Lichess","lichess"]]){
+    const icon=provider.getByRole("button",{name:new RegExp(name)}).locator("img.provider-icon");
+    await expect(icon).toHaveAttribute("src",`/providers/${asset}.svg`);
+    await expect(icon).toHaveAttribute("alt","");
+    await expect.poll(()=>icon.evaluate(el=>(el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
   await provider.getByRole("button",{name:/Lichess/}).click();
   await expect(page.getByText("from @other_handle")).toBeVisible();
   await provider.getByRole("button",{name:/Chess.com/}).click();

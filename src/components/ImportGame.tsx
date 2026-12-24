@@ -1,4 +1,5 @@
 "use client";
+import { ProviderIcon } from "@/components/ProviderIcon";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { v1Mode, importV1 } from "@/lib/api/compat";
@@ -125,7 +126,7 @@ export function ImportGame({ initial = "chesscom", returnHref="/games" }: { init
             disabled={busy || (v1Mode && !!found)}
             onClick={() => switchTab(s)}
           >
-            {sourceName[s]}
+            <ProviderIcon provider={s}/>{sourceName[s]}
           </button>
         ))}
       </div>

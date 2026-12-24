@@ -1,4 +1,5 @@
 "use client";
+import { ProviderIcon } from "@/components/ProviderIcon";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
@@ -92,7 +93,7 @@ export default function EditProfile() {
             {(["chesscom", "lichess"] as const).map((p) => (
               <div key={p} className="space-y-2">
                 <label className="block">
-                  <span className="eyebrow">{providerName[p]} username</span>
+                  <span className="eyebrow"><ProviderIcon provider={p}/>{providerName[p]} username</span>
                   <input
                     className="field"
                     value={names[p]}

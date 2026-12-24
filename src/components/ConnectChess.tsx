@@ -1,5 +1,6 @@
 "use client";
 
+import { ProviderIcon } from "@/components/ProviderIcon";
 import Link from "next/link";
 import {useRef,useState} from "react";
 import {useApp} from "@/lib/store";
@@ -28,8 +29,8 @@ export function ConnectChess() {
       finally{working.current=false;setBusy(false);}
     }}>
       <div className="question-format" aria-label="Chess provider">
-        <button type="button" aria-pressed={provider==="chesscom"} disabled={busy} onClick={()=>setProvider("chesscom")}>Chess.com</button>
-        <button type="button" aria-pressed={provider==="lichess"} disabled={busy} onClick={()=>setProvider("lichess")}>Lichess</button>
+        <button type="button" aria-pressed={provider==="chesscom"} disabled={busy} onClick={()=>setProvider("chesscom")}><ProviderIcon provider="chesscom"/>Chess.com</button>
+        <button type="button" aria-pressed={provider==="lichess"} disabled={busy} onClick={()=>setProvider("lichess")}><ProviderIcon provider="lichess"/>Lichess</button>
       </div>
       <label className="block"><span className="eyebrow">{provider==="chesscom"?"Chess.com":"Lichess"} username</span>
         <input className="field" value={name} onChange={e=>{setName(e.target.value);setError("");}} placeholder="Your chess username" maxLength={31} autoCapitalize="none" spellCheck={false} disabled={busy}/>
