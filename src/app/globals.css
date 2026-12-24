@@ -1505,6 +1505,10 @@ button.results-search { margin:0; width:min(100%,290px); }
 .highlight-card-link:hover .moment-discovery-share { background:#c9f365; }
 .highlight-card-dismiss { position:absolute; top:2px; right:2px; display:grid; place-items:center; width:44px; height:44px; border-radius:50%; font-weight:700; font-size:21px; }
 .highlight-card-dismiss:hover:not(:disabled) { background:#e3f2b8; }
+.moment-discovery .highlight-card { border:2px solid var(--ink); background:var(--lime); box-shadow:3px 3px 0 var(--ink); }
+.moment-discovery .highlight-card-meta { color:#2f3a12; }
+.moment-discovery .highlight-card-link:hover .moment-discovery-share,
+.moment-discovery .highlight-card-dismiss:hover:not(:disabled) { background:#fffcf3; }
 .highlight-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:10px; }
 .highlight-gallery .highlight-card-info strong { font-size:17px; }
 @media(max-width:360px) { .highlight-card { padding:9px; } .highlight-card-link { gap:8px; } .highlight-card-info { padding-right:0; } }
