@@ -24,6 +24,11 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await page.addInitScript(()=>{
       const animate=Element.prototype.animate;
       Element.prototype.animate=function(frames,options){
+        if(this.hasAttribute("data-board-piece") && this.closest(".highlight-review-board")){
+          const moves=JSON.parse(document.documentElement.dataset.reviewMotion || "[]");
+          moves.push(this.parentElement?.getAttribute("data-square"));
+          document.documentElement.dataset.reviewMotion=JSON.stringify(moves);
+        }
         if(this.hasAttribute("data-board-piece") && this.closest(".highlight-preview")){
           const moves=JSON.parse(document.documentElement.dataset.highlightMotion || "[]");
           moves.push(this.parentElement?.getAttribute("data-square"));
@@ -82,6 +87,18 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
     await expect(quick.getByRole("link",{name:"Choose another move"})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index}`);
     const review=quick.locator(".highlight-review-board");
+    // Opening a highlight auto-plays the actual move, without shifting the
+    // selected challenge or fading the read-only board's squares.
+    await expect(review).toHaveAttribute("data-ply",String(highlight.index+1));
+    await expect(review.locator('[data-square="e8"] [data-board-piece]')).toHaveCount(0);
+    await expect(review.locator('[data-square="e5"]')).toHaveCSS("opacity","1");
+    await expect(review.locator('[data-square="a1"]')).toHaveCSS("opacity","1");
+    await expect(review.locator('[data-square="e5"]')).toBeDisabled();
+    await expect.poll(()=>page.evaluate(()=>JSON.parse(document.documentElement.dataset.reviewMotion || "[]")))
+      .toEqual(viewport.width===390 ? [] : ["e5"]);
+    await expect(quick.locator(".highlight-selection strong")).toContainText(/Before .*Rxe5/);
+    await expect(quick.getByText("Your opponent’s turn. Choose one of your own moves.")).toHaveCount(0);
+    await quick.getByRole("button",{name:"Before",exact:true}).click();
     await expect(review).toHaveAttribute("data-ply",String(highlight.index));
     await expect(review.locator('[data-square="e8"] [data-board-piece]')).toHaveCount(1);
     await quick.getByRole("button",{name:/Replay Rxe5/}).click();
@@ -96,9 +113,11 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(quick.getByRole("link",{name:"Choose another move"})).toHaveAttribute("href",`/create/moment/${game.id}?ply=${highlight.index-2}`);
     await quick.getByRole("button",{name:"Engine off"}).click();
     await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
-    await quick.getByRole("button",{name:"Engine on"}).click();
     await quick.getByRole("button",{name:"Restore original highlight"}).click();
     await expect(review).toHaveAttribute("data-ply",String(highlight.index));
+    await expect(quick.getByRole("button",{name:"Engine on"})).toBeVisible();
+    await expect(quick.getByRole("button",{name:"Challenge friends"})).toBeEnabled();
+    await quick.getByRole("button",{name:"Engine on"}).click();
     await expect(quick.getByRole("heading",{name:"Exchange sacrifice."})).toBeVisible();
 
     await expect(page).toHaveURL(new RegExp("ply="+highlight.index));
@@ -116,6 +135,40 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("highlight review shares an explicitly changed position even while replaying with the engine on",async({page})=>{
+  const chosen=highlight.index-2;
+  await page.setViewportSize({width:390,height:844});
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
+      workspace:{games:[game],draft:null,revision:0},features:{engineChallenges:true}}});
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:true,moments:[highlight]}});
+    if(url.pathname.endsWith("/draft")&&route.request().method()==="PUT")return route.fulfill({json:{revision:1}});
+    if(url.pathname.endsWith("/challenges")&&route.request().method()==="POST")return route.fulfill({json:{id:"fixture-challenge"}});
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto(`/create/moment/${game.id}?ply=${highlight.index}&highlight=1`);
+  const quick=page.getByRole("region",{name:"Share-ready highlight"});
+  const review=quick.locator(".highlight-review-board");
+  await expect(review).toHaveAttribute("data-ply",String(highlight.index+1));
+  await quick.getByRole("button",{name:"Before",exact:true}).click();
+  await quick.getByRole("button",{name:"Previous move"}).click();
+  await quick.getByRole("button",{name:"Previous move"}).click();
+  await expect(review).toHaveAttribute("data-ply",String(chosen));
+  await quick.getByRole("button",{name:"Use this position"}).click();
+  await quick.getByRole("button",{name:"Engine off"}).click();
+  await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+  await quick.getByRole("button",{name:/^Replay /}).click();
+  await expect(review).toHaveAttribute("data-ply",String(chosen+1));
+  const save=page.waitForRequest(r=>r.url().endsWith("/api/v1/draft")&&r.method()==="PUT");
+  const publish=page.waitForRequest(r=>r.url().endsWith("/api/v1/challenges")&&r.method()==="POST");
+  await quick.getByRole("button",{name:"Challenge friends"}).click();
+  expect((await save).postDataJSON()).toMatchObject({gameId:game.id,plyIndex:chosen,question:"What would you play?"});
+  expect((await publish).postDataJSON()).toMatchObject({gameId:game.id,plyIndex:chosen,question:"What would you play?",draftRevision:1});
+  await expect(page).toHaveURL(/\/create\/share\?token=fixture-challenge$/);
+});
 
 test("adaptive discovery surfaces older confirmed games beyond the first library page",async({page})=>{
   const old={...game,id:"00000000-0000-4000-8000-000000000099",white:"older_opponent",finishedAt:1700000000000};
