@@ -204,7 +204,8 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     const responses=a.getByRole("region",{name:"New responses"});
     await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
     await expect(a.getByRole("region",{name:"Community puzzles"})).toBeVisible();
-    await expect(a.getByRole("region",{name:"Your highlights"})).toHaveCount(0);
+    await expect(a.getByRole("region",{name:"Your highlights",exact:true})).toHaveCount(0);
+    await expect(a.getByRole("region",{name:"Find your highlights",exact:true})).toBeVisible();
     const recap=a.getByRole("region",{name:"Your weekly recap"});
     await expect(recap.getByText("Moves received")).toBeHidden();
     await recap.getByRole("button",{name:/View recap/}).click();
