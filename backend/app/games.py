@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import actor, now
 from .chess_logic import parse_game, position
 from .moment_clock import replay_clock_boosts, enrich_clock_source
+from .moment_discovery import RECENT_SYNC_INTERVAL
+from .moment_engine import VERSION as MOMENT_VERSION
 from .db import database
 from .errors import fail
 from .line_engine import intended_moves, require_engine
@@ -103,8 +105,19 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
         handle = await db.get(ChessHandle, (uid, body.provider))
         if handle and handle.username != body.username:
             fail(409, "CHESS_USERNAME_CHANGED")
-        if body.saveShortcut and rows and not handle:
-            db.add(ChessHandle(user_id=uid, provider=body.provider, username=body.username))
+        recent_page = body.mode == "player" and body.before is None and body.month is None
+        # A successful recent archive lookup verifies the account even if it
+        # has no completed standard games. Seed discovery from the page we
+        # already fetched instead of waiting for (or duplicating) a worker fetch.
+        if body.saveShortcut and (rows or recent_page) and not handle:
+            handle = ChessHandle(user_id=uid, provider=body.provider, username=body.username)
+            db.add(handle)
+            if recent_page:
+                handle.moment_sync_version = MOMENT_VERSION
+                handle.moment_sync_after = now()
+                handle.moment_fetch_after = now() + RECENT_SYNC_INTERVAL
+                handle.moment_archive_before = next_before
+                handle.moment_archive_done = next_before is None
     results = []
     for row in rows:
         predicate = (Game.provider == body.provider) & (Game.external_key == row["external_key"]) if row["external_key"] else (
@@ -120,7 +133,7 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
             await db.flush()
         results.append(game_view(game, detail=True))
     await db.commit()
-    return {"games": results, "checkedMonths": checked, "nextBefore": next_before}
+    return {"games": results, "checkedMonths": checked, "nextBefore": next_before, "linked": handle is not None}
 
 
 @router.get("/games")

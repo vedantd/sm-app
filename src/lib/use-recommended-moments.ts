@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { v1Mode, v1Request } from "./api/compat";
+import { ApiError, v1Mode, v1Request } from "./api/compat";
 import { momentRecommendationCache as cache, type RecommendationResult, type RecommendedMoment } from "./moment-recommendation-cache";
 export type { RecommendedMoment } from "./moment-recommendation-cache";
 
@@ -13,32 +13,57 @@ export function useRecommendedMoments(owner?: string, gameId?: string, scope: "h
   useEffect(() => {
     if (!v1Mode || !owner) return;
     let active = true, pending=false;
+    const started=Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
+    let retryAt=0;
+    const schedule=(delay:number)=>{
+      clearTimeout(timer);
+      if(active)timer=setTimeout(()=>void load(),delay);
+    };
     const load = async () => {
-      if (!active || document.visibilityState === "hidden") return;
+      if (!active) return;
+      if (document.hidden) { schedule(30_000); return; }
       if (controller) {pending=true;return;}
+      if(Date.now()<retryAt){schedule(retryAt-Date.now());return;}
+      clearTimeout(timer);
       controller = new AbortController();
       const request=cache.begin(owner,key);
+      let delay=30_000;
       try {
         const result = await v1Request<RecommendationResult>("/moments" + (gameId ? "?gameId=" + encodeURIComponent(gameId) : scope === "history" ? "?scope=history" : ""), "GET", undefined, undefined, controller.signal);
         if (active) cache.commit(owner,key,request,result);
-      } catch {
-        // Preserve manual picking and distinguish an outage from an empty scan.
+        // A new user's first highlight should appear while they're still on
+        // Home, not on the next 30-second tick or only after changing tabs.
+        const phase=result.discovery?.phase;
+        const firstPending=!result.moments.length&&(phase
+          ? ["waiting","recent","adaptive"].includes(phase)
+          : !result.scanProgress?.total || result.scanProgress.scanned<result.scanProgress.total);
+        if(!gameId && scope==="home" && firstPending)
+          delay=Date.now()-started<120_000?4_000:15_000;
+      } catch(e) {
         if (active) cache.fail(owner,key,request);
+        if(e instanceof ApiError && e.retryAfter){
+          delay=Math.max(delay,e.retryAfter*1000);
+          retryAt=Date.now()+delay;
+        }
       } finally {
         controller = undefined;
         if (active && pending) {pending=false;void load();}
+        else if(active)schedule(delay);
       }
     };
     void load();
     const invalidate=cache.onInvalidate(owner,load);
-    const timer = window.setInterval(load,30_000);
-    window.addEventListener("focus",load);
+    const visible=()=>{if(!document.hidden)void load();};
+    window.addEventListener("focus",visible);
+    document.addEventListener("visibilitychange",visible);
     return () => {
       active = false;
       controller?.abort();
-      window.clearInterval(timer);
-      window.removeEventListener("focus",load);
+      clearTimeout(timer);
+      window.removeEventListener("focus",visible);
+      document.removeEventListener("visibilitychange",visible);
       invalidate();
     };
   }, [owner,key,gameId,scope]);
@@ -48,5 +73,5 @@ export function useRecommendedMoments(owner?: string, gameId?: string, scope: "h
     cache.consume(owner,moment.gameId,moment.index);
   }
   return { result:snapshot?.result, unavailable:snapshot?.unavailable ?? false,
-    loading:v1Mode && !!owner && !snapshot, dismiss };
+    loading:v1Mode && !!owner && !snapshot, dismiss, retry:()=>{if(owner)cache.refreshOwner(owner);} };
 }

@@ -171,6 +171,13 @@ export function positionBody(d: Draft) {
     intendedLine: d.intendedLine || [],
   };
 }
+/** First connection validates the public account and imports its recent games
+ * in one request; engine analysis runs independently on the server. */
+export async function connectChessV1(source: "chesscom" | "lichess", username: string) {
+  return v1Request<{ games: ApiGame[]; nextBefore: number | null; linked?: boolean }>("/games/import", "POST", {
+    mode: "player", provider: source, username, saveShortcut: true,
+  });
+}
 export async function importV1(
   source: Game["source"],
   username: string,

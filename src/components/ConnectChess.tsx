@@ -6,15 +6,18 @@ import {useRef,useState} from "react";
 import {useApp} from "@/lib/store";
 import {normalizeName,providerNameError} from "@/lib/challenges";
 import {errorMessage} from "@/lib/errors";
+import {connectChessV1,v1Mode} from "@/lib/api/compat";
+import {momentRecommendationCache} from "@/lib/moment-recommendation-cache";
 import {Button} from "./Button";
 import {Feedback} from "./Flow";
 
 export function ConnectChess() {
-  const {editProfile}=useApp();
+  const {refresh,editProfile,user}=useApp();
   const [provider,setProvider]=useState<"chesscom"|"lichess">("chesscom");
   const [name,setName]=useState("");
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const working=useRef(false);
+  const [imported,setImported]=useState<number>();
   const clean=normalizeName(name);
   const invalid=providerNameError(clean);
   return <section className="home-section connect-highlights" aria-label="Find your highlights">
@@ -24,19 +27,34 @@ export function ConnectChess() {
       e.preventDefault();
       if(working.current||invalid||!clean)return;
       working.current=true;setBusy(true);setError("");
-      try {await editProfile({[provider]:clean});}
+      try {
+        if(!v1Mode){await editProfile({[provider]:clean});return;}
+        if(imported===undefined){
+          const result=await connectChessV1(provider,clean);
+          // Older API deployments only save the shortcut when games exist.
+          if(!result.games.length&&!result.linked)await editProfile({[provider]:clean});
+          setImported(result.games.length);
+          if(user)momentRecommendationCache.refreshOwner(user.id);
+        }
+        await refresh();
+      }
       catch(e){setError(errorMessage(e));}
       finally{working.current=false;setBusy(false);}
     }}>
       <div className="question-format" aria-label="Chess provider">
-        <button type="button" className="provider-icon-only" aria-label="Chess.com" title="Chess.com" aria-pressed={provider==="chesscom"} disabled={busy} onClick={()=>setProvider("chesscom")}><ProviderIcon provider="chesscom"/></button>
-        <button type="button" className="provider-icon-only" aria-label="Lichess" title="Lichess" aria-pressed={provider==="lichess"} disabled={busy} onClick={()=>setProvider("lichess")}><ProviderIcon provider="lichess"/></button>
+        <button type="button" className="provider-icon-only" aria-label="Chess.com" title="Chess.com" aria-pressed={provider==="chesscom"} disabled={busy||imported!==undefined} onClick={()=>setProvider("chesscom")}><ProviderIcon provider="chesscom"/></button>
+        <button type="button" className="provider-icon-only" aria-label="Lichess" title="Lichess" aria-pressed={provider==="lichess"} disabled={busy||imported!==undefined} onClick={()=>setProvider("lichess")}><ProviderIcon provider="lichess"/></button>
       </div>
       <label className="block"><span className="eyebrow">{provider==="chesscom"?"Chess.com":"Lichess"} username</span>
-        <input className="field" value={name} onChange={e=>{setName(e.target.value);setError("");}} placeholder="Your chess username" maxLength={31} autoCapitalize="none" spellCheck={false} disabled={busy}/>
+        <input className="field" value={name} onChange={e=>{setName(e.target.value);setError("");}} placeholder="Your chess username" maxLength={31} autoCapitalize="none" spellCheck={false} autoComplete="off" disabled={busy||imported!==undefined}/>
       </label>
       <Feedback error={error||(name&&invalid)}/>
-      <Button type="submit" disabled={busy||!clean||!!invalid}>{busy?"Connecting…":"Find my highlights"}</Button>
+      <Button type="submit" disabled={busy||!clean||!!invalid}>{busy?(imported===undefined?"Importing games…":"Getting highlights ready…"):imported!==undefined?"Continue":"Find my highlights"}</Button>
+      {busy&&<div className="moment-scan-status" role="status">
+        <span>{imported===undefined?"Fetching your recent completed games.":"Account connected. Getting your highlights ready."}</span>
+        <progress aria-label="Connecting chess account"/>
+      </div>}
+      {!busy&&imported!==undefined&&<p className="sub" role="status">Account connected. Continue to your highlights.</p>}
     </form>
     <p className="sub">Public games only. No chess account password needed.</p>
     <Link className="text-sm font-bold underline" href="/games">Import a game instead</Link>

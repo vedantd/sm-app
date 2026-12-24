@@ -16,7 +16,7 @@ from .errors import fail
 from .games import PLAYED, game_view
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
-from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES,
+from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES, RECENT_SYNC_INTERVAL,
                                GameState, checked, current_scan, ranked_candidates, plan_window, recent_games, scan_order)
 from .moment_clock import enrich_clock_source
 from .moment_policy import positive_highlight
@@ -26,7 +26,7 @@ router = APIRouter()
 log = logging.getLogger("uvicorn.error")
 SCAN_BATCH = 4
 BACKFILL_DELAY = timedelta(seconds=2)
-SYNC_INTERVAL = timedelta(hours=6)
+SYNC_INTERVAL = RECENT_SYNC_INTERVAL
 LEASE = timedelta(minutes=10)
 
 

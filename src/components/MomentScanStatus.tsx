@@ -18,6 +18,7 @@ export function MomentScanStatus({progress, discovery, loading, unavailable}: {
         : phase==="paused" ? `${scanned} games checked · background discovery paused`
         : `${scanned} games checked${imported===0 ? " · no completed games found" : ""}`}</span>
       {checking && <progress aria-label="Games checked" value={count} max={max}/>}
+      {phase==="waiting" && <progress aria-label="Getting recent games"/>}
     </div>;
   }
   return <div className="moment-scan-status" role="status">
@@ -27,5 +28,6 @@ export function MomentScanStatus({progress, discovery, loading, unavailable}: {
       : status==="scanning" ? `Checking recent games · ${progress!.scanned} of ${progress!.total}`
       : `${progress!.total} recent games checked`}</span>
     {status==="scanning" && <progress aria-label="Recent games checked" value={progress!.scanned} max={progress!.total}/>}
+    {(status==="loading"||status==="waiting")&&<progress aria-label="Getting recent games"/>}
   </div>;
 }

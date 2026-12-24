@@ -349,37 +349,79 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   expect(requests.some(q=>q.includes("gameId="+losses.id))).toBeFalsy();
 });
 
-test("onboarding connects a chess username directly on Home and promotes the first confirmed highlight",async({page})=>{
-  await page.setViewportSize({width:390,height:844});
-  let linked=false, found=false;
+for (const provider of ["chesscom","lichess"] as const) {
+  test(`onboarding imports ${provider} on Home and shows the first highlight without navigation`,async({page})=>{
+    await page.setViewportSize({width:390,height:844});
+    let linked=false, found=false, imports=0;
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve;});
+    const importedGame={...game,provider};
+    await page.route("**/api/v1/**",async route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+        user:{id:"fixture_owner",handle:"fixture_owner",...(linked?{[provider]:"fixture_owner"}:{})},csrfToken:"fixture",
+        workspace:{games:linked?[importedGame]:[],draft:null,revision:0},features:{engineChallenges:true}}});
+      if(url.pathname.endsWith("/games/import") && route.request().method()==="POST"){
+        expect(route.request().postDataJSON()).toEqual({mode:"player",provider,username:"fixture_owner",saveShortcut:true});
+        imports++;
+        await gate;
+        linked=true;
+        return route.fulfill({json:{games:[importedGame],linked:true,nextBefore:null}});
+      }
+      if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:found,moments:found?[{...highlight,provider}]:[],
+        scanProgress:{scanned:found?20:3,total:20}}});
+      return route.fulfill({json:{items:[],total:0}});
+    });
+    await page.goto("/home");
+    const connect=page.getByRole("region",{name:"Find your highlights"});
+    await expect(connect).toBeVisible();
+    await connect.getByRole("button",{name:provider==="chesscom"?"Chess.com":"Lichess",exact:true}).click();
+    await connect.getByPlaceholder("Your chess username").fill("Fixture_Owner");
+    await connect.getByRole("button",{name:"Find my highlights"}).click();
+    await expect(connect.getByRole("button",{name:"Importing games…"})).toBeDisabled();
+    await expect(connect.getByRole("progressbar")).toBeVisible();
+    release();
+    const shelf=page.getByRole("region",{name:"Your highlights"});
+    await expect(shelf.getByText("Checking recent games · 3 of 20")).toBeVisible();
+    await expect(shelf.getByRole("link",{name:/Choose a move from your games/})).toHaveAttribute("href","/games");
+    await expect(connect).toHaveCount(0);
+    found=true;
+    // No focus event, refresh or trip to My Games.
+    await expect(shelf.getByText("Exchange sacrifice",{exact:true})).toBeVisible({timeout:15_000});
+    expect(imports).toBe(1);
+    await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
+    await expect(page.getByRole("region",{name:"Share-ready highlight"}).getByRole("button",{name:"Challenge friends"})).toBeEnabled();
+  });
+}
+
+test("onboarding recovers from an invalid username and explains a valid empty archive",async({page})=>{
+  let linked=false;
   await page.route("**/api/v1/**",async route=>{
     const url=new URL(route.request().url());
     if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
-      user:{id:"fixture_owner",handle:"fixture_owner",...(linked?{lichess:"fixture_owner"}:{})},csrfToken:"fixture",
-      workspace:{games:linked?[game]:[],draft:null,revision:0},features:{engineChallenges:true}}});
-    if(url.pathname.endsWith("/me") && route.request().method()==="PATCH"){
-      expect(route.request().postDataJSON()).toEqual({lichess:"fixture_owner"});
+      user:{id:"fixture_owner",handle:"fixture_owner",...(linked?{chesscom:"fixture_owner"}:{})},csrfToken:"fixture",
+      workspace:{games:[],draft:null,revision:0}}});
+    if(url.pathname.endsWith("/games/import")){
+      if(route.request().postDataJSON().username==="wrong_name")
+        return route.fulfill({status:404,json:{detail:{code:"PROVIDER_PLAYER_NOT_FOUND"}}});
       linked=true;
-      return route.fulfill({json:{ok:true}});
+      return route.fulfill({json:{games:[],linked:true,nextBefore:null}});
     }
-    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:found,moments:found?[highlight]:[],
-      scanProgress:{scanned:found?20:3,total:20}}});
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:false,moments:[],scanProgress:{scanned:0,total:0},
+      discovery:{phase:"complete",scanned:0,imported:0,target:0,qualified:0,empty:0}}});
     return route.fulfill({json:{items:[],total:0}});
   });
   await page.goto("/home");
   const connect=page.getByRole("region",{name:"Find your highlights"});
-  await expect(connect).toBeVisible();
-  await connect.getByRole("button",{name:"Lichess"}).click();
-  await connect.getByPlaceholder("Your chess username").fill("Fixture_Owner");
+  await connect.getByPlaceholder("Your chess username").fill("wrong_name");
+  await connect.getByRole("button",{name:"Find my highlights"}).click();
+  await expect(connect.getByText("No player with that username.")).toBeVisible();
+  await expect(connect.getByPlaceholder("Your chess username")).toBeEnabled();
+  await connect.getByPlaceholder("Your chess username").fill("fixture_owner");
   await connect.getByRole("button",{name:"Find my highlights"}).click();
   const shelf=page.getByRole("region",{name:"Your highlights"});
-  await expect(shelf.getByText("Checking recent games · 3 of 20")).toBeVisible();
-  await expect(connect).toHaveCount(0);
-  found=true;
-  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
-  await expect(shelf.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
-  await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
-  await expect(page.getByRole("region",{name:"Share-ready highlight"}).getByRole("button",{name:"Challenge friends"})).toBeEnabled();
+  await expect(shelf.getByText("No completed standard games found yet. Play a game or check your username.")).toBeVisible();
+  await expect(shelf.getByRole("link",{name:/Check username/})).toHaveAttribute("href","/profile/edit");
 });
 
 test("both connected providers have independent selection and source filters",async({page})=>{

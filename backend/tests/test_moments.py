@@ -515,8 +515,7 @@ async def test_connect_second_provider_after_full_history_reserves_recent_window
         start = now()
         async with app.state.sessions() as db:
             await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid).values(
-                moment_sync_after=start+timedelta(days=1), moment_lease_until=None,
-                moment_sync_version=moments.VERSION))
+                moment_sync_after=start+timedelta(days=1), moment_lease_until=None))
             for i in range(100):
                 game = Game(owner_id=uid, provider="chesscom", imported_for="alice",
                             raw_pgn=MATE_PGN, external_key=f"both:{suffix}:{i}", source_verified=True,
@@ -558,3 +557,71 @@ async def test_connect_second_provider_after_full_history_reserves_recent_window
         after=(await a.get("/api/v1/moments")).json()
         assert not after["moments"]
         assert [p["provider"] for p in after["providers"]]==["chesscom"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["chesscom", "lichess"])
+async def test_first_connection_imports_before_engine_and_seeds_discovery(app, monkeypatch, provider):
+    from app import games as game_api
+    from app.errors import fail
+
+    suffix = uuid.uuid4().hex[:7]
+    async with client(app) as a:
+        uid = uuid.UUID(await login(a, "first_" + suffix, "first_" + suffix))
+        calls = []
+        async def fetch(username, agent, limit, *args):
+            calls.append(username)
+            if username == "bad_name":
+                fail(404, "PROVIDER_PLAYER_NOT_FOUND")
+            if username == "empty_name":
+                return [], [], None
+            return ([{**parse_game(MATE_PGN, "alice"), "raw_pgn": MATE_PGN,
+                      "source_verified": True, "finished_at": now(),
+                      "canonical_url": "https://www.chess.com/game/live/24680",
+                      "external_key": "first:24680"}], [], None)
+        monkeypatch.setattr(game_api, provider + "_import", fetch)
+        body = {"mode": "player", "provider": provider, "saveShortcut": True}
+        assert (await a.post("/api/v1/games/import", json={**body, "username": "bad_name"})).status_code == 404
+        async with app.state.sessions() as db:
+            assert await db.get(ChessHandle, (uid, provider)) is None
+        response = await a.post("/api/v1/games/import", json={**body, "username": "alice"})
+        assert response.status_code == 200, response.text
+        assert response.json()["linked"] and len(response.json()["games"]) == 1
+        assert len((await a.get("/api/v1/games")).json()["games"]) == 1
+        async with app.state.sessions() as db:
+            handle = await db.get(ChessHandle, (uid, provider))
+            assert handle.username == "alice"
+            assert handle.moment_sync_version == moments.VERSION
+            assert handle.moment_fetch_after > now() and handle.moment_archive_done
+            assert handle.moment_sync_after <= now()
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid)
+                             .values(moment_sync_after=now()+timedelta(days=1), moment_sync_version=moments.VERSION))
+            await db.commit()
+        progress = (await a.get("/api/v1/moments")).json()
+        assert progress["discovery"]["imported"] == 1
+        assert progress["scanProgress"] == {"scanned": 0, "total": 1}
+
+        scans = []
+        async def scan(path, pgn, side, **options):
+            scans.append(side)
+            return []
+        monkeypatch.setattr(moments, provider + "_import", fetch)
+        monkeypatch.setattr(moments, "scan_game", scan)
+        await force_engine(app)
+        claim = await moments.claim_handle(app.state.sessions)
+        assert claim and claim[0] == uid
+        await moments.refresh_handle(app.state.sessions, app.state.config, claim, app.state.engine)
+        assert scans == ["w"] and calls == ["bad_name", "alice"]
+        assert (await a.get("/api/v1/moments")).json()["scanProgress"] == {"scanned": 1, "total": 1}
+
+    async with client(app) as b:
+        empty_uid = uuid.UUID(await login(b, "empty_" + suffix, "empty_" + suffix))
+        response = await b.post("/api/v1/games/import", json={**body, "username": "empty_name"})
+        assert response.status_code == 200 and response.json()["linked"]
+        assert response.json()["games"] == []
+        async with app.state.sessions() as db:
+            handle = await db.get(ChessHandle, (empty_uid, provider))
+            assert handle.username == "empty_name" and handle.moment_archive_done
+        progress = (await b.get("/api/v1/moments")).json()
+        assert progress["discovery"]["phase"] in {"complete", "paused"}
+        assert progress["discovery"]["imported"] == 0

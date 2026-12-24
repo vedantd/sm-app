@@ -48,6 +48,7 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(board.locator(".hero-board-wrap")).toHaveAttribute("data-payoff","true");
     await expect(board.getByRole("heading",{name:"Same move!"})).toBeVisible();
     await expect(board.locator(".hero-tag")).toHaveText("Qg3!!");
+    await expect(board.getByRole("link",{name:"Send your move — sign in"})).toHaveAttribute("href","/sign-in?next=/home");
     await expect(page.locator("html")).toHaveAttribute("data-hero-slides",JSON.stringify([{square:"g3",duration:440}]));
     await expect(page.locator("html")).toHaveAttribute("data-hero-phases",JSON.stringify(["preview","moving","selected","locking","shown"]));
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
@@ -90,6 +91,9 @@ test("landing: reduced motion shows the historic move without a glide",async({pa
   await expect(board).toHaveAttribute("data-demo-phase","shown");
   await expect(board.getByRole("button",{name:"g3",exact:true})).toHaveAccessibleDescription("Black queen");
   expect(await page.locator("html").getAttribute("data-hero-slides")).toBeNull();
+  await board.getByRole("link",{name:"Send your move — sign in"}).click();
+  await expect(page).toHaveURL(/\/sign-in\?next=\/home$/);
+  await page.goto("/");
   await page.getByRole("button",{name:"Try a position",exact:true}).click();
   await expect(board).toHaveAttribute("data-demo-phase","try");
   await expect(board.getByRole("button",{name:"c3",exact:true})).toBeEnabled();

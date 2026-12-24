@@ -159,11 +159,15 @@ export default function Home() {
             <Sparkle size={42} className="absolute -right-[7%] bottom-[9%]" />
             <div className="hero-play-controls" aria-live="polite">
               {committed ? <>
-                <div className={"hero-lock-result" + (brilliant ? "" : " is-different")}>
+                <Link href="/sign-in?next=/home" className={"hero-lock-result" + (brilliant ? "" : " is-different")}
+                  aria-label="Send your move — sign in">
                   <UiIcon name={brilliant ? "check" : "flip"} width={20} height={20}/>
-                  <h2>{brilliant ? "Same move!" : "Different moves!"}</h2>
+                  <div className="hero-result-copy">
+                    <h2>{brilliant ? "Same move!" : "Different moves!"}</h2>
+                    <span>Send your move <span aria-hidden>→</span></span>
+                  </div>
                   <span className="sr-only">Frank Marshall played 23…Qg3 in the Gold Coins Game.</span>
-                </div>
+                </Link>
                 <button type="button" className="hero-replay" aria-label={isTry ? "Try again" : "Replay move"}
                   title={isTry ? "Try again" : "Replay move"} onClick={isTry ? () => startTry() : replay}>
                   <UiIcon name="replay" width={20} height={20}/>

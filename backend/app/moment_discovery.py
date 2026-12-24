@@ -1,7 +1,9 @@
 """Cheap, deterministic scheduling policy. Never changes engine quality thresholds."""
 from dataclasses import dataclass
+from datetime import timedelta
 from .moment_policy import positive_highlight
 
+RECENT_SYNC_INTERVAL = timedelta(hours=6)
 RECENT_GAMES = 20
 ADAPTIVE_LIMIT = 100
 ADAPTIVE_GOAL = 3
