@@ -500,3 +500,61 @@ async def test_home_and_history_share_global_rank_and_never_recommend_losses(app
         async with app.state.sessions() as db:
             games, _, _, window = await moments.discovery_state(db, uid, app.state.config)
             assert moments.pending_for(games, window, "chesscom") == [uuid.UUID(ids[4])]
+
+
+@pytest.mark.asyncio
+async def test_connect_second_provider_after_full_history_reserves_recent_window(app, monkeypatch):
+    """A stale-date second provider must be scanned even if the other provider fills the cap."""
+    suffix = uuid.uuid4().hex[:7]
+    monkeypatch.setattr(app.state.config, "moment_history_limit", 100)
+    monkeypatch.setattr(app.state.config, "moment_history_enabled", False)
+    async with client(app) as a:
+        uid = uuid.UUID(await login(a, "both_" + suffix, "both_" + suffix))
+        assert (await a.patch("/api/v1/me", json={"chesscom": "alice"})).status_code == 200
+        parsed = parse_game(MATE_PGN, "alice")
+        start = now()
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid).values(
+                moment_sync_after=start+timedelta(days=1), moment_lease_until=None,
+                moment_sync_version=moments.VERSION))
+            for i in range(100):
+                game = Game(owner_id=uid, provider="chesscom", imported_for="alice",
+                            raw_pgn=MATE_PGN, external_key=f"both:{suffix}:{i}", source_verified=True,
+                            finished_at=start-timedelta(minutes=i), **parsed)
+                db.add(game)
+                await db.flush()
+                db.add(GameMomentScan(game_id=game.id, version=moments.VERSION, scanned_at=start,
+                    suggestions=[]))
+            first=await db.get(ChessHandle,(uid,"chesscom"))
+            first.moment_archive_done=True
+            first.moment_fetch_after=first.moment_sync_after=start+timedelta(hours=6)
+            first.moment_priority=3
+            first.moment_sync_version=moments.VERSION
+            await db.commit()
+        assert (await a.patch("/api/v1/me",json={"lichess":"alice"})).status_code==200
+        async def fetch(username, agent, limit):
+            assert username=="alice" and limit==20
+            return ([{**parsed,"raw_pgn":MATE_PGN,"source_verified":True,"finished_at":start-timedelta(days=365),
+                      "canonical_url":"https://lichess.org/Abcdef12","external_key":"Abcdef12"}],[],None)
+        calls=[]
+        async def scan(path,pgn,side,**options):
+            calls.append(side)
+            return [{"index":0,"tag":"foundMate","impact":90,"fen":chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1").fen(),
+                     "side":side,"moveNumber":1,"question":"Find the move.","note":"","reason":"Fixture",
+                     "best":9999,"played":9999,"bestSan":"Qf8#","playedSan":"Qf8#"}]
+        monkeypatch.setattr(moments,"lichess_import",fetch)
+        monkeypatch.setattr(moments,"scan_game",scan)
+        await force_engine(app)
+        claim=await moments.claim_handle(app.state.sessions)
+        assert claim[:3]==(uid,"lichess","alice")
+        await moments.refresh_handle(app.state.sessions,app.state.config,claim,app.state.engine)
+        assert calls==["w"]
+        data=(await a.get("/api/v1/moments")).json()
+        assert data["moments"][0]["provider"]=="lichess"
+        assert not data["moments"][0]["historical"]
+        assert data["discovery"]["imported"]==100
+        assert {p["provider"]:p["recentChecked"] for p in data["providers"]}=={"chesscom":20,"lichess":1}
+        assert (await a.patch("/api/v1/me",json={"lichess":None})).status_code==200
+        after=(await a.get("/api/v1/moments")).json()
+        assert not after["moments"]
+        assert [p["provider"] for p in after["providers"]]==["chesscom"]

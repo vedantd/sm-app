@@ -145,7 +145,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
   const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
-  await expect(gallery.getByText("vs older_opponent",{exact:true})).toBeVisible();
+  await expect(gallery.getByText(/^vs older_opponent · /)).toBeVisible();
   await expect(gallery.locator(".highlight-card-board")).toHaveCount(1);
   await expect(gallery.locator(".moment-discovery-share svg")).toBeVisible();
 });
@@ -288,4 +288,31 @@ test("onboarding connects a chess username directly on Home and promotes the fir
   await expect(shelf.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
   await shelf.getByRole("link",{name:/Exchange sacrifice/}).click();
   await expect(page.getByRole("region",{name:"Share-ready highlight"}).getByRole("button",{name:"Challenge friends"})).toBeEnabled();
+});
+
+test("both connected providers have independent selection and source filters",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const lichessGame={...game,id:"00000000-0000-4000-8000-000000000099",provider:"lichess",white:"lichess_opponent"};
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner",lichess:"other_handle"},csrfToken:"fixture",
+      workspace:{games:[game,lichessGame],draft:null,revision:0},features:{engineChallenges:true}}});
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:true,moments:[highlight],
+      scanProgress:{scanned:2,total:2},providers:[{provider:"chesscom",imported:1,checked:1,recentTotal:1,recentChecked:1,status:"ready"},{provider:"lichess",imported:1,checked:1,recentTotal:1,recentChecked:1,status:"ready"}]}});
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto("/games");
+  const provider=page.getByLabel("Import provider");
+  await provider.getByRole("button",{name:/Lichess/}).click();
+  await expect(page.getByText("from @other_handle")).toBeVisible();
+  await provider.getByRole("button",{name:/Chess.com/}).click();
+  await expect(page.getByText("from @fixture_owner")).toBeVisible();
+  const source=page.getByLabel("Game source");
+  await source.getByRole("button",{name:"Lichess"}).click();
+  await expect(page.getByRole("link",{name:/game against lichess_opponent/i})).toBeVisible();
+  await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).toHaveCount(0);
+  await source.getByRole("button",{name:"Chess.com"}).click();
+  await expect(page.getByRole("link",{name:/game against r_slickerzzz/i})).toBeVisible();
+  await expect(page.getByRole("link",{name:/game against lichess_opponent/i})).toHaveCount(0);
 });

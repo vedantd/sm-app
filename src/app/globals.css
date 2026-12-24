@@ -1580,3 +1580,27 @@ button.results-search { margin:0; width:min(100%,290px); }
   .quick-highlight-compose {padding:16px;border:1.5px solid var(--ink);border-radius:16px;background:#fffdf8;box-shadow:3px 3px 0 var(--ink);}
   .quick-highlight-caption {text-align:left;}
 }
+
+/* One activity entry point; badges remain actionable, including on desktop. */
+.activity-bell {position:relative;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:1.5px solid var(--ink);border-radius:50%;background:#fffdf5;color:var(--ink);flex-shrink:0;padding:0!important;}
+.activity-bell:hover,.activity-bell[aria-current=page] {background:#e7dcff;}
+.activity-bell-count {position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;display:grid;place-items:center;padding:0 4px;background:#c8ff3d;color:#20290d;font-size:10px;font-weight:900;border:1.5px solid var(--ink);border-radius:999px;}
+.incoming-action {display:flex;align-items:center;gap:5px;padding:7px 10px;background:#dff2ad;border-radius:9px;color:#253510;}
+.incoming-position-card:not(.pending) .incoming-action {background:#eee7f8;}
+.tactic-mark {width:40px;height:40px;flex:none;}
+.highlight-motif-heading {display:flex;align-items:center;gap:7px;min-width:0;}
+.highlight-motif-heading .tactic-mark {width:32px;height:32px;}
+.highlight-review-title {display:flex;align-items:center;gap:10px;}
+.highlight-review-title .tactic-mark {width:52px;height:52px;}
+.profile-habit {display:grid;gap:6px;min-width:0;}
+.profile-habit>.results-text-link {display:flex;align-items:center;gap:4px;justify-self:end;padding:6px;}
+.daily-streak-title {display:flex;align-items:center;gap:5px;}
+.daily-streak-title svg {color:#a9541a;}
+.provider-mark {display:grid;place-items:center;border:1px solid #bfb5a2;border-radius:10px;width:38px;height:38px;font-size:25px;flex-shrink:0;background:#f1eee7;color:#17130f;}
+.provider-mark.chesscom {background:#e0edc7;color:#4a642b;}
+.provider-progress {font-weight:700!important;color:#49602b!important;}
+@media(max-width:360px){.highlight-motif-heading {align-items:flex-start;}.highlight-motif-heading .tactic-mark{width:26px;height:26px;}.incoming-action{padding:6px;}}
+.game-highlight-badge .tactic-mark{width:24px;height:24px;}
+.reveal-group-moves .social-move-group li>button{padding:7px 4px;border-radius:8px;min-height:44px;}
+.reveal-group-moves .social-move-group li>button[aria-pressed=true]{background:#eee7ff;}
+.provider-switch{margin-top:14px;margin-bottom:6px;}

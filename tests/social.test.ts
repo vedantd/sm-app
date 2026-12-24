@@ -1,4 +1,4 @@
-import { homeActions, hasRecap, recapMetrics, firstShareStep, responseReward } from "../src/lib/home";
+import { homeActions, incomingPositions, hasRecap, recapMetrics, firstShareStep, responseReward } from "../src/lib/home";
 import { positionResults, resultStatus, responseComparison } from "../src/lib/position-results";
 import {
   buildConversations,
@@ -878,6 +878,15 @@ test("sent position tracking counts one move per friend across direct, group and
   assert.equal(resultStatus(positionResults(sent())), "waiting");
   assert.equal(firstShareStep([sent()],1,false).kind,"caught-up");
   assert.equal(homeActions(view(db, b, {}, config), []).waiting.length, 1);
+  const received=view(db,b,{},config).deliveries;
+  const incoming=incomingPositions(received).waiting[0];
+  assert.ok(incoming);
+  assert.equal(incomingPositions([incoming,{...incoming,id:"duplicate",at:incoming.at+1}]).waiting.length,1);
+  assert.equal(incomingPositions([{...incoming,available:false}]).waiting.length,0);
+  assert.equal(incomingPositions([{...incoming,audience:"Public link"}]).waiting.length,0);
+  assert.equal(incomingPositions([incoming,{...incoming,id:"played",played:true}]).waiting.length,0);
+  assert.equal(incomingPositions([{...incoming,owner:true}]).waiting.length,0);
+
   assert.equal(
     sent().tracking?.destinations.find((d) => d.id === link)?.recipients.length,
     0,

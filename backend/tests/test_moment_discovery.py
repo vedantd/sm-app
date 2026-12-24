@@ -81,3 +81,23 @@ def test_v7_reuses_positive_and_empty_v6_scans_but_retries_displaced_highlights(
     assert ranked_candidates(games,set(),7) == [(0,good)]
     # A subsequent scanner version still performs its normal full invalidation.
     assert not checked(games[0],8)
+
+
+def test_recent_window_checks_second_provider_before_adaptive_or_history():
+    from app.moment_discovery import recent_games, scan_order
+    chesscom = rows(100, 100, [0, 1, 2])
+    lichess = [GameState("lichess-" + str(i), "lichess", None, []) for i in range(20)]
+    games = chesscom + lichess
+    assert len(recent_games(games)) == 40
+    assert scan_order(games)[:40] == chesscom[:20] + lichess
+    window = plan(games)
+    assert (window.phase, window.target, window.priority) == ("recent", 40, 0)
+    checked_lichess = [GameState(g.id, g.provider, VERSION, []) for g in lichess]
+    assert plan(chesscom + checked_lichess).phase == "history"
+    assert plan(chesscom + checked_lichess, enabled=False).phase == "paused"
+
+
+def test_small_second_provider_does_not_force_extra_urgent_games():
+    games = rows(80, 80, [0, 1, 2]) + [GameState("l", "lichess", None, [])]
+    assert plan(games).target == 21
+    assert plan(games[:-1] + [GameState("l", "lichess", VERSION, [])], enabled=False).phase == "paused"

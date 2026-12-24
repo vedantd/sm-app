@@ -6,7 +6,7 @@ import { signInHref } from "@/lib/navigation";
 import { activeTab, navTabs, useNavBadges } from "./BottomNav";
 import { useApp } from "@/lib/store";
 import { Logo } from "./Logo";
-import { ProfileAvatar } from "./TabHeader";
+import { ActivityBell, ProfileAvatar } from "./TabHeader";
 
 export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean }) {
   const { guest } = useApp();
@@ -59,7 +59,7 @@ function SignedInLinks({ path }: { path: string }) {
           </Link>
         );
       })}
-      {!v1Mode && <ProfileAvatar className="ml-1" />}
+      {v1Mode ? <ActivityBell/> : <ProfileAvatar className="ml-1" />}
     </>
   );
 }

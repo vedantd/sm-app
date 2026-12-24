@@ -203,7 +203,7 @@ function Results({
                   <div className="response-choice-bar" aria-hidden><div style={{width:(g.replies.length/Math.max(1,comparison.total)*100)+"%"}}/></div>
                   <div className="response-choice-people">{g.replies.map(r=><button key={r.playerId} className="response-choice-person" aria-pressed={r.playerId===player?.person.id} onClick={()=>{
                     const p=results.responses.find(x=>x.person.id===r.playerId);if(p)choose(p,true);
-                  }}><ChatAvatar title={r.handle} small/> <span>@{r.handle}{r.guest?" · guest":""}</span>{newPlayers.has(r.playerId)&&<span className="response-new-dot" aria-label="New response"/>}</button>)}</div>
+                  }}><ChatAvatar title={r.handle} small/> <span>@{r.handle}{r.guest?" · guest":""}</span>{newPlayers.has(r.playerId)&&<ResultStatusPill status="new" label="New" ariaLabel="New response"/>}</button>)}</div>
                 </div>;
               })}
               {tab === "people" && results.responses.length > 1 && (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PositionThumbnail } from "./social/PositionThumbnail";
 import { ChatAvatar } from "./social/ChatAvatar";
+import { UiIcon } from "./UiIcon";
 import { resultDate } from "@/lib/when";
 import type { ChallengeView, DeliveryView } from "@/lib/social-types";
 
@@ -14,6 +15,6 @@ export function IncomingPositionCard({delivery, challenge, showDate = false}: {d
       <strong>{d.question || "What would you play?"}</strong>
       {(challenge || showDate) && <small>{challenge && <>{challenge.sideToMove === "w" ? "White" : "Black"} to move · {challenge.challengeMode === "engine" ? "Up to 3 moves" : "1 move"}{showDate ? " · " : ""}</>}{showDate && resultDate(d.at)}</small>}
     </span>
-    <span className="home-action-cta">{d.played ? "Review" : "Play"}</span>
+    <span className="home-action-cta incoming-action">{d.played ? "Review" : "Play"} <UiIcon name={d.played?"chevron":"play"}/></span>
   </Link>;
 }

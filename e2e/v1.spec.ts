@@ -203,9 +203,10 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a).toHaveURL(/\/home$/);
     const responses=a.getByRole("region",{name:"New responses"});
     await expect(responses.getByText("Browser smoke: What would you play?")).toBeVisible();
-    await expect(a.getByRole("region",{name:"Community puzzles"})).toBeVisible();
+    await expect(a.getByRole("region",{name:"Community puzzles"})).toHaveCount(0);
     await expect(a.getByRole("region",{name:"Your highlights",exact:true})).toHaveCount(0);
     await expect(a.getByRole("region",{name:"Find your highlights",exact:true})).toBeVisible();
+    await a.goto(origin+"/profile");
     const recap=a.getByRole("region",{name:"Your weekly recap"});
     await expect(recap.getByText("Moves received")).toBeHidden();
     await recap.getByRole("button",{name:/View recap/}).click();
@@ -506,7 +507,7 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await b.goto(origin+"/home");
     await expect(b.getByRole("region",{name:"Your turn"}).getByRole("link").filter({hasText:"Play"})).toBeVisible();
     await b.screenshot({path:test.info().outputPath("mobile-personal-home.png")});
-    await b.goto(origin+"/inbox");
+    await b.getByRole("link",{name:/^Activity · /}).filter({visible:true}).click();
     await expect(b.getByRole("heading",{name:"Activity."})).toBeVisible();
     await expect(b.locator(".bottom-nav a").nth(2)).toHaveText("Share");
     await expect(b.locator(".bottom-nav").getByRole("link",{name:"Discover"})).toBeVisible();
@@ -791,7 +792,7 @@ test("daily community puzzle: green board, real player distribution, persistent 
   try {
     for (const [i,account] of [data.accounts[8],data.accounts[9]].entries()) await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
     const [a,b,guest] = await Promise.all(contexts.map(c=>c.newPage()));
-    await a.goto(origin + "/home");
+    await a.goto(origin + "/discover");
     const card = a.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/});
     await expect(card).toBeVisible();
     const path = (await card.getAttribute("href"))!;
@@ -837,7 +838,7 @@ test("daily community puzzle: green board, real player distribution, persistent 
     await a.reload();
     await expect(a.getByRole("region",{name:"Community moves"})).toContainText("2 players");
     await expect(a.getByRole("button",{name:/Lock in/})).toHaveCount(0);
-    await a.goto(origin+"/home");
+    await a.goto(origin+"/profile");
     await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("1 day streak");
     await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("Today complete");
     await guest.goto(origin+path);
@@ -1081,7 +1082,7 @@ test("phase 1: responsive import tabs, active own-profile navigation and desktop
     await p.screenshot({path:test.info().outputPath("mobile-own-profile.png")});
     await p.setViewportSize({width:1440,height:900});
     await p.goto(origin+"/home");
-    await expect(p.getByRole("region",{name:"Community puzzles"})).toBeVisible();
+    await expect(p.getByRole("region",{name:"Community puzzles"})).toHaveCount(0);
     expect(await p.locator(".personal-home-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(2);
     await p.screenshot({path:test.info().outputPath("desktop-home.png")});
     await p.goto(origin+"/u/"+account.handle);

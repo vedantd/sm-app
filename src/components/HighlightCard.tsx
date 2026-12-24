@@ -3,6 +3,7 @@ import { HighlightPreview } from "./HighlightPreview";
 import type { RecommendedMoment } from "@/lib/use-recommended-moments";
 import { momentPresentation } from "@/lib/moment-presentation";
 import { formatWhen } from "@/lib/when";
+import { TacticMark } from "./TacticMark";
 import { UiIcon } from "./UiIcon";
 
 /** The same shareable position, orientation and destination on both surfaces. */
@@ -16,13 +17,13 @@ export function HighlightCard({moment: m, onDismiss, busy = false}: {
       aria-label={"Review and share: " + presentation.label + " vs " + m.opponent + ", move " + m.moveNumber + ", played " + m.playedSan}>
       <HighlightPreview key={m.fen + m.side + m.playedSan} fen={m.fen} side={m.side} playedSan={m.playedSan}/>
       <span className="highlight-card-info">
-        <strong>{presentation.label}</strong>
-        <span className="highlight-card-opponent">vs {m.opponent}</span>
+        <span className="highlight-motif-heading"><TacticMark motif={m.motif??(m.tag==="foundMate"?"matingCombination":m.tag==="sacrifice"?"sacrifice":undefined)}/><strong>{presentation.label}</strong></span>
+        <span className="highlight-card-opponent">vs {m.opponent} · {m.provider==="chesscom"?"Chess.com":"Lichess"}</span>
         <span className="highlight-card-meta">Move {m.moveNumber} · {m.playedSan}{m.outcome && " · " + (m.outcome === "win" ? "Won" : "Draw")}</span>
         {m.historical && <span className="highlight-card-meta">Earlier game{m.finishedAt ? " · " + formatWhen(m.finishedAt) : ""}</span>}
         <span className="moment-discovery-share" title="Challenge friends"><UiIcon name="share" width="20" height="20"/></span>
       </span>
     </Link>
-    {onDismiss && <button className="highlight-card-dismiss" type="button" aria-label={"Dismiss suggestion vs " + m.opponent} disabled={busy} onClick={onDismiss}>×</button>}
+    {onDismiss && <button className="highlight-card-dismiss" type="button" aria-label={"Dismiss suggestion vs " + m.opponent} disabled={busy} onClick={onDismiss}><UiIcon name="close"/></button>}
   </article>;
 }

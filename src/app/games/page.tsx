@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/Button";
 import Link from "next/link";
 import { useRecommendedMoments, type RecommendedMoment } from "@/lib/use-recommended-moments";
-import { UiIcon } from "@/components/UiIcon";
+import { TacticMark } from "@/components/TacticMark";
 import { HighlightCard } from "@/components/HighlightCard";
 import { MomentScanStatus } from "@/components/MomentScanStatus";
 import { momentPresentation } from "@/lib/moment-presentation";
@@ -51,9 +51,12 @@ function GamesContent() {
   const requestedGroup=typeof query.circle==="string"&&circles.find(g=>g.id===query.circle&&g.myStatus==="active"&&!g.archived);
   const requestedFriend=typeof query.friend==="string"&&friends.some(f=>f.status==="accepted"&&((f.from===user?.id&&f.to===query.friend)||(f.to===user?.id&&f.from===query.friend)))&&players.find(p=>p.id===query.friend);
   const audience=requestedGroup?requestedGroup.name:requestedFriend?"@"+requestedFriend.handle:"";
-  const [username, setUsername] = useState(user?.chesscom || "");
+  const [chosenProvider,setChosenProvider]=useState<"chesscom"|"lichess">();
+  const provider=chosenProvider??(!user?.chesscom&&user?.lichess?"lichess":"chesscom");
+  const providerLabel=provider==="chesscom"?"Chess.com":"Lichess";
+  const [username, setUsername] = useState(user?.[provider] || "");
   const [editing, setEditing] = useState(false);
-  const saved = editing ? "" : user?.chesscom || "";
+  const saved = editing ? "" : user?.[provider] || "";
   const returning = !!saved && games.length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,7 +65,7 @@ function GamesContent() {
     owner?: string;
     games: Game[];
     cursor: string | null;
-    archiveDone?: string;
+    archives?: Record<string,number|null>;
   } | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [olderNotice, setOlderNotice] = useState("");
@@ -83,18 +86,20 @@ function GamesContent() {
       ? games.at(-1)?.id
       : null;
   const archiveName = (
-    user?.chesscom ||
-    allGames.find((g) => g.source === "chesscom")?.importedFor ||
+    user?.[provider] ||
+    allGames.find((g) => g.source === provider)?.importedFor ||
     ""
   ).toLowerCase();
   const archived = allGames.filter(
     (g) =>
-      g.source === "chesscom" && g.importedFor === archiveName && g.finishedAt,
+      g.source === provider && g.importedFor === archiveName && g.finishedAt,
   );
   const oldest = archived.length
     ? Math.min(...archived.map((g) => g.finishedAt!))
     : undefined;
-  const moreInArchive = !!oldest && older?.archiveDone !== archiveName;
+  const archiveKey=provider+":"+archiveName;
+  const beforeArchive=older?.archives?.[archiveKey];
+  const moreInArchive = !!oldest && beforeArchive !== null;
   async function loadOlder() {
     if (historyBusy) return;
     setHistoryBusy(true);
@@ -110,16 +115,16 @@ function GamesContent() {
           owner: user?.id,
           games: [...(older?.games || []), ...page.games.map(gameDto)],
           cursor: page.nextCursor,
-          archiveDone: older?.archiveDone,
+          archives: older?.archives,
         });
         return;
       }
       if (!oldest) return;
       // A page can come back empty when whole months had no standard games; keep going back a little.
-      let before: number | null = oldest,
+      let before: number | null = beforeArchive ?? oldest,
         found: Game[] = [];
       for (let i = 0; i < 3 && before !== null && !found.length; i++) {
-        const page = await importOlderV1("chesscom", archiveName, before);
+        const page = await importOlderV1(provider, archiveName, before);
         found = page.games;
         before = page.nextBefore;
       }
@@ -127,14 +132,14 @@ function GamesContent() {
         owner: user?.id,
         games: [...(older?.games || []), ...found],
         cursor: null,
-        archiveDone: before === null ? archiveName : undefined,
+        archives:{...older?.archives,[archiveKey]:before},
       });
       if (found.length) setToast(found.length);
       setOlderNotice(
         found.length
           ? found.length + " older games added from @" + archiveName + "."
           : before === null
-            ? "That’s every game in @" + archiveName + "’s Chess.com archive."
+            ? "That’s every game in @" + archiveName + "’s "+providerLabel+" archive."
             : "No standard games in those months. Try again to go further back.",
       );
     } catch (e) {
@@ -150,16 +155,16 @@ function GamesContent() {
     setNotice("");
     const name = normalizeName(saved || username);
     try {
-      const records = await importGames("chesscom", name);
+      const records = await importGames(provider, name);
       if (v1Mode) {
         setHistory(null);
         await refresh();
       } else {
-        await editProfile({ chesscom: name });
+        await editProfile({ [provider]: name });
         await save({
           games: [
             ...records,
-            ...games.filter((g) => g.source !== "chesscom"),
+            ...games.filter((g) => g.source !== provider),
           ].slice(0, 30),
           draft: undefined,
         });
@@ -214,6 +219,9 @@ function GamesContent() {
             <div className="home-section-heading"><h2>Your best highlight</h2><Link href={highlightsHref}>See all</Link></div>
             <HighlightCard moment={[...highlights.values()][0]}/>
           </section>}
+          {v1Mode && <div className="chat-filters provider-switch" aria-label="Import provider">
+            {(["chesscom","lichess"] as const).map(p=><button key={p} type="button" aria-pressed={provider===p} disabled={busy||historyBusy} onClick={()=>{setChosenProvider(p);setUsername(user?.[p]||"");setEditing(false);setError("");setNotice("");setOlderNotice("");}}>{p==="chesscom"?"Chess.com":"Lichess"}{user?.[p]?" ✓":""}</button>)}
+          </div>}
           {returning ? (
             <div className="games-import-row">
               <button
@@ -273,11 +281,11 @@ function GamesContent() {
               }}
             >
               <label className="block">
-                <span className="eyebrow">Chess.com username</span>
+                <span className="eyebrow">{providerLabel} username</span>
                 <input
                   className="field"
-                  placeholder="Your Chess.com username"
-                  aria-label="Chess.com username"
+                  placeholder={"Your "+providerLabel+" username"}
+                  aria-label={providerLabel+" username"}
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value);
@@ -302,7 +310,7 @@ function GamesContent() {
           )}
           {busy && (
             <p className="sub mt-2" role="status">
-              Fetching your recent games from Chess.com.
+              Fetching your recent games from {providerLabel}.
             </p>
           )}
           {notice && (
@@ -316,7 +324,7 @@ function GamesContent() {
               href={alternateImport}
               className="mt-3 inline-block text-sm font-bold underline"
             >
-              Use Lichess, a game link or PGN
+              {provider==="chesscom"?"Use Lichess, a game link or PGN":"Use a game link or PGN"}
             </Link>
           )}
         </section>
@@ -401,6 +409,7 @@ function HighlightGallery({moments, dismissHighlight, loading, unavailable}: {
 
 function FilteredGames({games, highlights, onHighlights}: {games:Game[]; highlights:Map<string,RecommendedMoment>; onHighlights:()=>void}) {
   const [filter, setFilter] = useState<Exclude<Filter,"highlights">>("all");
+  const [source,setSource]=useState<"all"|Game["source"]>("all");
   const count = (f: Filter) => f === "highlights" ? highlights.size : games.filter(g=>matches(g,f)).length;
   const chips: [Filter,string][] = [
     ["all","All"],
@@ -408,8 +417,9 @@ function FilteredGames({games, highlights, onHighlights}: {games:Game[]; highlig
     ...categories.filter(c=>count(c)>0).map((c):[Filter,string]=>[c,categoryName[c]]),
     ...(["won","lost"] as const).filter(f=>count(f)>0).map((f):[Filter,string]=>[f,f==="won"?"Won":"Lost"]),
   ];
-  const shown = games.filter(g=>matches(g,filter));
+  const shown = games.filter(g=>matches(g,filter)&&(source==="all"||g.source===source));
   return <>
+    {new Set(games.map(g=>g.source)).size>1&&<div className="chat-filters" aria-label="Game source">{(["all","chesscom","lichess","pgn"] as const).filter(p=>p==="all"||games.some(g=>g.source===p)).map(p=><button key={p} aria-pressed={source===p} onClick={()=>setSource(p)}>{p==="all"?"All sources":p==="chesscom"?"Chess.com":p==="lichess"?"Lichess":"PGN"}</button>)}</div>}
     {(chips.length > 2 || highlights.size > 0) && <div className="chat-filters games-filters" aria-label="Filter games">
       {chips.map(([id,label])=><button key={id} aria-pressed={filter===id}
         className={id==="highlights"?"game-highlight-filter":undefined}
@@ -486,6 +496,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
     resultWord[game.result] +
     (ending ? " by " + ending : "") +
     (game.finishedAt ? ", " + spokenWhen(game.finishedAt) : "") +
+    (game.source==="chesscom"?", Chess.com":game.source==="lichess"?", Lichess":"") +
     (highlight ? ", highlight, " + momentPresentation(highlight).label + ", move " + highlight.moveNumber : "");
   return (
     <Link
@@ -522,7 +533,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
             .filter(Boolean)
             .join(" · ")}
         </span>
-        {highlight && <span className="game-highlight-badge"><UiIcon name="share" width="14" height="14"/> {momentPresentation(highlight).label} · Move {highlight.moveNumber}</span>}
+        {highlight && <span className="game-highlight-badge"><TacticMark motif={highlight.motif??(highlight.tag==="foundMate"?"matingCombination":highlight.tag==="sacrifice"?"sacrifice":undefined)}/> {momentPresentation(highlight).label} · Move {highlight.moveNumber}</span>}
         <span className="block truncate text-[11px] font-semibold text-ink/45">
           {sample
             ? "Sample game"
@@ -530,7 +541,7 @@ function GameRow({ game, sample, highlight }: { game: Game; sample: boolean; hig
               ? "Chess.com" +
                 (game.importedFor ? " · @" + game.importedFor : "")
               : game.source === "lichess"
-                ? "Lichess"
+                ? "Lichess"+(game.importedFor?" · @"+game.importedFor:"")
                 : "PGN import"}
         </span>
       </span>

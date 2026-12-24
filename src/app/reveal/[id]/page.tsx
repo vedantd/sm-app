@@ -1,6 +1,9 @@
 "use client";
 import { use, useState } from "react";
 import Link from "next/link";
+import { ChatAvatar } from "@/components/social/ChatAvatar";
+import { UiIcon } from "@/components/UiIcon";
+import { PushPrompt } from "@/components/PushPrompt";
 import { GuestClaim } from "@/components/GuestPlay";
 import { ChallengeAccess } from "@/components/ChallengeAccess";
 import { Logo } from "@/components/Logo";
@@ -57,9 +60,9 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
               const verdict = r.line && lineVerdict(r);
               return <li key={r.playerId}><button className="flex w-full items-center gap-2 text-left" aria-pressed={selected === r.playerId} onClick={() => {
                 setSelected(r.playerId);
-                loadReview("friend");
+                loadReview("friend",0,true);
                 requestAnimationFrame(() => document.getElementById("position-review-board")?.scrollIntoView({block:"start", behavior:"instant"}));
-              }}><span className="flex-1 min-w-0 truncate font-bold">@{r.handle}{r.guest ? " · guest" : ""}</span><strong className="font-mono">{r.san}</strong>{verdict ? <span className={"challenge-quality " + verdict.tone}>{verdict.label}</span> : r.uci === mine.uci ? <span className="reveal-match">Same as you</span> : null}<span aria-hidden>›</span></button></li>;
+              }}><ChatAvatar title={r.handle} small/><span className="flex-1 min-w-0 truncate font-bold">@{r.handle}{r.guest ? " · guest" : ""}</span><strong className="font-mono">{r.san}</strong>{verdict ? <span className={"challenge-quality " + verdict.tone}>{verdict.label}</span> : r.uci === mine.uci ? <span className="reveal-match">Same as you</span> : null}<UiIcon name="play"/></button></li>;
             })}
           </ul>
           </details>)}
@@ -76,6 +79,7 @@ function Reveal({ c, mine }: { c: ChallengeView; mine: Reply }) {
         </Link>
         {v1Mode && c.publicListed && <PublicCommunityStats token={c.token} mine={mine.uci}/>}
         </>}/>
+        {v1Mode && !app.guest && <PushPrompt context="inbox"/>}
         {thread && !app.guest && <PositionDiscussion key={thread.id} thread={thread}/>}
         {v1Mode && !c.owner.startsWith("sample-") && <Link className="text-sm font-bold underline" href={publicProfileHref(c.creator)}>@{c.creator}’s profile</Link>}
       </main>

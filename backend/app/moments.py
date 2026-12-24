@@ -17,7 +17,7 @@ from .games import PLAYED, game_view
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
 from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES,
-                               GameState, checked, current_scan, ranked_candidates, plan_window)
+                               GameState, checked, current_scan, ranked_candidates, plan_window, recent_games, scan_order)
 from .moment_clock import enrich_clock_source
 from .moment_policy import positive_highlight
 from .providers import chesscom_import, lichess_import
@@ -120,7 +120,7 @@ async def budgeted_scan(config, health, pgn, side, raw_pgn=None):
 
 
 def linked_games(uid):
-    return (select(Game.id, Game.provider, GameMomentScan.version, GameMomentScan.suggestions, highlight_result().label("eligible"))
+    return (select(Game.id, Game.provider, GameMomentScan.version, GameMomentScan.suggestions, highlight_result().label("eligible"), PLAYED.label("played"))
             .join(ChessHandle, (ChessHandle.user_id == Game.owner_id) &
                   (ChessHandle.provider == Game.provider) & (ChessHandle.username == Game.imported_for))
             .outerjoin(GameMomentScan, GameMomentScan.game_id == Game.id)
@@ -129,10 +129,21 @@ def linked_games(uid):
 
 
 async def discovery_state(db, uid, config):
-    games = [GameState(*row) for row in (await db.execute(linked_games(uid).limit(config.moment_history_limit))).all()]
+    handles = (await db.scalars(select(ChessHandle).where(ChessHandle.user_id == uid))).all()
+    cap = config.moment_history_limit
+    rows = (await db.execute(linked_games(uid).limit(cap))).all()
+    if len(handles) > 1:
+        # A provider's newest games may be older than the entire other
+        # provider's history window. Reserve its recent 20 within the same cap.
+        reserved = []
+        for h in handles:
+            reserved.extend((await db.execute(linked_games(uid).where(Game.provider == h.provider).limit(RECENT_GAMES))).all())
+        reserved_ids = {row[0] for row in reserved}
+        rows = sorted(reserved + [row for row in rows if row[0] not in reserved_ids][:cap-len(reserved)],
+                      key=lambda row: (row[5], row[0]), reverse=True)
+    games = [GameState(*row[:5]) for row in rows]
     published = set((await db.execute(select(Challenge.game_id, Challenge.ply_index)
                        .where(Challenge.owner_id == uid, Challenge.game_id.in_([g.id for g in games])))).all())
-    handles = (await db.scalars(select(ChessHandle).where(ChessHandle.user_id == uid))).all()
     exhausted = all(h.moment_archive_done for h in handles)
     window = plan_window(games, published, VERSION, exhausted=exhausted,
                          history_enabled=config.moment_history_enabled, limit=config.moment_history_limit)
@@ -157,7 +168,7 @@ async def persist_page(db, claim, rows):
 def pending_for(games, window, provider):
     if window.priority == 3:
         return []
-    return [g.id for g in games[:window.target] if not checked(g, VERSION) and g.provider == provider]
+    return [g.id for g in scan_order(games)[:window.target] if not checked(g, VERSION) and g.provider == provider]
 
 
 async def refresh_handle(sessions, config, claim, health):
@@ -203,7 +214,7 @@ async def refresh_handle(sessions, config, claim, health):
                 return
             games, _, _, window = await discovery_state(db, uid, config)
             ids = pending_for(games, window, provider)[:SCAN_BATCH]
-            recent_ids = {g.id for g in games[:RECENT_GAMES]}
+            recent_ids = {g.id for g in recent_games(games)}
             records = (await db.scalars(select(Game).where(Game.id.in_(ids)))).all()
             jobs = {g.id: (g.replay_pgn, g.selected_side, g.raw_pgn) for g in records}
         for gid in ids:
@@ -370,7 +381,7 @@ async def list_moments(request: Request, gameId: UUID | None = None,
                          .where(Challenge.owner_id == user.id, Challenge.game_id == gameId))).all())
     else:
         games, published, handles, window = await discovery_state(db, user.id, config)
-    recent_ids = {g.id for g in games[:RECENT_GAMES]}
+    recent_ids = {g.id for g in recent_games(games)}
     # One quality-ranked source for Home and the full highlights collection.
     game_candidates = ranked_candidates(games, published, VERSION)
     chosen = game_candidates[:1] if gameId else (
@@ -407,6 +418,16 @@ async def list_moments(request: Request, gameId: UUID | None = None,
                                        for g in current for i in g.suggestions or []),
             "failures": sum(h.moment_failures for h in handles),
         }
+        result["providers"] = [{
+            "provider": h.provider,
+            "imported": sum(g.provider == h.provider for g in games),
+            "checked": sum(g.provider == h.provider for g in covered),
+            "recentTotal": sum(g.provider == h.provider for g in recent_games(games)),
+            "recentChecked": sum(g.provider == h.provider and g.id in recent_ids for g in covered),
+            "status": "retrying" if h.moment_failures else "waiting" if h.moment_fetch_after is None
+                      else "checking" if any(g.provider == h.provider and not checked(g, VERSION) for g in recent_games(games))
+                      else "ready",
+        } for h in sorted(handles, key=lambda h: h.provider)]
         if scope == "history":
             result["games"] = [game_view(records[gid]) for gid, _ in chosen if gid in records]
     return result
