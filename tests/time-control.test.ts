@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import { classify, parseTimeControl } from "../src/lib/time-control";
 import { gameDetails } from "../src/lib/game-meta";
-import { dateGroup, formatWhen } from "../src/lib/when";
+import { dateGroup, formatWhen, newestGameFirst, groupByGameDate } from "../src/lib/when";
 
 test("classifies speed by base + 40 × increment", () => {
   assert.equal(classify(60), "bullet");
@@ -52,5 +52,21 @@ test("relative times and date groups", () => {
   assert.equal(dateGroup(new Date(2026, 11, 18, 9).getTime(), now), "Yesterday");
   assert.equal(dateGroup(new Date(2026, 11, 15).getTime(), now), "This week");
   assert.match(dateGroup(new Date(2026, 10, 2).getTime(), now), /November/);
-  assert.equal(dateGroup(undefined, now), "Earlier imports");
+  assert.equal(dateGroup(undefined, now), "Date unavailable");
+});
+
+test("cross-platform game timeline uses timestamps not import/rank, missing dates last",()=>{
+  const now=new Date(2026,11,25,12).getTime();
+  const games=[
+    {id:"old-high-score",finishedAt:new Date(2026,9,14).getTime()},
+    {id:"unknown",finishedAt:null},
+    {id:"latest",finishedAt:now-60_000},
+    {id:"yesterday",finishedAt:new Date(2026,11,24,9).getTime()},
+    {id:"same-day",finishedAt:now-120_000},
+  ];
+  const sorted=games.sort(newestGameFirst);
+  assert.deepEqual(sorted.map(g=>g.id),["latest","same-day","yesterday","old-high-score","unknown"]);
+  assert.deepEqual(groupByGameDate(sorted,now).map(([day,list])=>[day,list.map(g=>g.id)]),[
+    ["Today",["latest","same-day"]],["Yesterday",["yesterday"]],["October 2026",["old-high-score"]],["Date unavailable",["unknown"]],
+  ]);
 });

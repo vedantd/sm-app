@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import actor, now
 from .chess_logic import parse_game, position
 from .moment_clock import replay_clock_boosts, enrich_clock_source
-from .moment_discovery import RECENT_SYNC_INTERVAL
+from .moment_discovery import RECENT_GAMES, RECENT_SYNC_INTERVAL
 from .moment_engine import VERSION as MOMENT_VERSION
 from .db import database
 from .errors import fail
@@ -112,12 +112,24 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
         if body.saveShortcut and (rows or recent_page) and not handle:
             handle = ChessHandle(user_id=uid, provider=body.provider, username=body.username)
             db.add(handle)
-            if recent_page:
-                handle.moment_sync_version = MOMENT_VERSION
-                handle.moment_sync_after = now()
-                handle.moment_fetch_after = now() + RECENT_SYNC_INTERVAL
-                handle.moment_archive_before = next_before
-                handle.moment_archive_done = next_before is None
+        if handle and recent_page:
+            stamp = now()
+            # Refreshing a linked account must also wake discovery when its
+            # previous archive scan was already complete. Do not break a live
+            # worker lease: its final recheck sees any newly imported games.
+            if not handle.moment_lease_until or handle.moment_lease_until <= stamp:
+                handle.moment_sync_after = stamp
+                handle.moment_priority = 0
+                handle.moment_failures = 0
+                if body.limit == RECENT_GAMES:
+                    if handle.moment_sync_version is None:
+                        handle.moment_sync_version = MOMENT_VERSION
+                    handle.moment_fetch_after = stamp + RECENT_SYNC_INTERVAL
+                    # Only seed an uninitialized cursor, never restart older
+                    # history or overwrite a previously exhausted archive.
+                    if handle.moment_archive_before is None and not handle.moment_archive_done:
+                        handle.moment_archive_before = next_before
+                        handle.moment_archive_done = next_before is None
     results = []
     for row in rows:
         predicate = (Game.provider == body.provider) & (Game.external_key == row["external_key"]) if row["external_key"] else (
@@ -127,6 +139,8 @@ async def import_games(body: ImportBody, request: Request, db: AsyncSession = De
             game.hidden_at = None
             if game.imported_for == body.username:
                 enrich_clock_source(game, row)
+                if game.finished_at is None and game.source_verified and row.get("source_verified") and row.get("finished_at"):
+                    game.finished_at = row["finished_at"]
         else:
             game = Game(owner_id=uid, provider=body.provider, imported_for=body.username, **row)
             db.add(game)

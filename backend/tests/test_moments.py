@@ -260,7 +260,7 @@ async def test_twenty_game_backfill_is_batched_and_highlights_are_not_a_quota(ap
         assert all(item["index"] == 2 for item in data["moments"])
         async with app.state.sessions() as db:
             handle = await db.get(ChessHandle, (uid, "chesscom"))
-            assert handle.moment_sync_after > now()+timedelta(hours=5)
+            assert now()+timedelta(minutes=55) < handle.moment_sync_after <= now()+moments.SYNC_INTERVAL
             # A stronger older highlight should outrank recent games, even
             # when three or more recent games already qualify.
             old = Game(owner_id=uid, provider="chesscom", imported_for="alice",
@@ -626,3 +626,133 @@ async def test_first_connection_imports_before_engine_and_seeds_discovery(app, m
         progress = (await b.get("/api/v1/moments")).json()
         assert progress["discovery"]["phase"] in {"complete", "paused"}
         assert progress["discovery"]["imported"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("manual", [False, True])
+async def test_new_games_after_completed_history_on_both_providers(app, monkeypatch, manual):
+    """Initial discovery is complete. Fresh imports must wake both accounts,
+    prioritize the new win, preserve old scans and never re-fetch needlessly."""
+    from app import games as game_api
+    from app.models import Session
+
+    suffix = uuid.uuid4().hex[:7]
+    monkeypatch.setattr(app.state.config, "moment_history_enabled", False)
+    async with client(app) as a:
+        uid = uuid.UUID(await login(a, "fresh_" + suffix, "fresh_" + suffix))
+        assert (await a.patch("/api/v1/me", json={"chesscom": "alice", "lichess": "alice"})).status_code == 200
+        start = now()
+        parsed = parse_game(MATE_PGN, "alice")
+        def row(provider, label, at):
+            return {**parsed, "raw_pgn": MATE_PGN, "external_key": f"{provider}:{suffix}:{label}",
+                    "source_verified": True, "finished_at": at,
+                    "canonical_url": None}
+        old = {p: row(p, "old", start-timedelta(days=30)) for p in ("chesscom", "lichess")}
+        new = {p: row(p, "new", start-timedelta(minutes=1 if p=="chesscom" else 2))
+               for p in ("chesscom", "lichess")}
+        async with app.state.sessions() as db:
+            # Isolate claims from the rest of the integration suite.
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid).values(
+                moment_sync_after=start+timedelta(days=1), moment_sync_version=moments.VERSION, moment_lease_until=None))
+            for provider in old:
+                game = Game(owner_id=uid, provider=provider, imported_for="alice", **old[provider])
+                db.add(game)
+                await db.flush()
+                db.add(GameMomentScan(game_id=game.id, version=moments.VERSION, scanned_at=start, suggestions=[]))
+                h = await db.get(ChessHandle, (uid, provider))
+                h.moment_sync_version = moments.VERSION
+                h.moment_archive_done = True
+                h.moment_priority = 3
+                h.moment_fetch_after = h.moment_sync_after = start + (
+                    timedelta(hours=6) if manual else -timedelta(seconds=1))
+            # Even a user who hasn't opened SameMove today gets the fast
+            # cadence when the provider returns freshly played games.
+            if not manual:
+                await db.execute(update(Session).where(Session.user_id == uid).values(last_seen_at=start-timedelta(days=2)))
+            await db.commit()
+
+        calls = []
+        def provider_fetch(provider):
+            async def fetch(username, agent, limit, *args, **kwargs):
+                assert username == "alice" and limit == 20
+                assert not kwargs.get("before")
+                calls.append(provider)
+                return [new[provider], old[provider]], [], int((start-timedelta(days=31)).timestamp()*1000)
+            return fetch
+        for p in old:
+            monkeypatch.setattr(moments, p+"_import", provider_fetch(p))
+            monkeypatch.setattr(game_api, p+"_import", provider_fetch(p))
+
+        scans = []
+        async def scan(path, pgn, side, **options):
+            scans.append(side)
+            return [{"index": 0, "tag": "foundMate", "impact": 90,
+                     "fen": chess.Board().fen(), "side": side, "moveNumber": 1,
+                     "playedSan": "Qf8#", "reason": "Fixture", "question": "Find the move."}]
+        monkeypatch.setattr(moments, "scan_game", scan)
+        await force_engine(app)
+
+        if manual:
+            assert await moments.claim_handle(app.state.sessions) is None
+            for p in old:
+                response = await a.post("/api/v1/games/import", json={
+                    "mode":"player", "provider":p, "username":"alice", "saveShortcut":True})
+                assert response.status_code == 200
+            async with app.state.sessions() as db:
+                for p in old:
+                    h = await db.get(ChessHandle, (uid,p))
+                    assert h.moment_sync_after <= now() and h.moment_priority == 0
+                    assert h.moment_fetch_after > now() and h.moment_archive_done
+
+        claimed = set()
+        for _ in range(2):
+            claim = await moments.claim_handle(app.state.sessions)
+            assert claim and claim[0] == uid
+            claimed.add(claim[1])
+            await moments.refresh_handle(app.state.sessions, app.state.config, claim, app.state.engine)
+        assert claimed == {"chesscom","lichess"}
+        assert sorted(calls) == ["chesscom","lichess"]  # no duplicate provider calls after manual import
+        assert scans == ["w","w"]
+        assert await moments.claim_handle(app.state.sessions) is None
+        async with app.state.sessions() as db:
+            for p in old:
+                h = await db.get(ChessHandle, (uid,p))
+                assert now()+timedelta(minutes=55) < h.moment_fetch_after <= now()+moments.SYNC_INTERVAL
+                assert h.moment_archive_done and h.moment_archive_before is None
+                assert h.moment_lease_until is None
+                assert abs((h.moment_sync_after-h.moment_fetch_after).total_seconds()) < 1
+            records = (await db.scalars(select(Game).where(Game.owner_id == uid))).all()
+            assert len(records) == 4
+            for g in records:
+                cached = await db.get(GameMomentScan,g.id)
+                assert cached and bool(cached.suggestions) == g.external_key.endswith(":new")
+        result = (await a.get("/api/v1/moments",params={"scope":"history"})).json()
+        assert {m["provider"] for m in result["moments"]} == set(old)
+        assert result["scanProgress"] == {"scanned":4,"total":4}
+        assert [m["finishedAt"] for m in result["moments"]] == [
+            int(new[p]["finished_at"].timestamp()*1000) for p in ("chesscom","lichess")]
+
+
+@pytest.mark.asyncio
+async def test_import_does_not_steal_running_discovery_lease(app, monkeypatch):
+    from app import games as game_api
+
+    suffix=uuid.uuid4().hex[:7]
+    async with client(app) as a:
+        uid=uuid.UUID(await login(a,"lease_"+suffix,"lease_"+suffix))
+        await a.patch("/api/v1/me", json={"chesscom":"alice"})
+        async with app.state.sessions() as db:
+            await db.execute(update(ChessHandle).where(ChessHandle.user_id != uid).values(
+                moment_sync_after=now()+timedelta(days=1),moment_sync_version=moments.VERSION,moment_lease_until=None))
+            await db.commit()
+        claim=await moments.claim_handle(app.state.sessions)
+        assert claim and claim[0]==uid
+        async def fetch(*args):
+            return [],[],None
+        monkeypatch.setattr(game_api,"chesscom_import",fetch)
+        assert (await a.post("/api/v1/games/import",json={
+            "mode":"player","provider":"chesscom","username":"alice","saveShortcut":True})).status_code==200
+        async with app.state.sessions() as db:
+            h=await db.get(ChessHandle,(uid,"chesscom"))
+            assert h.moment_sync_after == h.moment_lease_until == claim[3]
+            assert h.moment_fetch_after is None

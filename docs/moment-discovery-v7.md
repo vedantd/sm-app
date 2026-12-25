@@ -112,3 +112,28 @@ negative recommendations, two produced a verified replacement positive
 (one mating combination and one standout move); the other 19 returned
 nothing. Zero misses were recommended. This targeted positive-set replay
 is not a new estimate of overall recommendation density or live latency.
+
+### Recurring freshness and the date timeline
+
+Completed accounts continue checking their linked providers. The next
+recent-page request is due in one hour when the account used SameMove or
+returned a game in the previous day; otherwise it stays on a six-hour
+cadence. The existing seven-day active-session guard, provider rate-limit
+backoffs, one worker lease per owner and cached scan results remain in place.
+A due fetch imports the newest 20 completed standard games per provider;
+additional history remains bounded. Existing six-hour schedules naturally
+adopt the new interval on their next successful fetch.
+
+A manual recent import wakes an idle linked handle at recent priority and
+reuses the fetched page instead of issuing another provider request. It does
+not reset an established older archive cursor or steal a live lease. During
+history backfill, the next claim is scheduled no later than the next due
+recent fetch (unless recovering from failure).
+
+The highlights collection groups the confirmed games by their recorded
+played date in the viewer's local timezone, newest first, with independent
+Chess.com and Lichess filters. Ranking still determines the single featured
+Home highlight and the best suggested move per game. The sync button checks
+both connected providers using the existing import admission limits.
+Provider dates are Chess.com end times and Lichess PGN UTC start times;
+undated imports are kept separate rather than assigned an import date.

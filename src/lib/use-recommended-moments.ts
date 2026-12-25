@@ -41,6 +41,8 @@ export function useRecommendedMoments(owner?: string, gameId?: string, scope: "h
           : !result.scanProgress?.total || result.scanProgress.scanned<result.scanProgress.total);
         if(!gameId && scope==="home" && firstPending)
           delay=Date.now()-started<120_000?4_000:15_000;
+        else if(!gameId && phase==="recent")
+          delay=10_000; // Fresh scans should appear even with older highlights already visible.
       } catch(e) {
         if (active) cache.fail(owner,key,request);
         if(e instanceof ApiError && e.retryAfter){
