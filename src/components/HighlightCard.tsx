@@ -8,11 +8,11 @@ import { TacticMark } from "./TacticMark";
 import { UiIcon } from "./UiIcon";
 
 /** The same shareable position, orientation and destination on both surfaces. */
-export function HighlightCard({moment: m, onDismiss, busy = false, inCollection = false}: {
-  moment: RecommendedMoment; onDismiss?: () => void; busy?: boolean; inCollection?:boolean;
+export function HighlightCard({moment: m, onDismiss, busy = false, inCollection = false, firstShare = false}: {
+  moment: RecommendedMoment; onDismiss?: () => void; busy?: boolean; inCollection?:boolean; firstShare?:boolean;
 }) {
   const presentation = momentPresentation(m);
-  return <article className="highlight-card">
+  return <article className={"highlight-card"+(firstShare?" first-highlight-card":"")}>
     <Link href={"/create/moment/" + m.gameId + "?ply=" + m.index + "&highlight=1"}
       prefetch={false} className="highlight-card-link"
       aria-label={"Review and share: " + presentation.label + " vs " + m.opponent + ", move " + m.moveNumber + ", played " + m.playedSan + ", " + (m.provider==="chesscom"?"Chess.com":"Lichess") + (m.finishedAt ? ", " + spokenWhen(m.finishedAt) : "")}>
@@ -26,7 +26,7 @@ export function HighlightCard({moment: m, onDismiss, busy = false, inCollection 
           {!inCollection && m.historical && m.finishedAt && " · "}
           {m.finishedAt ? inCollection ? resultDate(m.finishedAt) : formatWhen(m.finishedAt) : ""}
         </span>}
-        <span className="moment-discovery-share" title="Challenge friends"><UiIcon name="share" width="20" height="20"/></span>
+        <span className="moment-discovery-share" title="Send position">{firstShare?<span className="first-send-label">Send position</span>:null}<UiIcon name="share" width="20" height="20"/></span>
       </span>
     </Link>
     {onDismiss && <button className="highlight-card-dismiss" type="button" aria-label={"Dismiss suggestion vs " + m.opponent} disabled={busy} onClick={onDismiss}><UiIcon name="close"/></button>}

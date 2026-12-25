@@ -28,7 +28,7 @@ WITH named AS (
     SELECT owner_id AS uid, min(created_at) AS first_at FROM challenges
     WHERE created_at < :end GROUP BY owner_id
 ), shared AS (
-    SELECT c.owner_id AS uid, min(s.created_at) AS first_at
+    SELECT c.owner_id AS uid, min(s.created_at) AS first_at, count(DISTINCT c.id) AS positions
     FROM challenge_shares s JOIN challenges c ON c.id = s.challenge_id
     WHERE s.created_at < :end GROUP BY c.owner_id
 ), played AS (
@@ -41,7 +41,8 @@ WITH named AS (
     WHERE a.created_at < :end GROUP BY c.owner_id
 ), account_steps AS (
     SELECT n.id, n.created_at, i.first_at AS imported_at, p.first_at AS prepared_at,
-           s.first_at AS shared_at, x.first_at AS played_at, r.first_at AS received_at,
+           EXISTS (SELECT 1 FROM chess_handles h WHERE h.user_id=n.id) AS linked_now,
+           s.positions AS shared_positions, s.first_at AS shared_at, x.first_at AS played_at, r.first_at AS received_at,
            r.first_read AS read_at
     FROM named n LEFT JOIN imported i ON i.uid = n.id
     LEFT JOIN prepared p ON p.uid = n.id
@@ -52,9 +53,11 @@ WITH named AS (
 )
 SELECT
     count(*) FILTER (WHERE created_at >= :start) AS new_named_accounts,
+    count(*) FILTER (WHERE created_at >= :start AND linked_now) AS currently_linked,
     count(*) FILTER (WHERE created_at >= :start AND imported_at IS NOT NULL) AS imported,
     count(*) FILTER (WHERE created_at >= :start AND prepared_at IS NOT NULL) AS prepared_position,
     count(*) FILTER (WHERE created_at >= :start AND shared_at IS NOT NULL) AS shared_or_created_link,
+    count(*) FILTER (WHERE created_at >= :start AND shared_positions >= 2) AS shared_two_positions,
     count(*) FILTER (WHERE created_at >= :start AND played_at IS NOT NULL) AS played,
     count(*) FILTER (WHERE created_at >= :start AND received_at IS NOT NULL) AS received_reply,
     count(*) FILTER (WHERE created_at >= :start AND read_at IS NOT NULL) AS viewed_response,
@@ -152,8 +155,8 @@ async def beta_report(db: AsyncSession, days: int = 7, end: datetime | None = No
     return {
         "window": {"startUtc": start.isoformat(), "endUtc": end.isoformat(), "days": days,
                    "previousStartUtc": prior.isoformat(), "todayIsPartial": True},
-        "newAccountActivation": {k: cohort[k] for k in ("new_named_accounts", "imported",
-            "prepared_position", "shared_or_created_link", "played", "received_reply", "viewed_response")},
+        "newAccountActivation": {k: cohort[k] for k in ("new_named_accounts", "currently_linked", "imported",
+            "prepared_position", "shared_or_created_link", "shared_two_positions", "played", "received_reply", "viewed_response")},
         "recipientToCreator": {
             "firstTimeResponders": cohort["first_time_responders"],
             "becameCreators": cohort["responders_became_creators"],
@@ -165,7 +168,8 @@ async def beta_report(db: AsyncSession, days: int = 7, end: datetime | None = No
         "notes": [
             "Counts use currently retained data. Deleted accounts, games and responses are not reconstructed.",
             "New account activation is a current-window cohort, not a fully matured retention cohort. Signup time is account creation, restricted to named accounts.",
-            "A created link is preparation to share, not confirmed external delivery. Creator conversion requires first-ever play followed by first-ever share within the window.",
+            "A created link is preparation to share, not confirmed external delivery. Repeat sharing counts distinct positions, not multiple links to the same position. Connected status is the current retained handle, not a historic connection event.",
+            "Creator conversion requires first-ever play followed by first-ever share within the window. Highlight review opens are not tracked; prepared positions are not necessarily highlights.",
             "Completed social loops count distinct named creators and positions with a share and a subsequent response in the same window. Views are acknowledged response reads.",
             "Activity means an import, share/link creation, canonical play or acknowledged Results response.",
             "Previous period contains complete UTC days; today is partial.",

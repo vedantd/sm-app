@@ -7,6 +7,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TabHeader } from "@/components/TabHeader";
 import { GuestClaim } from "@/components/GuestPlay";
 import { ConnectChess } from "@/components/ConnectChess";
+import { TacticMark } from "@/components/TacticMark";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { UiIcon } from "@/components/UiIcon";
@@ -34,7 +35,10 @@ function Home({owner}:{owner:string}) {
   const {waiting,recentResponseCount}=useMemo(()=>homeActions(app,app.sent),[app]);
   const [following,setFollowing]=useState<PublicPosition[]>();
   const discussionCount=app.activity.filter(n=>!n.read&&n.thread&&(n.kind==="comment"||n.kind==="reaction")).length;
-  const quiet=!waiting.length&&!recentResponseCount&&!discussionCount;
+  const linked=!!(app.user?.chesscom||app.user?.lichess);
+  const firstUse=!linked&&!app.games.length&&!app.sent.length;
+  const firstShare=!app.sent.length;
+  const quiet=!firstUse&&!waiting.length&&!recentResponseCount&&!discussionCount;
   // A small public preview below your private actions. Same scoped public-feed
   // endpoint and cards as Discover; never fetch recipient details or solutions.
   useEffect(()=>{
@@ -54,7 +58,6 @@ function Home({owner}:{owner:string}) {
     window.addEventListener("focus",load);
     return()=>{active=false;controller?.abort();clearInterval(timer);window.removeEventListener("focus",load);};
   },[owner,quiet]);
-  const linked=!!(app.user?.chesscom||app.user?.lichess);
   const next=firstShareStep(app.sent,app.games.length,app.deliveries.some(d=>d.played));
   const pendingIds=new Set(waiting.map(d=>d.challenge));
   const followPositions=following?.filter(p=>!p.own&&!p.played&&!pendingIds.has(p.id)&&!app.deliveries.some(d=>d.challenge===p.id&&d.played)).slice(0,2);
@@ -68,13 +71,22 @@ function Home({owner}:{owner:string}) {
   return <PhoneShell className="wide">
     <main className="personal-home">
       <TabHeader />
-      <header className="home-title-row">
+      {firstUse ? <header className="first-use-intro">
+        <h1 className="title">Your best move.<br/><em>Their turn.</em></h1>
+        <p>Find great moves from your games, send positions to friends and see what they would play.</p>
+        <div className="first-use-loop" aria-label="How SameMove works">
+          <div><span className="first-use-icon"><TacticMark motif="knightFork"/></span><strong>Find a move</strong></div>
+          <UiIcon name="arrow"/>
+          <div><span className="first-use-icon"><UiIcon name="share" width="25" height="25"/></span><strong>Send it</strong></div>
+          <UiIcon name="arrow"/>
+          <div><span className="first-use-icon"><UiIcon name="responses" width="25" height="25"/></span><strong>Get replies</strong></div>
+        </div>
+      </header> : <header className="home-title-row">
         <h1 className="title">Your <em>move.</em></h1>
-
-      </header>
+      </header>}
       <div className="personal-home-grid">
         <div className="home-primary">
-          {linked ? <MomentRecommendations/> : <ConnectChess/>}
+          {linked ? <MomentRecommendations firstShare={firstShare}/> : <ConnectChess firstUse={firstUse}/>}
           {incoming}
           {recentResponseCount>0&&<ResponseShortcut count={recentResponseCount} recent/>}
           {discussionCount>0&&<Link href="/inbox" className="home-action-card"><span className="home-action-text"><strong>Position replies</strong><small>{discussionCount} unread {discussionCount===1?"update":"updates"}</small></span><span className="home-action-cta">View →</span></Link>}
@@ -86,18 +98,19 @@ function Home({owner}:{owner:string}) {
             <div className="home-section-heading"><h2>From players you follow</h2><Link href="/discover">Discover →</Link></div>
             <div className="home-follow-grid">{followPositions.map(p=><PublicPositionCard key={p.id} position={p}/>)}</div>
           </section>}
-          <details className="reveal-more home-create-tools">
+          {!firstUse&&<details className="reveal-more home-create-tools">
             <summary>Pick a different position</summary>
             <div className="reveal-more-body">
               <Link href="/games" className="home-connect"><span><strong>All your games</strong><small>Choose any moment manually.</small></span><b aria-hidden>→</b></Link>
               <div className="home-import-links"><Link href="/create/import?source=chesscom" className="provider-icon-only" aria-label="Import from Chess.com" title="Import from Chess.com"><ProviderIcon provider="chesscom"/></Link><Link href="/create/import?source=lichess" className="provider-icon-only" aria-label="Import from Lichess" title="Import from Lichess"><ProviderIcon provider="lichess"/></Link><Link href="/create/import?source=pgn">Paste PGN</Link></div>
             </div>
-          </details>
+          </details>}
         </div>
-        <aside className="home-secondary">
+        {!firstUse&&<aside className="home-secondary">
           {linked&&(!app.user?.chesscom||!app.user?.lichess)&&<Link href="/profile/edit" className="home-action-card" aria-label={"Add "+(app.user?.chesscom?"Lichess":"Chess.com")+" account"}><span className={"provider-mark "+(app.user?.chesscom?"lichess":"chesscom")} aria-hidden><ProviderIcon provider={app.user?.chesscom?"lichess":"chesscom"}/></span><span className="home-action-text"><strong>Add account</strong><small>Find highlights across both accounts.</small></span><UiIcon name="chevron"/></Link>}
           <Link href="/discover" className="home-action-card"><UiIcon name="play" width="24" height="24"/><span className="home-action-text"><strong>Discover positions</strong><small>Play the daily challenge or try a player’s position.</small></span><UiIcon name="chevron"/></Link>
-        </aside>
+        </aside>}
+        {firstUse&&<Link className="first-use-explore" href="/discover">Explore positions instead <UiIcon name="chevron"/></Link>}
       </div>
     </main>
     <BottomNav/>

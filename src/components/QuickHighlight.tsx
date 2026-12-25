@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { useRecommendedMoments } from "@/lib/use-recommended-moments";
@@ -52,7 +51,6 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
   const moves=useMemo(()=>readGame(draft.game.pgn).moves,[draft.game.pgn]);
   const [selected,setSelected]=useState(draft.plyIndex);
   const [cursor,setCursor]=useState(draft.plyIndex);
-  const [engine,setEngine]=useState(false);
   // Show the actual highlight on entry, but keep the challenge anchored to
   // the original position. Any manual navigation cancels the pending replay.
   const [replaying,setReplaying]=useState(true);
@@ -70,7 +68,7 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
   const fen=cursor===0?moves[0].before:moves[cursor-1].after;
   const last=moves[cursor-1], current=moves[cursor], chosen=moves[selected];
   const frames=useMemo(()=>[moves[0].before,...moves.map(m=>m.after)],[moves]);
-  const {evaluation,failed,retry}=useLiveEval(fen,engine);
+  const {evaluation,failed,retry}=useLiveEval(fen);
   const best=evaluation?.lines[0];
   const canSelect=!!current && current.color===side && cursor!==selected;
   const browsing=cursor!==selected && cursor!==selected+1;
@@ -89,54 +87,59 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
       router.replace("/create/share?token="+encodeURIComponent(token)+(legacy?"&legacy=1":""));
     } catch(e) {setError(errorMessage(e));working.current=false;setBusy(false);}
   }
-  return <Flow back="/home" wide>
+  return <Flow back="/home" wide className="compact-send-shell">
     <section className="quick-highlight" aria-label="Share-ready highlight">
       <header className="quick-highlight-heading">
-        <div className="highlight-review-title">{selected===draft.plyIndex&&<TacticMark motif={moment.motif??(moment.tag==="foundMate"?"matingCombination":moment.tag==="sacrifice"?"sacrifice":undefined)}/>}<h1 className="title">{selected===draft.plyIndex?presentation.label:"Your position"}<em>.</em></h1></div>
-        <p className="sub">vs {moment.opponent} · Move {chosen.number} · {chosen.san}</p>
+        <h1>Send position</h1>
+        <div className="highlight-review-title">
+          {selected===draft.plyIndex&&<><TacticMark motif={moment.motif??(moment.tag==="foundMate"?"matingCombination":moment.tag==="sacrifice"?"sacrifice":undefined)}/><strong>{presentation.label}</strong><span aria-hidden>·</span></>}
+          <p>vs {moment.opponent}</p>
+        </div>
       </header>
       <div className="highlight-review" aria-label="Review game">
         <div className="highlight-review-header">
           <strong aria-live="polite">{cursor===selected?"Before "+chosen.label:cursor===0?"Start of game":"After "+last.label}</strong>
-          <button className="chip" aria-pressed={engine} onClick={()=>setEngine(v=>!v)}>Engine {engine?"on":"off"}</button>
+          <span>{cursor} / {moves.length} plies</span>
         </div>
         <div className="highlight-review-board" data-ply={cursor}>
-          {engine && <EvalBar orientation={side} score={evaluation?.score} pending={!evaluation?.done&&!failed} done={evaluation?.done}/>}
+          <EvalBar orientation={side} score={evaluation?.score} pending={!evaluation?.done&&!failed} done={evaluation?.done}/>
           <div className="min-w-0 flex-1"><ChessBoard fen={fen} orientation={side} readOnly highlightLast={last} replayPositions={frames}
             arrows={best?[{from:best.uci.slice(0,2),to:best.uci.slice(2,4),tone:"engine"}]:[]}/></div>
         </div>
         <div className="highlight-review-controls">
-          <button className="chip" aria-label="First position" disabled={cursor===0} onClick={()=>navigate(0)}>⏮</button>
-          <button className="chip" aria-label="Previous move" disabled={cursor===0} onClick={()=>navigate(cursor-1)}>←</button>
-          <button className="chip" onClick={()=>navigate(selected)} disabled={cursor===selected&&!replaying} aria-pressed={cursor===selected}>Before</button>
-          <button className="chip" onClick={replay} disabled={replaying}>Replay {chosen.san}</button>
-          <button className="chip" aria-label="Next move" disabled={cursor===moves.length} onClick={()=>navigate(cursor+1)}>→</button>
-          <button className="chip" aria-label="Last position" disabled={cursor===moves.length} onClick={()=>navigate(moves.length)}>⏭</button>
+          <button type="button" className="chip" aria-label="First position" disabled={cursor===0} onClick={()=>navigate(0)}>⏮</button>
+          <button type="button" className="chip" aria-label="Previous move" disabled={cursor===0} onClick={()=>navigate(cursor-1)}>←</button>
+          <button type="button" className="chip" onClick={()=>navigate(selected)} disabled={cursor===selected&&!replaying} aria-pressed={cursor===selected}>Before</button>
+          <button type="button" className="chip" onClick={replay} disabled={replaying}>Replay {chosen.san}</button>
+          <button type="button" className="chip" aria-label="Next move" disabled={cursor===moves.length} onClick={()=>navigate(cursor+1)}>→</button>
+          <button type="button" className="chip" aria-label="Last position" disabled={cursor===moves.length} onClick={()=>navigate(moves.length)}>⏭</button>
         </div>
         <input type="range" aria-label="Game position" min={0} max={moves.length} value={cursor} onChange={e=>navigate(Number(e.target.value))}/>
-        {engine && <section className="highlight-engine" aria-label="Engine analysis">
-          <strong>Stockfish {evaluation?"· Depth "+evaluation.depth:"· Analyzing…"}</strong>
+        <section className="highlight-engine" aria-label="Engine analysis">
+          <div className="highlight-engine-head"><strong>Stockfish</strong><span>{failed?"Unavailable":evaluation?"Depth "+evaluation.depth:"Analyzing…"}</span></div>
           {evaluation?.done && !evaluation.lines.length && <p>No further moves in this position.</p>}
-          {evaluation?.lines.map(l=><p key={l.uci}><b>{formatScore(l.score)}</b> {lineFrom(fen,l.pv,6).moves.map(m=>m.label).join(" ")}</p>)}
+          {evaluation?.lines.slice(0,3).map(l=>{
+            const line=lineFrom(fen,l.pv,6).moves.map(m=>m.label).join(" ");
+            return <p key={l.uci} title={line}><b>{formatScore(l.score)}</b> {line}</p>;
+          })}
           {failed && <button className="chip" onClick={retry}>Retry engine</button>}
-        </section>}
+        </section>
       </div>
       <div className="quick-highlight-compose">
         <div className="highlight-selection">
-          <div><span className="eyebrow">Selected challenge</span><strong>Before {chosen.label}</strong></div>
+          <div><strong>Send before {chosen.label}</strong>{browsing&&!canSelect&&<small>{current?"Opponent’s turn":"End of game"}</small>}</div>
           {canSelect?<button className="chip" disabled={busy} onClick={()=>setSelected(cursor)}>Use this position</button>:
             browsing?<button className="chip" onClick={()=>navigate(selected)}>Back to selection</button>:null}
         </div>
         {selected!==draft.plyIndex && <button className="quick-highlight-edit" onClick={()=>{setSelected(draft.plyIndex);navigate(draft.plyIndex);}} disabled={busy}>Restore original highlight</button>}
-        {browsing && !canSelect && <p className="sub">{current?"Your opponent’s turn. Choose one of your own moves.":"End of game."}</p>}
-      <p className="quick-highlight-caption">Friends start before the selected move. Your answer stays hidden until they play.</p>
-      <label className="block"><span className="eyebrow">Ask your friends</span>
-        <input className="field" aria-label="Question" maxLength={80} value={question} onChange={e=>setQuestion(e.target.value)} disabled={busy}/>
-      </label>
-      <Feedback error={error}/>
-      <Button disabled={busy} onClick={()=>void go(false)}>{busy?"Preparing…":<><UiIcon name="share" width="20" height="20"/> Challenge friends</>}</Button>
-      <Button variant="secondary" disabled={busy} onClick={()=>void go(true)}>Customize challenge</Button>
-      <Link className="quick-highlight-edit" href={"/create/moment/"+draft.game.id+"?ply="+selected}>Choose another move</Link>
+        <div className="quick-highlight-payoff"><UiIcon name="responses" width="24" height="24"/><p>Send it anywhere. Friends play before seeing your move, and you get their responses here.</p></div>
+        <label className="quick-highlight-question">
+          <span className="sr-only">Question</span>
+          <input className="field" aria-label="Question" maxLength={80} value={question} onChange={e=>setQuestion(e.target.value)} disabled={busy}/>
+        </label>
+        <Feedback error={error}/>
+        <Button className="send-position-button" disabled={busy} onClick={()=>void go(false)}>{busy?"Preparing…":<><UiIcon name="share" width="20" height="20"/> Send position</>}</Button>
+        <button className="quick-highlight-edit" disabled={busy} onClick={()=>void go(true)}>More options</button>
       </div>
     </section>
   </Flow>;
