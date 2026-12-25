@@ -750,7 +750,9 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
     await quick.getByRole("button",{name:"Next move"}).click();
     await expect(quick.locator(".highlight-review-board")).toHaveAttribute("data-ply","32");
-    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    await expect(quick.getByRole("img",{name:/Engine evaluation:/})).toBeVisible();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toHaveCount(0);
+    await expect(quick.locator(".board-arrows")).toHaveCount(0);
     // Browsing another ply with the engine always on must not change the published position.
 
     const published=a.waitForRequest(r=>r.url().endsWith("/api/v1/challenges") && r.method()==="POST");
