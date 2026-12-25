@@ -71,7 +71,17 @@ async def test_beta_metrics_real_funnel(app):
         assert after["activity"]["active_accounts"]-before["activity"]["active_accounts"]==2
         assert after["activity"]["authors_viewed_responses"]-before["activity"]["authors_viewed_responses"]==1
         assert after["externalLinkEvents"]["opensByChannel"].get("wa",0)-before["externalLinkEvents"]["opensByChannel"].get("wa",0)==1
-        output=json.dumps(after)
+        # Repeating a link on the same position doesn't count as a second position.
+        assert (await a.post(base+"/shares/link", json={"label":"second audience"})).status_code==200
+        assert (await report())["newAccountActivation"]["shared_two_positions"]==after["newAccountActivation"]["shared_two_positions"]
+        second=await prepare(a,"a_second",2)
+        assert (await a.post("/api/v1/challenges/"+second+"/shares/link")).status_code==200
+        assert (await a.patch("/api/v1/me",json={"chesscom":"alice"})).status_code==200
+        repeat=await report()
+        assert repeat["newAccountActivation"]["shared_two_positions"]-after["newAccountActivation"]["shared_two_positions"]==1
+        assert repeat["newAccountActivation"]["currently_linked"]-after["newAccountActivation"]["currently_linked"]==1
+        assert (await a.patch("/api/v1/me",json={"chesscom":None})).status_code==200
+        output=json.dumps(repeat)
         for secret in (owner,player,share,*names,"d2d4","private beta prompt"):
             assert secret not in output
         # Closed links remain opaque and cannot inflate counters.

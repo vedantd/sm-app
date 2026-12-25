@@ -1658,3 +1658,105 @@ button.results-search { margin:0; width:min(100%,290px); }
 .home-import-links .provider-icon-only { padding:8px; }
 .chat-filters .provider-icon-only { padding:6px 12px; }
 .chat-filters .provider-icon-only .provider-icon { width:20px; height:20px; }
+
+/* First use: explain the social loop in one glance, with one primary action. */
+.first-use-intro {display:grid;gap:10px;max-width:640px;margin-bottom:16px;}
+.first-use-intro .title {font-size:clamp(34px,8vw,50px);line-height:1.02;}
+.first-use-intro > p {font-size:15px;font-weight:650;line-height:1.42;max-width:42ch;}
+.first-use-loop {display:flex;align-items:center;gap:8px;max-width:400px;margin-top:5px;}
+.first-use-loop > div {flex:1;display:grid;justify-items:center;gap:5px;text-align:center;min-width:0;}
+.first-use-loop > svg {flex:none;color:#7b6d8b;}
+.first-use-loop strong {font-size:12px;line-height:1.13;}
+.first-use-icon {display:grid;place-items:center;width:58px;height:49px;border:1.5px solid var(--ink);border-radius:13px;background:#d4c8ff;box-shadow:2px 2px 0 var(--ink);}
+.first-use-loop > div:nth-of-type(2) .first-use-icon {background:#c8ff3d;}
+.first-use-loop > div:nth-of-type(3) .first-use-icon {background:#fffdf7;}
+.first-use-icon .tactic-mark {width:35px;height:35px;}
+.first-use-connect .question-format {display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.first-use-connect .question-format .first-use-provider {display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;font-weight:800;}
+.first-use-provider .provider-icon {width:24px;height:24px;}
+.first-use-explore {font-size:13px;font-weight:750;display:flex;align-items:center;gap:6px;justify-content:center;min-height:38px;}
+.first-use-intro ~ .personal-home-grid {max-width:640px;display:flex;flex-direction:column;gap:10px;}
+.first-highlight-reward {border-left:4px solid #91b82c;padding:5px 0 5px 12px;display:grid;gap:3px;}
+.first-highlight-reward strong {font-size:16px;font-weight:850;}
+.first-highlight-reward p {font-size:13px;font-weight:650;color:#514b40;}
+.first-highlight-card .moment-discovery-share {width:auto;min-width:36px;padding:0 8px;gap:4px;display:flex;align-items:center;}
+.first-send-label {font-size:11px;font-weight:850;white-space:nowrap;}
+.first-highlight-card .highlight-card-info {padding-bottom:40px;}
+
+/* Original, brand-matched scanner: animated illustration + real progress.
+   Nothing in the illustration implies a particular move has been discovered. */
+.discovery-loader {display:flex;align-items:center;gap:16px;padding:16px;border:1.5px solid #a897c5;background:linear-gradient(120deg,#e9defe,#f9f5ff 70%);border-radius:16px;min-width:0;}
+.discovery-loader-compact {padding:10px;gap:12px;}
+.discovery-illustration {position:relative;flex:none;width:86px;height:76px;}
+.discovery-checker {position:absolute;left:0;top:3px;width:66px;height:66px;display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;border:1.5px solid var(--ink);border-radius:8px;transform:rotate(-8deg);box-shadow:2px 2px 0 var(--ink);}
+.discovery-checker .light {background:#fff8e7;}
+.discovery-checker .dark {background:#b7a2ff;}
+.discovery-sweep {position:absolute;left:0;right:0;top:0;height:14px;background:#c8ff3d99;box-shadow:0 0 8px #b9f52e;animation:discovery-sweep 2s ease-in-out infinite alternate;}
+.discovery-rook {position:absolute;right:-2px;bottom:-1px;rotate:10deg;filter:drop-shadow(1px 2px 0 #0b0b0b30);animation:discovery-look 2s ease-in-out infinite alternate;}
+.discovery-spark {position:absolute;right:0;top:0;}
+.discovery-loader-copy {flex:1;min-width:0;display:grid;gap:7px;}
+.discovery-loader-copy > strong {font-size:16px;font-weight:850;line-height:1.15;}
+.discovery-loader-copy .moment-scan-status {color:#4f4268;}
+@keyframes discovery-sweep {from {transform:translateY(-8px)} to {transform:translateY(59px)}}
+@keyframes discovery-look {from {transform:translateY(1px) rotate(-4deg)} to {transform:translateY(-3px) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce) {.discovery-sweep,.discovery-rook,.discovery-spark svg {animation:none!important}.discovery-sweep {transform:translateY(28px)}}
+
+/* A compact, engine-first sending workspace. The board is the hero, not a
+   huge tactic label. On phone-sized screens fit the primary share action. */
+.compact-send-shell .page-bar {padding-block:3px;}
+.compact-send-shell .flow {padding:4px 12px 16px;gap:0;}
+.quick-highlight {gap:7px;max-width:500px;width:100%;margin-inline:auto;}
+.quick-highlight-heading {display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;}
+.quick-highlight-heading h1 {font-size:22px;font-weight:900;letter-spacing:-.035em;line-height:1.1;}
+.highlight-review-title {display:flex;align-items:center;gap:4px;min-width:0;color:#514b40;font-size:11px;font-weight:700;}
+.highlight-review-title strong {font-weight:850;}
+.highlight-review-title .tactic-mark {width:21px;height:21px;}
+.highlight-review-title p {overflow-wrap:anywhere;}
+.highlight-review {gap:5px;}
+.highlight-review-header {min-height:19px;}
+.highlight-review-header strong {font-size:12px;}
+.highlight-review-header > span {font-size:11px;font-variant-numeric:tabular-nums;color:#625a4d;}
+.highlight-review-board {max-width:400px;}
+.highlight-review-board .eval-bar {width:24px;}
+.highlight-review-controls {gap:3px;flex-wrap:nowrap;}
+.highlight-review-controls .chip {min-width:34px;min-height:36px;padding:4px 7px;font-size:12px;white-space:nowrap;}
+.highlight-review input[type=range] {height:14px;margin:0;}
+.highlight-engine {padding:6px 8px;gap:2px;font-size:11px;line-height:1.3;min-height:67px;align-content:start;}
+.highlight-engine-head {display:flex;align-items:center;justify-content:space-between;gap:6px;color:#514b40;}
+.highlight-engine-head strong {color:var(--ink);}
+.highlight-engine p {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.highlight-engine p b {display:inline-block;min-width:38px;}
+.highlight-engine .chip {min-height:28px;font-size:11px;padding:3px 6px;justify-self:start;}
+.quick-highlight-compose {gap:6px;}
+.highlight-selection {background:transparent;border:0;border-radius:0;padding:0;min-height:23px;}
+.highlight-selection strong {font-size:13px;font-weight:850;}
+.highlight-selection small {display:block;color:#625a4d;font-size:11px;}
+.highlight-selection .chip {min-height:30px;font-size:11px;padding:4px 8px;}
+.quick-highlight-payoff {display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:#e9f5c2;color:#28370a;}
+.quick-highlight-payoff > svg {flex:none;}
+.quick-highlight-payoff p {font-size:12px;font-weight:700;line-height:1.28;}
+.quick-highlight-question .field {margin:0;font-size:13px;padding:7px 10px;min-height:35px;border:1.5px solid var(--ink);border-radius:9px;box-shadow:none;}
+.send-position-button {min-height:44px;padding-block:8px!important;}
+.quick-highlight-edit {font-size:12px;padding:3px 4px;min-height:25px;}
+@media(max-width:899px) {
+  .highlight-review-board {max-width:min(100%,400px,max(225px,calc(100svh - 325px)));}
+}
+@media(max-width:899px) and (max-height:730px) {
+  .highlight-review-board {max-width:min(100%,360px,max(205px,calc(100svh - 385px)));}
+}
+@media(min-width:900px) {
+  .compact-send-shell .flow {padding:6px 20px 20px;}
+  .quick-highlight {display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);max-width:860px;gap:14px 25px;align-items:start;}
+  .quick-highlight-heading {grid-column:1/-1;}
+  .quick-highlight-heading h1 {font-size:28px;}
+  .highlight-review-title {font-size:13px;}
+  .highlight-review-title .tactic-mark {width:26px;height:26px;}
+  .quick-highlight-compose {padding:16px;gap:12px;}
+  .quick-highlight-payoff {padding:12px;}
+  .quick-highlight-payoff p {font-size:14px;}
+  .quick-highlight-question .field {font-size:15px;padding:10px;}
+  .send-position-button {min-height:48px;}
+}
+@media(min-width:820px) {
+  .first-use-intro,.first-use-intro ~ .personal-home-grid {width:100%;margin-inline:auto;}
+}

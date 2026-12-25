@@ -10,8 +10,9 @@ import {connectChessV1,v1Mode} from "@/lib/api/compat";
 import {momentRecommendationCache} from "@/lib/moment-recommendation-cache";
 import {Button} from "./Button";
 import {Feedback} from "./Flow";
+import {DiscoveryLoader} from "./DiscoveryLoader";
 
-export function ConnectChess() {
+export function ConnectChess({firstUse=false}:{firstUse?:boolean}={}) {
   const {refresh,editProfile,user}=useApp();
   const [provider,setProvider]=useState<"chesscom"|"lichess">("chesscom");
   const [name,setName]=useState("");
@@ -20,9 +21,9 @@ export function ConnectChess() {
   const [imported,setImported]=useState<number>();
   const clean=normalizeName(name);
   const invalid=providerNameError(clean);
-  return <section className="home-section connect-highlights" aria-label="Find your highlights">
+  return <section className={"home-section connect-highlights"+(firstUse?" first-use-connect":"")} aria-label="Find your highlights">
     <h2>Find your highlights</h2>
-    <p>We find the moves worth sharing in your completed games.</p>
+    <p>{firstUse?"Connect your chess account to get started.":"We find the moves worth sharing in your completed games."}</p>
     <form className="space-y-3" onSubmit={async e=>{
       e.preventDefault();
       if(working.current||invalid||!clean)return;
@@ -42,18 +43,20 @@ export function ConnectChess() {
       finally{working.current=false;setBusy(false);}
     }}>
       <div className="question-format" aria-label="Chess provider">
-        <button type="button" className="provider-icon-only" aria-label="Chess.com" title="Chess.com" aria-pressed={provider==="chesscom"} disabled={busy||imported!==undefined} onClick={()=>setProvider("chesscom")}><ProviderIcon provider="chesscom"/></button>
-        <button type="button" className="provider-icon-only" aria-label="Lichess" title="Lichess" aria-pressed={provider==="lichess"} disabled={busy||imported!==undefined} onClick={()=>setProvider("lichess")}><ProviderIcon provider="lichess"/></button>
+        <button type="button" className={firstUse?"first-use-provider":"provider-icon-only"} aria-label="Chess.com" title="Chess.com" aria-pressed={provider==="chesscom"} disabled={busy||imported!==undefined} onClick={()=>setProvider("chesscom")}><ProviderIcon provider="chesscom"/>{firstUse&&<span>Chess.com</span>}</button>
+        <button type="button" className={firstUse?"first-use-provider":"provider-icon-only"} aria-label="Lichess" title="Lichess" aria-pressed={provider==="lichess"} disabled={busy||imported!==undefined} onClick={()=>setProvider("lichess")}><ProviderIcon provider="lichess"/>{firstUse&&<span>Lichess</span>}</button>
       </div>
       <label className="block"><span className="eyebrow">{provider==="chesscom"?"Chess.com":"Lichess"} username</span>
         <input className="field" value={name} onChange={e=>{setName(e.target.value);setError("");}} placeholder="Your chess username" maxLength={31} autoCapitalize="none" spellCheck={false} autoComplete="off" disabled={busy||imported!==undefined}/>
       </label>
       <Feedback error={error||(name&&invalid)}/>
       <Button type="submit" disabled={busy||!clean||!!invalid}>{busy?(imported===undefined?"Importing games…":"Getting highlights ready…"):imported!==undefined?"Continue":"Find my highlights"}</Button>
-      {busy&&<div className="moment-scan-status" role="status">
-        <span>{imported===undefined?"Fetching your recent completed games.":"Account connected. Getting your highlights ready."}</span>
-        <progress aria-label="Connecting chess account"/>
-      </div>}
+      {busy&&<DiscoveryLoader compact title={imported===undefined?"Getting your games":"Account connected"}>
+        <div className="moment-scan-status" role="status">
+          <span>{imported===undefined?"Fetching your recent completed games.":"Getting your highlights ready."}</span>
+          <progress aria-label="Connecting chess account"/>
+        </div>
+      </DiscoveryLoader>}
       {!busy&&imported!==undefined&&<p className="sub" role="status">Account connected. Continue to your highlights.</p>}
     </form>
     <p className="sub">Public games only. No chess account password needed.</p>

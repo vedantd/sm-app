@@ -12,16 +12,18 @@ export function Flow({
   board,
   heading,
   wide,
+  className = "",
   children,
 }: {
   back?: string;
   board?: ReactNode;
   heading?: ReactNode;
   wide?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <PhoneShell className={board || wide ? "wide" : ""}>
+    <PhoneShell className={((board || wide ? "wide " : "") + className).trim()}>
       <TopBar
         center={<Logo />}
         left={

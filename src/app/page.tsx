@@ -127,7 +127,7 @@ export default function Home() {
               <em>you play?</em>
             </h1>
             <p>
-              Find the moves worth sharing from your chess games. Challenge friends and see what they would play.
+              Find the moves worth sharing from your chess games. Send positions and see what your friends would play.
             </p>
             <div className="hero-actions">
               <Button href="/sign-in?next=/home">Find my highlights <span aria-hidden>→</span></Button>
