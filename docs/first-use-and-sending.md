@@ -11,8 +11,8 @@ or synthetic highlight. The first share-ready highlight has an explicit
 send affordance until the owner prepares a position.
 
 The compact highlight review auto-replays the found move, runs the existing
-debounced/cached browser engine by default, and allows navigation through
-every ply. The shared position remains anchored to the selected own move
+debounced/cached browser engine by default for the evaluation bar only (no
+suggested lines or arrows), and allows navigation through every ply. The shared position remains anchored to the selected own move
 until the sender explicitly selects another. The question is editable and
 advanced options remain available. Only the explicit send action publishes
 the position/link. No change to recipient spoilers, visibility or engine

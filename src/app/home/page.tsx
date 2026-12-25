@@ -72,7 +72,6 @@ function Home({owner}:{owner:string}) {
     <main className="personal-home">
       <TabHeader />
       {firstUse ? <header className="first-use-intro">
-        <h1 className="title">Your best move.<br/><em>Their turn.</em></h1>
         <p>Find great moves from your games, send positions to friends and see what they would play.</p>
         <div className="first-use-loop" aria-label="How SameMove works">
           <div><span className="first-use-icon"><TacticMark motif="knightFork"/></span><strong>Find a move</strong></div>

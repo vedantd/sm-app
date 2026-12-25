@@ -16,8 +16,6 @@ import { Button } from "./Button";
 import { ChessBoard } from "./ChessBoard";
 import { EvalBar } from "./EvalBar";
 import { readGame } from "@/lib/chess-utils";
-import { lineFrom } from "@/lib/engine";
-import { formatScore } from "@/lib/grading";
 import { useLiveEval } from "@/lib/use-live-eval";
 import { TacticMark } from "./TacticMark";
 import { UiIcon } from "./UiIcon";
@@ -68,8 +66,7 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
   const fen=cursor===0?moves[0].before:moves[cursor-1].after;
   const last=moves[cursor-1], current=moves[cursor], chosen=moves[selected];
   const frames=useMemo(()=>[moves[0].before,...moves.map(m=>m.after)],[moves]);
-  const {evaluation,failed,retry}=useLiveEval(fen);
-  const best=evaluation?.lines[0];
+  const {evaluation,failed}=useLiveEval(fen);
   const canSelect=!!current && current.color===side && cursor!==selected;
   const browsing=cursor!==selected && cursor!==selected+1;
 
@@ -103,8 +100,7 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
         </div>
         <div className="highlight-review-board" data-ply={cursor}>
           <EvalBar orientation={side} score={evaluation?.score} pending={!evaluation?.done&&!failed} done={evaluation?.done}/>
-          <div className="min-w-0 flex-1"><ChessBoard fen={fen} orientation={side} readOnly highlightLast={last} replayPositions={frames}
-            arrows={best?[{from:best.uci.slice(0,2),to:best.uci.slice(2,4),tone:"engine"}]:[]}/></div>
+          <div className="min-w-0 flex-1"><ChessBoard fen={fen} orientation={side} readOnly highlightLast={last} replayPositions={frames}/></div>
         </div>
         <div className="highlight-review-controls">
           <button type="button" className="chip" aria-label="First position" disabled={cursor===0} onClick={()=>navigate(0)}>⏮</button>
@@ -115,15 +111,6 @@ function ReadyHighlight({moment,draft,pin}: {moment:RecommendedMoment;draft:Draf
           <button type="button" className="chip" aria-label="Last position" disabled={cursor===moves.length} onClick={()=>navigate(moves.length)}>⏭</button>
         </div>
         <input type="range" aria-label="Game position" min={0} max={moves.length} value={cursor} onChange={e=>navigate(Number(e.target.value))}/>
-        <section className="highlight-engine" aria-label="Engine analysis">
-          <div className="highlight-engine-head"><strong>Stockfish</strong><span>{failed?"Unavailable":evaluation?"Depth "+evaluation.depth:"Analyzing…"}</span></div>
-          {evaluation?.done && !evaluation.lines.length && <p>No further moves in this position.</p>}
-          {evaluation?.lines.slice(0,3).map(l=>{
-            const line=lineFrom(fen,l.pv,6).moves.map(m=>m.label).join(" ");
-            return <p key={l.uci} title={line}><b>{formatScore(l.score)}</b> {line}</p>;
-          })}
-          {failed && <button className="chip" onClick={retry}>Retry engine</button>}
-        </section>
       </div>
       <div className="quick-highlight-compose">
         <div className="highlight-selection">

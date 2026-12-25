@@ -86,7 +86,12 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await expect(quick.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
     await expect(quick.getByRole("button",{name:"Send position"})).toBeEnabled();
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
-    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    await expect(quick.getByRole("img",{name:/Engine evaluation:/})).toBeVisible();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toHaveCount(0);
+    await expect(quick.locator(".board-arrows")).toHaveCount(0);
+    // A real browser-engine score, not merely an empty evaluation bar.
+    await expect(quick.locator(".eval-bar-label")).toBeVisible({timeout:30_000});
+    await expect(quick.locator(".board-arrows")).toHaveCount(0);
     await expect(quick.getByRole("button",{name:/Engine (on|off)/})).toHaveCount(0);
     await expect(quick.getByText("Selected challenge",{exact:true})).toHaveCount(0);
     await expect(quick.getByText(/you get their responses here/)).toBeInViewport();
@@ -119,13 +124,20 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await quick.getByRole("button",{name:"Use this position"}).click();
     await expect(quick.locator(".highlight-selection strong")).toContainText("Send before ");
     await expect(quick.locator(".highlight-selection strong")).not.toContainText("Rxe5");
-    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    await expect(quick.getByRole("img",{name:/Engine evaluation:/})).toBeVisible();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toHaveCount(0);
+    await expect(quick.locator(".board-arrows")).toHaveCount(0);
     await quick.getByRole("button",{name:"Restore original highlight"}).click();
     await expect(review).toHaveAttribute("data-ply",String(highlight.index));
-    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    await expect(quick.getByRole("img",{name:/Engine evaluation:/})).toBeVisible();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toHaveCount(0);
+    await expect(quick.locator(".board-arrows")).toHaveCount(0);
     await expect(quick.getByRole("button",{name:"Send position"})).toBeEnabled();
     await expect(quick.getByRole("heading",{name:"Send position"})).toBeVisible();
     await expect(quick.getByText("Exchange sacrifice",{exact:true})).toBeVisible();
+    await quick.getByRole("button",{name:"Last position"}).click();
+    await expect(quick.getByRole("img",{name:/Engine evaluation: Black is better, -M1/})).toBeVisible();
+    await expect(quick.locator(".highlight-selection strong")).toContainText(/before .*Rxe5/i);
 
     await expect(page).toHaveURL(new RegExp("ply="+highlight.index));
     await page.goBack();
@@ -165,7 +177,9 @@ test("highlight review shares an explicitly changed position even while replayin
   await quick.getByRole("button",{name:"Previous move"}).click();
   await expect(review).toHaveAttribute("data-ply",String(chosen));
   await quick.getByRole("button",{name:"Use this position"}).click();
-  await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+  await expect(quick.getByRole("img",{name:/Engine evaluation:/})).toBeVisible();
+  await expect(quick.getByRole("region",{name:"Engine analysis"})).toHaveCount(0);
+  await expect(quick.locator(".board-arrows")).toHaveCount(0);
   await quick.getByRole("button",{name:/^Replay /}).click();
   await expect(review).toHaveAttribute("data-ply",String(chosen+1));
   const save=page.waitForRequest(r=>r.url().endsWith("/api/v1/draft")&&r.method()==="PUT");
@@ -394,7 +408,8 @@ for (const provider of ["chesscom","lichess"] as const) {
     await page.goto("/home");
     const connect=page.getByRole("region",{name:"Find your highlights"});
     await expect(connect).toBeVisible();
-    await expect(page.getByRole("heading",{name:/Your best move.*Their turn/})).toBeVisible();
+    await expect(page.getByRole("heading",{name:/Your best move|Their turn/})).toHaveCount(0);
+    await expect(connect.getByRole("heading",{name:"Find your highlights"})).toBeVisible();
     await expect(page.getByLabel("How SameMove works")).toContainText("Get replies");
     await expect(page.getByText(/send positions to friends and see what they would play/)).toBeVisible();
     await page.screenshot({path:test.info().outputPath("first-use-"+provider+".png")});
