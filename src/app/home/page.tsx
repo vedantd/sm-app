@@ -8,7 +8,6 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TabHeader } from "@/components/TabHeader";
 import { GuestClaim } from "@/components/GuestPlay";
 import { ConnectChess } from "@/components/ConnectChess";
-import { TacticMark } from "@/components/TacticMark";
 import { MomentRecommendations } from "@/components/MomentRecommendations";
 import { PuzzleShelf } from "@/components/public-social/PuzzleShelf";
 import { UiIcon } from "@/components/UiIcon";
@@ -72,19 +71,10 @@ function Home({owner}:{owner:string}) {
   return <PhoneShell className="wide">
     <main className="personal-home">
       <TabHeader />
-      {firstUse ? <header className="first-use-intro">
-        <p>Find great moves from your games, send positions to friends and see what they would play.</p>
-        <div className="first-use-loop" aria-label="How SameMove works">
-          <div><span className="first-use-icon"><TacticMark motif="knightFork"/></span><strong>Find a move</strong></div>
-          <UiIcon name="arrow"/>
-          <div><span className="first-use-icon"><UiIcon name="share" width="25" height="25"/></span><strong>Send it</strong></div>
-          <UiIcon name="arrow"/>
-          <div><span className="first-use-icon"><UiIcon name="responses" width="25" height="25"/></span><strong>Get replies</strong></div>
-        </div>
-      </header> : <header className="home-title-row">
+      {!firstUse&&<header className="home-title-row">
         <h1 className="title">Your <em>move.</em></h1>
       </header>}
-      <div className="personal-home-grid">
+      <div className={"personal-home-grid"+(firstUse?" first-use-home-grid":"")}>
         <div className="home-primary">
           {linked ? <MomentRecommendations firstShare={firstShare}/> : <ConnectChess firstUse={firstUse}/>}
           {incoming}

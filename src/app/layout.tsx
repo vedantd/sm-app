@@ -29,14 +29,14 @@ export const metadata: Metadata = {
       "http://localhost:" + (process.env.PORT || 3000),
   ),
   title: {
-    default: "SameMove — One move. No takebacks.",
+    default: "SameMove — Find your best moves.",
     template: "%s · SameMove",
   },
-  description: "Find your best moves. Challenge your friends and see what they would play.",
+  description: "Discover standout moves from your Chess.com and Lichess games. Share your highlights and see what your friends would play.",
   appleWebApp: { capable: true, title: "SameMove", statusBarStyle: "default" },
   openGraph: {
     title: "SameMove · Find your best moves.",
-    description: "Challenge your friends and see what they would play.",
+    description: "Find the standout moves in your own Chess.com and Lichess games.",
     siteName: "SameMove",
     type: "website",
   },
