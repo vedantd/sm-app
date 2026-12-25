@@ -16,7 +16,7 @@ from .errors import fail
 from .games import PLAYED, game_view
 from .models import Challenge, ChessHandle, Game, GameMomentScan, Session, User, Preference, PushSubscription
 from .moment_engine import VERSION, scan_game
-from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES, RECENT_SYNC_INTERVAL,
+from .moment_discovery import (RECENT_GAMES, MAX_HIGHLIGHTED_GAMES, RECENT_SYNC_INTERVAL, IDLE_SYNC_INTERVAL, RECENT_ACTIVITY_WINDOW,
                                GameState, checked, current_scan, ranked_candidates, plan_window, recent_games, scan_order)
 from .moment_clock import enrich_clock_source
 from .moment_policy import positive_highlight
@@ -166,6 +166,8 @@ async def persist_page(db, claim, rows):
             await db.flush()
         if not game.hidden_at and game.imported_for == username:
             enrich_clock_source(game, row)
+            if game.finished_at is None and game.source_verified and row.get("finished_at"):
+                game.finished_at = row["finished_at"]
 
 
 def pending_for(games, window, provider):
@@ -204,7 +206,13 @@ async def refresh_handle(sessions, config, claim, health):
                     return
                 await persist_page(db, claim, rows[:limit])
                 if latest:
-                    handle.moment_fetch_after = now() + SYNC_INTERVAL
+                    stamp = now()
+                    cutoff = stamp - RECENT_ACTIVITY_WINDOW
+                    recently_played = any(row.get("finished_at") and row["finished_at"] >= cutoff for row in rows)
+                    recently_seen = await db.scalar(select(exists(select(Session.id).where(
+                        Session.user_id == uid, Session.revoked_at.is_(None),
+                        Session.expires_at > stamp, Session.last_seen_at >= cutoff))))
+                    handle.moment_fetch_after = stamp + (SYNC_INTERVAL if recently_played or recently_seen else IDLE_SYNC_INTERVAL)
                 # An older-page cursor is durable and never reset by a regular recent refresh.
                 if older or (handle.moment_archive_before is None and not handle.moment_archive_done):
                     if older and cursor is not None and cursor >= before:
@@ -283,8 +291,11 @@ async def refresh_handle(sessions, config, claim, health):
                 if has_work:
                     delay = (timedelta(seconds=config.moment_history_delay_seconds)
                              if window.priority == 2 else BACKFILL_DELAY)
-                elif handle.moment_fetch_after:
-                    delay = max(timedelta(seconds=1), handle.moment_fetch_after - now())
+                if handle.moment_fetch_after:
+                    until_fetch = max(timedelta(seconds=1), handle.moment_fetch_after - now())
+                    # Slow archive work must never postpone the next fresh-game
+                    # check, even with a deliberately long history delay.
+                    delay = min(delay, until_fetch) if has_work else until_fetch
                 log.info("moment_refresh scanned=%s imported=%s phase=%s", scanned, len(games), window.phase)
             handle.moment_sync_after = now() + delay
             await db.commit()

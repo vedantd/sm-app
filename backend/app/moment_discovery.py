@@ -3,7 +3,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from .moment_policy import positive_highlight
 
-RECENT_SYNC_INTERVAL = timedelta(hours=6)
+# Playing or using SameMove recently merits a quicker provider check.
+# Keep quiet accounts on the slower cadence, and never rescan cached games.
+RECENT_SYNC_INTERVAL = timedelta(hours=1)
+IDLE_SYNC_INTERVAL = timedelta(hours=6)
+RECENT_ACTIVITY_WINDOW = timedelta(days=1)
 RECENT_GAMES = 20
 ADAPTIVE_LIMIT = 100
 ADAPTIVE_GOAL = 3

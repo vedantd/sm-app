@@ -85,6 +85,10 @@ export class MomentRecommendationCache {
     this.owners.delete(owner);
     this.notify(owner);
   }
+  /** Refresh after importing a game without hiding already confirmed highlights. */
+  revalidateOwner(owner:string) {
+    this.invalidations.get(owner)?.forEach(fn=>fn());
+  }
   /** A linked-handle change must not show a stale account's games. */
   refreshOwner(owner:string) {
     const entry=this.owners.get(owner);

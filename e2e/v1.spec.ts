@@ -724,7 +724,7 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(highlight.getByText("Mating combination · Move 16")).toBeVisible();
     await a.getByRole("button",{name:"Highlights · 1"}).click();
     await expect(a).toHaveURL(/\/games\?filter=highlights$/);
-    const gallery=a.getByRole("region",{name:"Highlights ranked by quality"});
+    const gallery=a.getByRole("region",{name:"Highlights by date"});
     const board=gallery.getByRole("link",{name:/Review and share: Mating combination vs sampleopponent/});
     await expect(board).toBeVisible();
     await a.screenshot({path:test.info().outputPath("mobile-highlight-gallery.png")});

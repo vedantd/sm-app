@@ -235,7 +235,7 @@ test("adaptive discovery surfaces older confirmed games beyond the first library
   await expect(shelf.getByRole("link",{name:/Exchange sacrifice/})).toHaveAttribute("href",`/create/moment/${old.id}?ply=${highlight.index}&highlight=1`);
   await shelf.getByRole("link",{name:"See all highlights"}).click();
   await expect(page).toHaveURL(/\/games\?filter=highlights$/);
-  const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
+  const gallery=page.getByRole("region",{name:"Highlights by date"});
   await expect(gallery.getByText("vs older_opponent",{exact:true})).toBeVisible();
   await expect(gallery.locator("img.provider-icon")).toHaveAttribute("src","/providers/chesscom.svg");
   await expect(gallery.locator(".highlight-card-board")).toHaveCount(1);
@@ -283,11 +283,12 @@ test("picker animates legal pieces forward and backward, but not flips or reduce
   expect(await moves()).toEqual([to,from]);
 });
 
-test("Home features one highest-ranked board and collection preserves rank, not date",async({page})=>{
+test("Home features the strongest board and collection is chronological across both providers",async({page})=>{
   await page.setViewportSize({width:390,height:844});
   const ranked=Array.from({length:13},(_,i)=>({
     ...highlight,gameId:"00000000-0000-4000-8000-"+String(100+i).padStart(12,"0"),
-    opponent:"ranked_"+i,impact:150-i,finishedAt:1700000000000+i*100000,historical:i===0,outcome:"win",
+    opponent:"ranked_"+i,impact:150-i,finishedAt:1700000000000+i*86400000,historical:i===0,outcome:"win",
+    provider:i%2===0?"chesscom":"lichess",
   }));
   const legacyMiss={...ranked[0],gameId:"00000000-0000-4000-8000-000000000091",tag:"missedMate",motif:undefined,
     opponent:"legacy_missed_mate",impact:195};
@@ -298,7 +299,7 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   await page.route("**/api/v1/**",async route=>{
     const url=new URL(route.request().url());
     if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
-      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner",lichess:"fixture_owner"},csrfToken:"fixture",
       workspace:{games:[game,losses],draft:null,revision:0},features:{engineChallenges:true}}});
     if(url.pathname.endsWith("/moments/dismiss")){
       expect(route.request().postDataJSON()).toMatchObject({gameId:ranked[0].gameId,index:ranked[0].index});
@@ -325,11 +326,23 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   expect(await shelf.locator(".highlight-card-board").evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(140);
   await page.screenshot({path:test.info().outputPath("mobile-featured-highlight.png"),fullPage:true});
   await shelf.getByRole("link",{name:"See all highlights"}).click();
-  const gallery=page.getByRole("region",{name:"Highlights ranked by quality"});
+  const gallery=page.getByRole("region",{name:"Highlights by date"});
   await expect(gallery.locator(".highlight-card")).toHaveCount(12);
   await expect(gallery.getByText(/legacy_missed_mate/)).toHaveCount(0);
-  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",href!);
-  await expect(gallery.getByRole("link").nth(1)).toHaveAttribute("href",new RegExp(ranked[1].gameId));
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(ranked[12].gameId));
+  await expect(gallery.getByRole("link").nth(1)).toHaveAttribute("href",new RegExp(ranked[11].gameId));
+  await expect(gallery.getByRole("heading",{name:"November 2023"})).toBeVisible();
+  const platforms=page.getByLabel("Highlight platform");
+  await platforms.getByRole("button",{name:"Lichess",exact:true}).click();
+  await expect(gallery.locator(".highlight-card")).toHaveCount(6);
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(ranked[11].gameId));
+  await expect(gallery.locator('img[data-provider="chesscom"]')).toHaveCount(0);
+  await expect(page).toHaveURL(/platform=lichess/);
+  await platforms.getByRole("button",{name:"Chess.com",exact:true}).click();
+  await expect(gallery.locator(".highlight-card")).toHaveCount(7);
+  await expect(gallery.locator('img[data-provider="lichess"]')).toHaveCount(0);
+  await platforms.getByRole("button",{name:"All platforms",exact:true}).click();
+  await expect(gallery.locator(".highlight-card")).toHaveCount(12);
   await expect(page.getByRole("heading",{name:"Your highlights."})).toBeVisible();
   await expect(page.getByRole("textbox",{name:"Chess.com username"})).toHaveCount(0);
   await page.getByRole("button",{name:"See more highlights"}).click();
@@ -337,7 +350,7 @@ test("Home features one highest-ranked board and collection preserves rank, not 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   await page.screenshot({path:test.info().outputPath("mobile-highlight-gallery.png"),fullPage:true});
   await gallery.getByRole("button",{name:"Dismiss suggestion vs ranked_0",exact:true}).click();
-  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(ranked[1].gameId));
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(ranked[12].gameId));
   await page.goto("/home");
   await expect(shelf.locator(".highlight-card")).toHaveCount(1);
   await expect(shelf.getByRole("link",{name:/vs ranked_1,/})).toBeVisible();
@@ -529,3 +542,45 @@ for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
     await expect(page.getByRole("region",{name:"Recent responses"})).toHaveCount(0);
   });
 }
+
+test("sync games checks both linked providers and fresh highlights appear in the timeline",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const fresh={...highlight,gameId:"00000000-0000-4000-8000-000000000200",
+    provider:"lichess",opponent:"fresh_opponent",finishedAt:Date.now()-60_000,impact:40};
+  const calls:string[]=[];
+  let found=false;
+  await page.route("**/api/v1/**",async route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname.endsWith("/bootstrap"))return route.fulfill({json:{...emptyView,
+      user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner",lichess:"fixture_owner"},csrfToken:"fixture",
+      workspace:{games:[game],draft:null,revision:0}}});
+    if(url.pathname.endsWith("/games/import")&&route.request().method()==="POST"){
+      const body=route.request().postDataJSON();
+      expect(body).toMatchObject({mode:"player",saveShortcut:true,username:"fixture_owner"});
+      calls.push(body.provider);
+      return route.fulfill({json:{games:[],linked:true,nextBefore:null}});
+    }
+    if(url.pathname.endsWith("/moments"))return route.fulfill({json:{ready:true,moments:found?[highlight,fresh]:[highlight],
+      scanProgress:{scanned:found?2:1,total:2},discovery:{phase:found?"complete":"recent",scanned:found?2:1,imported:2,target:2,
+        qualified:found?2:1,empty:0,stale:0,suppressedDismissed:0,suppressedPublished:0,failures:0}}});
+    return route.fulfill({json:{items:[],total:0}});
+  });
+  await page.goto("/games?filter=highlights");
+  const gallery=page.getByRole("region",{name:"Highlights by date"});
+  await expect(gallery.locator(".highlight-card")).toHaveCount(1);
+  const platforms=page.getByLabel("Highlight platform");
+  await platforms.getByRole("button",{name:"Lichess",exact:true}).click();
+  await expect(page.getByText("No highlights from Lichess.")).toBeVisible();
+  await platforms.getByRole("button",{name:"All platforms",exact:true}).click();
+  await page.getByRole("button",{name:"Sync games"}).click();
+  await expect(page.getByText("Games synced. New highlights will appear here as they’re found.")).toBeVisible();
+  expect(calls.sort()).toEqual(["chesscom","lichess"]);
+  await expect(gallery.locator(".highlight-card")).toHaveCount(1);
+  found=true;
+  // No navigation or focus event needed when an older highlight is present.
+  await expect(gallery.locator(".highlight-card")).toHaveCount(2,{timeout:20_000});
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(fresh.gameId));
+  await platforms.getByRole("button",{name:"Lichess",exact:true}).click();
+  await expect(gallery.locator(".highlight-card")).toHaveCount(1);
+  await expect(gallery.getByRole("link").first()).toHaveAttribute("href",new RegExp(fresh.gameId));
+});

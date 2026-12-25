@@ -12,19 +12,21 @@ import { MomentScanStatus } from "@/components/MomentScanStatus";
 import { momentPresentation } from "@/lib/moment-presentation";
 import { TimeControlIcon } from "@/components/TimeControlIcon";
 import { categoryName, type TimeCategory } from "@/lib/time-control";
-import { dateGroup, formatWhen, spokenWhen } from "@/lib/when";
+import { dateGroup, formatWhen, spokenWhen, newestGameFirst, groupByGameDate } from "@/lib/when";
 import { gameDetails } from "@/lib/game-meta";
 import { BottomNav } from "@/components/BottomNav";
 import { TabHeader } from "@/components/TabHeader";
 import { PageLoading, PhoneShell } from "@/components/PhoneShell";
 import { mockGames } from "@/lib/mock-data";
-import { v1Mode, v1Request, gameDto, importOlderV1 } from "@/lib/api/compat";
+import { v1Mode, v1Request, gameDto, importOlderV1, connectChessV1 } from "@/lib/api/compat";
 import type { Game as ApiGame } from "@/lib/api/v1";
 import { useApp } from "@/lib/store";
 import { gamesHref, makeIntent, storeIntent } from "@/lib/share-intent";
 import { importGames } from "@/lib/imports";
 import { normalizeName } from "@/lib/challenges";
 import { Feedback } from "@/components/Flow";
+import { UiIcon } from "@/components/UiIcon";
+import { momentRecommendationCache } from "@/lib/moment-recommendation-cache";
 import { errorMessage } from "@/lib/errors";
 import type { Game } from "@/lib/mock-data";
 
@@ -84,7 +86,7 @@ function GamesContent() {
       seen.add(g.id);
       return true;
     });
-    return [...games, ...additional].sort((a, b) => (b.finishedAt ?? Infinity) - (a.finishedAt ?? Infinity));
+    return [...games, ...additional].sort(newestGameFirst);
   }, [games, older]);
   const cursor = older
     ? older.cursor
@@ -165,6 +167,7 @@ function GamesContent() {
       if (v1Mode) {
         setHistory(null);
         await refresh();
+        if(user)momentRecommendationCache.revalidateOwner(user.id);
       } else {
         await editProfile({ [provider]: name });
         await save({
@@ -196,6 +199,17 @@ function GamesContent() {
     storeIntent(uid ? makeIntent(uid,{circle:groupId,friend:friendId,from:reply?"reply":undefined}) : undefined);
   }, [uid, groupId, friendId, reply]);
   const highlightsHref = continuation + (continuation.includes("?") ? "&" : "?") + "filter=highlights";
+  const linkedProviders = (["chesscom","lichess"] as const).filter(p=>!!user?.[p]);
+  const collectionProviders = (["chesscom","lichess"] as const).filter(p=>linkedProviders.includes(p)||[...highlights.values()].some(m=>m.provider===p));
+  const requestedPlatform=params.get("platform");
+  const highlightPlatform=collectionProviders.find(p=>p===requestedPlatform)??"all";
+  const changePlatform=(platform:HighlightPlatform)=>{
+    const next=new URLSearchParams(params.toString());
+    if(platform==="all")next.delete("platform");
+    else next.set("platform",platform);
+    router.replace("/games?"+next.toString(),{scroll:false});
+  };
+  // Keep the strongest pick on the share screen; the collection is a timeline.
   if (params.get("filter") === "highlights") return (
     <PhoneShell className="wide">
       <main className="flow dashboard highlight-collection">
@@ -204,8 +218,18 @@ function GamesContent() {
           <h1 className="title">Your <em>highlights.</em></h1>
           <Link href={continuation} className="chip">All games</Link>
         </header>
+        <div className="highlight-filter-bar">
+          {collectionProviders.length>1 ? <div className="chat-filters" aria-label="Highlight platform">
+            {(["all",...collectionProviders] as HighlightPlatform[]).map(p=><button key={p} type="button"
+              className={p==="all"?undefined:"provider-icon-only"} aria-label={p==="all"?"All platforms":p==="chesscom"?"Chess.com":"Lichess"}
+              title={p==="all"?"All platforms":p==="chesscom"?"Chess.com":"Lichess"} aria-pressed={highlightPlatform===p} onClick={()=>changePlatform(p)}>
+              <ProviderIcon provider={p}/>{p==="all"?"All":null}
+            </button>)}
+          </div>:<span/>}
+          {v1Mode&&linkedProviders.length>0&&<SyncHighlightGames key={user?.id} linked={linkedProviders} user={user!} refresh={refresh}/>}
+        </div>
         <MomentScanStatus progress={recommendationResult?.scanProgress} discovery={recommendationResult?.discovery} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
-        <HighlightGallery moments={[...highlights.values()]} dismissHighlight={dismissHighlight} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
+        <HighlightGallery key={highlightPlatform} platform={highlightPlatform} moments={[...highlights.values()]} dismissHighlight={dismissHighlight} loading={recommendationsLoading} unavailable={recommendationsUnavailable}/>
       </main>
       <BottomNav/>
     </PhoneShell>
@@ -395,20 +419,58 @@ const categories: TimeCategory[] = [
   "daily",
 ];
 
-function HighlightGallery({moments, dismissHighlight, loading, unavailable}: {
-  moments: RecommendedMoment[]; dismissHighlight: (moment:RecommendedMoment)=>Promise<void>; loading:boolean; unavailable:boolean;
+type HighlightPlatform = "all" | "chesscom" | "lichess";
+
+function SyncHighlightGames({linked,user,refresh}:{
+  linked:("chesscom"|"lichess")[]; user:{id:string;chesscom?:string;lichess?:string}; refresh:()=>Promise<void>;
+}) {
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  async function sync(){
+    if(busy)return;
+    setBusy(true);setMessage("");setError("");
+    try {
+      const results=await Promise.allSettled(linked.map(p=>connectChessV1(p,normalizeName(user[p]||""))));
+      const failed=results.flatMap((result,i)=>result.status==="rejected"
+        ? [(linked[i]==="chesscom"?"Chess.com":"Lichess")+": "+errorMessage(result.reason)]:[]);
+      if(failed.length<results.length){
+        // Retain existing highlights and wake the polling hook immediately.
+        void refresh();
+        momentRecommendationCache.revalidateOwner(user.id);
+        setMessage("Games synced. New highlights will appear here as they’re found.");
+      }
+      if(failed.length)setError(failed.join(" "));
+    } finally {setBusy(false);}
+  }
+  return <div className="highlight-sync">
+    <button type="button" className="chip" disabled={busy} onClick={()=>void sync()}><UiIcon name="replay"/>{busy?"Syncing…":"Sync games"}</button>
+    {message&&<p className="sub mt-1" role="status">{message}</p>}
+    {error&&<p className="sub mt-1" role="alert">{error}</p>}
+  </div>;
+}
+
+function HighlightGallery({moments, platform, dismissHighlight, loading, unavailable}: {
+  moments: RecommendedMoment[]; platform:HighlightPlatform; dismissHighlight: (moment:RecommendedMoment)=>Promise<void>; loading:boolean; unavailable:boolean;
 }) {
   const [shownCount, setShownCount] = useState(12);
   const [dismissBusy, setDismissBusy] = useState(false);
   const [dismissError, setDismissError] = useState("");
+  const sorted=moments.filter(m=>platform==="all"||m.provider===platform).sort(newestGameFirst);
+  const sections=groupByGameDate(sorted.slice(0,shownCount));
   return <>
-    {moments.length ? <section className="highlight-gallery" aria-label="Highlights ranked by quality">
-      {moments.slice(0, shownCount).map(moment => <HighlightCard key={moment.gameId + ":" + moment.index} moment={moment} busy={dismissBusy} onDismiss={async () => {
-        setDismissBusy(true); setDismissError("");
-        try { await dismissHighlight(moment); } catch(e) { setDismissError(errorMessage(e)); } finally { setDismissBusy(false); }
-      }}/>)}
-    </section> : <p className="sub mt-4 text-center">{loading ? "Loading highlights…" : unavailable ? "Highlights temporarily unavailable." : "No highlights yet."}</p>}
-    {moments.length > shownCount && <Button variant="secondary" onClick={()=>setShownCount(n=>n+12)}>See more highlights</Button>}
+    {sorted.length ? <section className="highlight-timeline" aria-label="Highlights by date">
+      {sections.map(([heading,items])=><section key={heading} aria-label={heading}>
+        <h2 className="games-group">{heading}</h2>
+        <div className="highlight-gallery">
+          {items.map(moment => <HighlightCard key={moment.gameId + ":" + moment.index} moment={moment} inCollection busy={dismissBusy} onDismiss={async () => {
+            setDismissBusy(true); setDismissError("");
+            try { await dismissHighlight(moment); } catch(e) { setDismissError(errorMessage(e)); } finally { setDismissBusy(false); }
+          }}/>)}
+        </div>
+      </section>)}
+    </section> : <p className="sub mt-4 text-center">{loading ? "Loading highlights…" : unavailable ? "Highlights temporarily unavailable." : platform==="all" ? "No highlights yet." : "No highlights from "+(platform==="chesscom"?"Chess.com.":"Lichess.")}</p>}
+    {sorted.length > shownCount && <Button variant="secondary" onClick={()=>setShownCount(n=>n+12)}>See more highlights</Button>}
     {dismissError && <p className="sub" role="alert">{dismissError}</p>}
   </>;
 }
@@ -463,10 +525,6 @@ function GameList({
     if (last && last[0] === heading) last[1].push(game);
     else sections.push([heading, [game]]);
   }
-  if (sections.length === 1 && sections[0][0] === dateGroup())
-    sections[0][0] = "";
-  if (sections.length === 1 && sections[0][0] === dateGroup())
-    sections[0][0] = "";
   return (
     <div className="mt-2">
       {sections.map(([heading, list]) => (

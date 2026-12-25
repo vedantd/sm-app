@@ -65,10 +65,28 @@ export function resultDate(at: number) {
 
 /** List section heading: "Today", "Yesterday", "This week", then "November 2026". */
 export function dateGroup(at?: number, now = Date.now()) {
-  if (!at) return "Earlier imports";
+  if (!at) return "Date unavailable";
   const days = Math.round((startOfDay(now) - startOfDay(at)) / DAY);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return "This week";
   return new Date(at).toLocaleDateString([], { month: "long", year: "numeric" });
+}
+
+
+/** Sort by the provider's actual game timestamp, not the import or scan date.
+ * Undated games belong after known dates; equal timestamps retain input order. */
+export function newestGameFirst<T extends {finishedAt?: number | null}>(a:T,b:T) {
+  return (b.finishedAt ?? 0) - (a.finishedAt ?? 0);
+}
+
+export function groupByGameDate<T extends {finishedAt?: number | null}>(items:readonly T[], now=Date.now()) {
+  const groups = new Map<string,T[]>();
+  for (const item of items) {
+    const day=dateGroup(item.finishedAt ?? undefined,now);
+    const group=groups.get(day);
+    if(group)group.push(item);
+    else groups.set(day,[item]);
+  }
+  return [...groups.entries()];
 }
