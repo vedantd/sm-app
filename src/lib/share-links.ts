@@ -8,7 +8,7 @@ export const SOURCES = {
   sms: "Messages",
   mail: "Email",
   story: "Story image",
-  disc: "Discover",
+  disc: "Public pages",
 } as const;
 export type Source = keyof typeof SOURCES;
 

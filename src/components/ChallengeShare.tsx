@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {consumeIntent} from "@/lib/share-intent";
 import {useApp} from "@/lib/store";
@@ -62,7 +63,7 @@ export function ChallengeShare({token,reshare}:{token?:string;reshare:boolean}){
       </header>
       <section className="share-option" aria-label="External sharing">
         <h2 className="section-title">Send to anyone</h2>
-        <p className="sub">Anyone with the link can play. Compare their moves in Responses. Your position stays off Discover and your profile unless you publish it.</p>
+        <p className="sub">Anyone with the link can play. Compare their moves in Responses. Your position stays off {discoverEnabled?"Discover and your profile":"your public profile"} unless you publish it.</p>
         {!defaultId&&(auto&&!error ? <p role="status" className="sub">Preparing your unlisted link…</p> : <Button disabled={busy} onClick={()=>void create()}>{busy?"Creating…":"Create unlisted link"}</Button>)}
         {links.length>1&&<label className="block"><span className="eyebrow">Sharing link</span><select className="field" value={active} onChange={e=>setSelected(e.target.value)}>{!defaultId&&<option value="">Choose a link</option>}{links.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
         {active&&url&&<PublicLinkShare key={active} linkId={active} link={url} creator={user.handle} question={c.question}/>}

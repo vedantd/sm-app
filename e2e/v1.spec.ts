@@ -1,6 +1,7 @@
 import { test, expect, type BrowserContext } from "@playwright/test";
 import { Chess } from "chess.js";
 import { readFileSync } from "node:fs";
+import { discoverEnabled } from "../src/lib/launch-features";
 
 const origin = "http://localhost:3000";
 const pgn = '[White "alice"]\n[Black "bob"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 1-0';
@@ -84,7 +85,7 @@ test("desktop sender + mobile recipient: sign-up continuation, publish, link, su
     await expect(a.getByRole("button",{name:"Publish publicly",exact:true})).toBeHidden();
     await expect(a.locator("main > section").first()).toHaveAttribute("aria-label","External sharing");
     await expect(a.getByRole("region",{name:"Private sharing"})).toHaveCount(0);
-    await expect(a.getByText(/stays off Discover and your profile/)).toBeVisible();
+    await expect(a.getByText(discoverEnabled?/stays off Discover and your profile/:/stays off your public profile/)).toBeVisible();
     await a.screenshot({path:test.info().outputPath("desktop-first-share.png")});
     await expect(a.getByRole("textbox",{name:"Share link"})).toHaveValue(/\/c\/[a-f0-9-]+/);
     const link=await a.getByRole("textbox",{name:"Share link"}).inputValue();
@@ -520,8 +521,9 @@ test("in-app direct send is findable: chat preview, turn banner and intro card",
     await b.screenshot({path:test.info().outputPath("mobile-personal-home.png")});
     await b.getByRole("link",{name:/^Activity · /}).filter({visible:true}).click();
     await expect(b.getByRole("heading",{name:"Activity."})).toBeVisible();
-    await expect(b.locator(".bottom-nav a").nth(2)).toHaveText("Share");
-    await expect(b.locator(".bottom-nav").getByRole("link",{name:"Discover"})).toBeVisible();
+    await expect(b.locator(".bottom-nav a").nth(discoverEnabled?2:1)).toHaveText("Share");
+    await expect(b.locator(".bottom-nav").getByRole("link",{name:"Discover"})).toHaveCount(discoverEnabled?1:0);
+    await expect(b.locator(".bottom-nav a")).toHaveCount(discoverEnabled?5:4);
     await expect(b.locator(".bottom-nav").getByRole("link",{name:"Profile"})).toBeVisible();
     await expect(b.locator(".bottom-nav").getByRole("link",{name:"Friends"})).toHaveCount(0);
     await b.screenshot({path:test.info().outputPath("mobile-activity.png")});
@@ -637,22 +639,30 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(b.getByRole("button",{name:"Enable public profile"})).toHaveCount(0);
     await b.goto(origin+"/u/"+author.handle);
     await expect(b.getByRole("button",{name:"Following · Unfollow"})).toBeVisible();
-    await b.goto(origin+"/discover");
-    await expect(b.getByRole("button",{name:"For you",exact:true})).toHaveAttribute("aria-pressed","true");
-    await expect(b.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/})).toBeVisible();
-    await b.getByRole("button",{name:"Following",exact:true}).click();
-    await expect(b.getByRole("button",{name:"Following",exact:true})).toHaveAttribute("aria-pressed","true");
-    await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
-    await b.getByRole("button",{name:"Popular",exact:true}).click();
-    await expect(b.getByRole("button",{name:"Popular",exact:true})).toHaveAttribute("aria-pressed","true");
-    await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
-    await b.getByRole("button",{name:"Recent",exact:true}).click();
-    await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
-    await b.getByRole("searchbox",{name:"Search public profiles"}).fill(author.handle);
-    await expect(b.getByRole("link",{name:new RegExp("@"+author.handle)})).toBeVisible();
-    await b.getByRole("searchbox",{name:"Search public profiles"}).fill("");
-    await b.getByRole("button",{name:"Following",exact:true}).click();
-    await b.getByRole("link",{name:/Public browser puzzle/}).click();
+    if(discoverEnabled){
+      await b.goto(origin+"/discover");
+      await expect(b.getByRole("button",{name:"For you",exact:true})).toHaveAttribute("aria-pressed","true");
+      await expect(b.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/})).toBeVisible();
+      await b.getByRole("button",{name:"Following",exact:true}).click();
+      await expect(b.getByRole("button",{name:"Following",exact:true})).toHaveAttribute("aria-pressed","true");
+      await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
+      await b.getByRole("button",{name:"Popular",exact:true}).click();
+      await expect(b.getByRole("button",{name:"Popular",exact:true})).toHaveAttribute("aria-pressed","true");
+      await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
+      await b.getByRole("button",{name:"Recent",exact:true}).click();
+      await expect(b.getByRole("link",{name:/Public browser puzzle/})).toBeVisible();
+      await b.getByRole("searchbox",{name:"Search public profiles"}).fill(author.handle);
+      await expect(b.getByRole("link",{name:new RegExp("@"+author.handle)})).toBeVisible();
+      await b.getByRole("searchbox",{name:"Search public profiles"}).fill("");
+      await b.getByRole("button",{name:"Following",exact:true}).click();
+      await b.getByRole("link",{name:/Public browser puzzle/}).click();
+    }else{
+      await b.goto(origin+"/discover");
+      await expect(b).toHaveURL(origin+"/home");
+      await expect(b.locator('a[href="/discover"]')).toHaveCount(0);
+      await b.goto(origin+"/u/"+author.handle);
+      await b.getByRole("link",{name:/Public browser puzzle/}).click();
+    }
     await expect(b.locator(".position-invitation.bg-lime")).toBeVisible();
     await b.getByRole("button",{name:"d2",exact:true}).click();
     await b.getByRole("button",{name:"d4",exact:true}).click();
@@ -687,13 +697,15 @@ test("public publishing, profile counts, directional follow and following feed",
     await expect(a.getByText("1 played",{exact:true})).toBeVisible();
     await a.goto(origin+"/responses/"+challenge);
     await a.getByText("Manage position",{exact:true}).click();
-    await expect(a.getByText("Most opens from Discover.")).toBeVisible();
+    await expect(a.getByText("Most opens from Public pages.")).toBeVisible();
     await b.goto(origin+"/u/"+author.handle);
     await b.getByRole("button",{name:"Following · Unfollow"}).click();
     await expect(b.getByRole("button",{name:"Follow",exact:true})).toBeVisible();
-    await b.goto(origin+"/discover");
-    await b.getByRole("button",{name:"Following",exact:true}).click();
-    await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
+    if(discoverEnabled){
+      await b.goto(origin+"/discover");
+      await b.getByRole("button",{name:"Following",exact:true}).click();
+      await expect(b.getByText("Find people to follow",{exact:true})).toBeVisible();
+    }
     await a.goto(origin+"/create/share?token="+challenge);
     await a.locator("summary").filter({hasText:/^Advanced options · Published publicly$/}).click();
     await a.getByRole("button",{name:"Unpublish"}).click();
@@ -738,7 +750,9 @@ test("private cached moments are actionable from Home and Send", async ({ browse
     await expect(quick.getByRole("textbox",{name:"Question"})).toHaveValue("What would you play?");
     await quick.getByRole("button",{name:"Next move"}).click();
     await expect(quick.locator(".highlight-review-board")).toHaveAttribute("data-ply","32");
-    await expect(quick.getByRole("region",{name:"Engine analysis"})).toBeVisible();
+    await expect(quick.getByRole("img",{name:/Engine evaluation:/})).toBeVisible();
+    await expect(quick.getByRole("region",{name:"Engine analysis"})).toHaveCount(0);
+    await expect(quick.locator(".board-arrows")).toHaveCount(0);
     // Browsing another ply with the engine always on must not change the published position.
 
     const published=a.waitForRequest(r=>r.url().endsWith("/api/v1/challenges") && r.method()==="POST");
@@ -806,10 +820,19 @@ test("daily community puzzle: green board, real player distribution, persistent 
   try {
     for (const [i,account] of [data.accounts[8],data.accounts[9]].entries()) await contexts[i].addCookies([{name:"samemove_session",value:account.token,url:origin,httpOnly:true}]);
     const [a,b,guest] = await Promise.all(contexts.map(c=>c.newPage()));
-    await a.goto(origin + "/discover");
-    const card = a.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/});
-    await expect(card).toBeVisible();
-    const path = (await card.getAttribute("href"))!;
+    // When the shelf is hidden for launch, bookmarked daily positions still
+    // work. Obtain the fixture's daily ID from the public shelf contract.
+    let path:string;
+    if(discoverEnabled){
+      await a.goto(origin + "/discover");
+      const card=a.getByRole("region",{name:"Community puzzles"}).getByRole("link",{name:/Daily position/});
+      await expect(card).toBeVisible();
+      path=(await card.getAttribute("href"))!;
+    }else{
+      const shelf=await (await a.request.get(origin+"/api/v1/public/puzzles")).json();
+      expect(shelf.items.length).toBeGreaterThan(0);
+      path="/daily/"+shelf.items[0].id;
+    }
     const preview = await (await guest.request.get(origin+"/api/v1/public/puzzles/"+path.split("/").at(-1))).json();
     expect(preview.solution).toBeUndefined();
     expect(preview.community).toBeUndefined();
@@ -821,7 +844,7 @@ test("daily community puzzle: green board, real player distribution, persistent 
     expect(image.readUInt32BE(20)).toBe(630);
     const moves = new Chess(preview.fen).moves({verbose:true}).filter(m=>!m.promotion);
     expect(moves.length).toBeGreaterThan(1);
-    await card.click();
+    await a.goto(origin+path);
     await expect(a.locator(".position-invitation.bg-lime")).toBeVisible();
     await a.getByRole("button",{name:moves[0].from,exact:true}).click();
     await a.getByRole("button",{name:moves[0].to,exact:true}).click();
@@ -853,8 +876,14 @@ test("daily community puzzle: green board, real player distribution, persistent 
     await expect(a.getByRole("region",{name:"Community moves"})).toContainText("2 players");
     await expect(a.getByRole("button",{name:/Lock in/})).toHaveCount(0);
     await a.goto(origin+"/profile");
-    await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("1 day streak");
-    await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("Today complete");
+    if(discoverEnabled){
+      await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("1 day streak");
+      await expect(a.getByLabel("Daily streak",{exact:true})).toContainText("Today complete");
+    }else{
+      await expect(a.getByLabel("Daily streak",{exact:true})).toHaveCount(0);
+      const shelf=await (await a.request.get(origin+"/api/v1/public/puzzles")).json();
+      expect(shelf.habit).toMatchObject({streak:1,playedToday:true});
+    }
     await guest.goto(origin+path);
     await expect(guest.locator(".position-invitation.bg-lime")).toBeVisible();
     await guest.getByRole("button",{name:moves[0].from,exact:true}).click();
