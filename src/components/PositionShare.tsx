@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { IconButton, PhoneShell, TopBar } from "@/components/PhoneShell";
@@ -216,7 +217,7 @@ function ShareBody({ token, reshare }: { token?: string; reshare: boolean }) {
         </>}
       </div>
       {v1Mode && <details className="reveal-more">
-        <summary>{c.publicListed ? "Published publicly" : "Publish to Discover"}</summary>
+        <summary>{c.publicListed ? "Published publicly" : discoverEnabled?"Publish to Discover":"Publish to profile"}</summary>
         <div className="reveal-more-body">
           <ListingControl key={c.token} challenge={c} />
         </div>

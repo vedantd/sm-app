@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -25,7 +26,7 @@ export default function HomePage() {
   const app=useApp();
   if(!v1Mode) return <PhoneShell><main className="flow"><Button href="/inbox">Open Inbox</Button></main></PhoneShell>;
   if(!app.user)return null; // the AppProvider owns sign-in continuation
-  if(app.guest)return <PhoneShell><main className="flow"><h1 className="title">Your move.</h1><GuestClaim/><PuzzleShelf dailyOnly/><Button href="/discover" variant="secondary">Explore positions</Button><button className="text-sm font-bold underline" onClick={()=>void app.signOut()}>Sign out</button></main></PhoneShell>;
+  if(app.guest)return <PhoneShell><main className="flow"><h1 className="title">Your move.</h1><GuestClaim/>{discoverEnabled&&<><PuzzleShelf dailyOnly/><Button href="/discover" variant="secondary">Explore positions</Button></>}<button className="text-sm font-bold underline" onClick={()=>void app.signOut()}>Sign out</button></main></PhoneShell>;
   return <Home key={app.user.id} owner={app.user.id}/>;
 }
 
@@ -38,7 +39,7 @@ function Home({owner}:{owner:string}) {
   const linked=!!(app.user?.chesscom||app.user?.lichess);
   const firstUse=!linked&&!app.games.length&&!app.sent.length;
   const firstShare=!app.sent.length;
-  const quiet=!firstUse&&!waiting.length&&!recentResponseCount&&!discussionCount;
+  const quiet=discoverEnabled&&!firstUse&&!waiting.length&&!recentResponseCount&&!discussionCount;
   // A small public preview below your private actions. Same scoped public-feed
   // endpoint and cards as Discover; never fetch recipient details or solutions.
   useEffect(()=>{
@@ -107,9 +108,9 @@ function Home({owner}:{owner:string}) {
         </div>
         {!firstUse&&<aside className="home-secondary">
           {linked&&(!app.user?.chesscom||!app.user?.lichess)&&<Link href="/profile/edit" className="home-action-card" aria-label={"Add "+(app.user?.chesscom?"Lichess":"Chess.com")+" account"}><span className={"provider-mark "+(app.user?.chesscom?"lichess":"chesscom")} aria-hidden><ProviderIcon provider={app.user?.chesscom?"lichess":"chesscom"}/></span><span className="home-action-text"><strong>Add account</strong><small>Find highlights across both accounts.</small></span><UiIcon name="chevron"/></Link>}
-          <Link href="/discover" className="home-action-card"><UiIcon name="play" width="24" height="24"/><span className="home-action-text"><strong>Discover positions</strong><small>Play the daily challenge or try a player’s position.</small></span><UiIcon name="chevron"/></Link>
+          {discoverEnabled&&<Link href="/discover" className="home-action-card"><UiIcon name="play" width="24" height="24"/><span className="home-action-text"><strong>Discover positions</strong><small>Play the daily challenge or try a player’s position.</small></span><UiIcon name="chevron"/></Link>}
         </aside>}
-        {firstUse&&<Link className="first-use-explore" href="/discover">Explore positions instead <UiIcon name="chevron"/></Link>}
+        {discoverEnabled&&firstUse&&<Link className="first-use-explore" href="/discover">Explore positions instead <UiIcon name="chevron"/></Link>}
       </div>
     </main>
     <BottomNav/>

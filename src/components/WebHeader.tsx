@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 
 import Link from "next/link";
 import { v1Mode } from "@/lib/api/compat";
@@ -20,7 +21,7 @@ export function WebHeader({ path, signedIn }: { path: string; signedIn: boolean 
         <nav aria-label="Main">
           {signedIn ? <SignedInLinks path={path} /> : (
             <>
-              {v1Mode && <Link href="/discover">Discover</Link>}
+              {v1Mode && discoverEnabled && <Link href="/discover">Discover</Link>}
               <Link href="/#how-it-works">How it works</Link>
               {!["/sign-in", "/username"].includes(path) && (
                 <Link className="web-sign-in" href={signInHref("/sign-in", next)}>

@@ -1,6 +1,8 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/Button";
 import { Feedback, Notice } from "@/components/Flow";
@@ -18,6 +20,7 @@ import { signInHref } from "@/lib/navigation";
 
 export default function Discover() {
   const { user } = useApp();
+  if (!discoverEnabled) redirect("/home");
   if (!v1Mode) return <Notice title="Discover is unavailable in demo mode" action="Back home" />;
   return <DiscoverBody key={user?.id ?? "guest"} />;
 }

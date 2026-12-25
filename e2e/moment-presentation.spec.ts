@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Chess } from "chess.js";
 import { readFileSync } from "node:fs";
+import { discoverEnabled } from "../src/lib/launch-features";
 import { emptyView, type ChallengeView, type DeliveryView } from "../src/lib/social-types";
 
 const episode=JSON.parse(readFileSync("backend/tests/fixtures/moment_episodes.json","utf8"));
@@ -38,11 +39,12 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
       };
     });
     let phase:"scanning"|"complete"|"unavailable"="scanning";
-    let dismissed=false;
+    let dismissed=false, publicFeedRequests=0;
     const errors:string[]=[];
     page.on("pageerror",e=>errors.push(e.message));
     await page.route("**/api/v1/**",async route=>{
       const url=new URL(route.request().url());
+      if(url.pathname.endsWith("/public/positions")||url.pathname.endsWith("/public/puzzles"))publicFeedRequests++;
       if(url.pathname.endsWith("/bootstrap")) return route.fulfill({json:{...emptyView,
         user:{id:"fixture_owner",handle:"fixture_owner",chesscom:"fixture_owner"},csrfToken:"fixture",
         workspace:{games:[game],draft:null,revision:0},features:{engineChallenges:true}}});
@@ -62,6 +64,11 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     });
     await page.goto("/home");
     const shelf=page.getByRole("region",{name:"Your highlights",exact:true});
+    if(!discoverEnabled){
+      await expect(page.locator('a[href="/discover"]')).toHaveCount(0);
+      await expect(page.locator(".bottom-nav a")).toHaveCount(4);
+      await expect(page.getByRole("region",{name:"From players you follow"})).toHaveCount(0);
+    }
     await expect(shelf.getByText("Checking recent games · 3 of 20")).toBeVisible();
     await expect(shelf.getByRole("progressbar")).toBeVisible();
     await expect(shelf.getByText(/No highlights waiting/)).toHaveCount(0);
@@ -152,6 +159,7 @@ for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
     await expect(page.getByText(/Highlights temporarily unavailable/)).toBeVisible();
     expect(errors).toEqual([]);
+    if(!discoverEnabled)expect(publicFeedRequests).toBe(0);
   });
 }
 
@@ -410,6 +418,7 @@ for (const provider of ["chesscom","lichess"] as const) {
     await expect(connect).toBeVisible();
     await expect(page.getByRole("heading",{name:/Your best move|Their turn/})).toHaveCount(0);
     await expect(connect.getByRole("heading",{name:"Find your highlights"})).toBeVisible();
+    if(!discoverEnabled)await expect(page.locator('a[href="/discover"]')).toHaveCount(0);
     await expect(page.getByLabel("How SameMove works")).toContainText("Get replies");
     await expect(page.getByText(/send positions to friends and see what they would play/)).toBeVisible();
     await page.screenshot({path:test.info().outputPath("first-use-"+provider+".png")});

@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { PhoneShell } from "./PhoneShell";
@@ -46,7 +47,7 @@ export function ChallengeActivity(){
       </Link>)}</div>
     </section>}
     <section className="home-section social-span" aria-label="Played positions"><h2 className="section-title">Played</h2>
-      {played.length?<div className="home-action-list">{played.map(card)}</div>:<div className="space-y-3"><p className="sub">Positions you attempt will appear here.</p><Button href="/discover" variant="secondary" className="!w-auto">Explore positions</Button></div>}
+      {played.length?<div className="home-action-list">{played.map(card)}</div>:<div className="space-y-3"><p className="sub">Positions you attempt will appear here.</p>{discoverEnabled&&<Button href="/discover" variant="secondary" className="!w-auto">Explore positions</Button>}</div>}
     </section>
   </main><BottomNav/></PhoneShell>;
 }

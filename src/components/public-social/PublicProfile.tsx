@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,10 +18,10 @@ import { changeFollow, networkPeople, publicProfile, publicProfileHref, type Pub
 import { signInHref } from "@/lib/navigation";
 import { useApp } from "@/lib/store";
 
-export function PublicProfile({ handle, backHref = "/discover", accountPage=false, privateContent }: { handle: string; backHref?: string; accountPage?:boolean; privateContent?:ReactNode }) {
+export function PublicProfile({ handle, backHref, accountPage=false, privateContent }: { handle: string; backHref?: string; accountPage?:boolean; privateContent?:ReactNode }) {
   const app = useApp();
   // Remount on identity change so account-specific permissions cannot survive sign-in/out.
-  return <PublicProfileBody key={handle + ":" + (app.user?.id ?? "guest")} handle={handle} backHref={backHref} accountPage={accountPage} privateContent={privateContent}/>;
+  return <PublicProfileBody key={handle + ":" + (app.user?.id ?? "guest")} handle={handle} backHref={backHref??(discoverEnabled?"/discover":app.user?"/home":"/")} accountPage={accountPage} privateContent={privateContent}/>;
 }
 
 function PublicProfileBody({ handle, backHref, accountPage, privateContent }: { handle: string; backHref: string; accountPage:boolean; privateContent?:ReactNode }) {
@@ -68,11 +69,11 @@ function PublicProfileBody({ handle, backHref, accountPage, privateContent }: { 
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
-  if (!v1Mode || missing) return <Notice title="Profile unavailable" href="/discover" action="Discover positions">This player may have changed their username or their account is unavailable.</Notice>;
+  if (!v1Mode || missing) return <Notice title="Profile unavailable" href={backHref} action={discoverEnabled?"Discover positions":"Back home"}>This player may have changed their username or their account is unavailable.</Notice>;
   const signin = signInHref(needsName ? "/username" : "/sign-in", publicProfileHref(handle));
   return (
     <PhoneShell className="wide">
-      <TopBar left={accountPage?undefined:<IconButton label={profile?.own ? "Back to account" : backHref === "/people" ? "Back to Friends" : "Discover"} href={profile?.own ? "/profile" : backHref}>←</IconButton>} center={<Logo />} right={accountPage?<IconButton href="/profile/settings" label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="3"/><path d="m10 2-.7 3-2 .9-2.8-1.5-2 3.5 2.4 2.1v2l-2.4 2.1 2 3.5 2.8-1.5 2 .9.7 3h4l.7-3 2-.9 2.8 1.5 2-3.5-2.4-2.1v-2l2.4-2.1-2-3.5-2.8 1.5-2-.9L14 2Z"/></svg></IconButton>:undefined}/>
+      <TopBar left={accountPage?undefined:<IconButton label={profile?.own ? "Back to account" : backHref === "/people" ? "Back to Friends" : discoverEnabled?"Discover":"Back home"} href={profile?.own ? "/profile" : backHref}>←</IconButton>} center={<Logo />} right={accountPage?<IconButton href="/profile/settings" label="Settings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="3"/><path d="m10 2-.7 3-2 .9-2.8-1.5-2 3.5 2.4 2.1v2l-2.4 2.1 2 3.5 2.8-1.5 2 .9.7 3h4l.7-3 2-.9 2.8 1.5 2-3.5-2.4-2.1v-2l2.4-2.1-2-3.5-2.8 1.5-2-.9L14 2Z"/></svg></IconButton>:undefined}/>
       <main className={"flow public-profile-main" + (profile ? " public-profile-loaded" : "")}>
         {!profile ? <section className="panel space-y-3" role="status">
           {error ? <><Feedback error={error} /><Button onClick={() => setRevision(n => n + 1)}>Retry</Button></> : "Loading profile…"}
@@ -134,7 +135,7 @@ function RelationshipActions({ person }: { person: PublicPerson }) {
       <ReportButton subject={"player:"+person.id}/>
       {confirm && <div className="panel space-y-2">
         <p className="sub">Block @{person.handle}? You will no longer see each other in discovery or be able to share positions.</p>
-        <Button disabled={busy} onClick={async()=>{if(await run("block",{target:person.id},"Player blocked.")!==undefined)router.replace("/discover");}}>Confirm block</Button>
+        <Button disabled={busy} onClick={async()=>{if(await run("block",{target:person.id},"Player blocked.")!==undefined)router.replace(discoverEnabled?"/discover":"/home");}}>Confirm block</Button>
         <Button variant="ghost" disabled={busy} onClick={()=>setConfirm(false)}>Cancel</Button>
       </div>}
       <Status error={error} notice={notice}/>

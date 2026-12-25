@@ -25,3 +25,13 @@ shared/linked. The latter doesn't count multiple links to one position.
 These are aggregate retained-data metrics, not identity or page-view
 tracking. Link creation is not confirmed external delivery. Highlight
 review opens are not measured separately.
+
+## Launch navigation
+
+Discover is off by default. The four main tabs are Home, Share, Responses
+and Profile; the Home following feed, daily shelf and associated profile
+streak are not mounted or fetched. Old Discover links return to Home.
+Public profiles, opt-in public publishing, direct daily puzzle links and
+all existing shared positions remain available; this is not an access
+control or privacy change. Re-enable the community surfaces in a new
+frontend build using `NEXT_PUBLIC_SAMEMOVE_DISCOVER=1`.

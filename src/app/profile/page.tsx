@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import { ProviderIcon } from "@/components/ProviderIcon";
 import Link from "next/link";
 import { BottomNav } from "@/components/BottomNav";
@@ -59,7 +60,7 @@ function AccountDetails(){
       </div>
       <p className="sub">Public usernames only. No password needed.</p>
     </section>
-    {v1Mode&&user&&<><ProfileDailyHabit owner={user.id}/><WeeklyRecap owner={user.id} handle={user.handle} compact/></>}
+    {v1Mode&&user&&<>{discoverEnabled&&<ProfileDailyHabit owner={user.id}/>}<WeeklyRecap owner={user.id} handle={user.handle} compact/></>}
     {user && <PersonalMilestones key={"milestones-"+user.id} owner={user.id} />}
     <details className="profile-copy-link"><summary>Older conversations</summary><p className="sub mt-2">Challenges and discussions from the earlier beta.</p><Link className="chip mt-2" href="/inbox?legacy=1">View previous chats</Link></details>
   </section>;

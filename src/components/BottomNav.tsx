@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 
 import { v1Mode } from "@/lib/api/compat";
 import { incomingPositions } from "@/lib/home";
@@ -19,7 +20,7 @@ const challengeTabs = [
   {href:"/games", label:"Share"}, {href:"/responses", label:"Responses"},
   {href:"/profile", label:"Profile"},
 ] as const;
-export const navTabs = v1Mode ? challengeTabs : legacyTabs.filter(tab=>tab.href!=="/home");
+export const navTabs = v1Mode ? challengeTabs.filter(tab=>discoverEnabled||tab.href!=="/discover") : legacyTabs.filter(tab=>tab.href!=="/home");
 type Href = (typeof legacyTabs | typeof challengeTabs)[number]["href"];
 
 /** Which tab a path belongs to; shared by the mobile and desktop navs. */
@@ -32,7 +33,7 @@ export function activeTab(path: string, ownHandle?: string): Href | undefined {
   if (/^\/(inbox|chat|talk|circles)/.test(path)) return v1Mode ? "/home" : "/inbox";
   if (/^\/(games|create)/.test(path)) return "/games";
   if (path.startsWith("/responses")) return "/responses";
-  if (/^\/(discover|u)(\/|$)/.test(path)) return v1Mode ? "/discover" : "/home";
+  if (/^\/(discover|u)(\/|$)/.test(path)) return v1Mode && discoverEnabled ? "/discover" : "/home";
   if (/^\/home(\/|$)/.test(path)) return "/home";
   if (/^\/profile(\/|$)/.test(path)) return "/profile";
   if (/^\/(people|requests)/.test(path)) return "/people";

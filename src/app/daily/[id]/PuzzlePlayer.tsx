@@ -1,4 +1,5 @@
 "use client";
+import { discoverEnabled } from "@/lib/launch-features";
 import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PhoneShell, TopBar, IconButton } from "@/components/PhoneShell";
@@ -31,7 +32,7 @@ function PuzzlePage({id}: {id: string}) {
     puzzleDetail(id, controller.signal).then(p => { if (!controller.signal.aborted) setPuzzle(p); }).catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
     return () => controller.abort();
   }, [id,retry]);
-  if (!puzzle) return <PhoneShell><TopBar center={<Logo/>} left={<IconButton href="/discover" label="Discover">←</IconButton>}/><main className="flow">{error ? <><Feedback error={error}/><Button onClick={() => { setError(""); setRetry(n=>n+1); }}>Retry</Button></> : <p role="status">Opening position…</p>}</main></PhoneShell>;
+  if (!puzzle) return <PhoneShell><TopBar center={<Logo/>} left={<IconButton href={discoverEnabled?"/discover":"/home"} label={discoverEnabled?"Discover":"Home"}>←</IconButton>}/><main className="flow">{error ? <><Feedback error={error}/><Button onClick={() => { setError(""); setRetry(n=>n+1); }}>Retry</Button></> : <p role="status">Opening position…</p>}</main></PhoneShell>;
   return <PuzzleBoard puzzle={puzzle} onResult={setPuzzle}/>;
 }
 
@@ -68,17 +69,17 @@ function PuzzleBoard({puzzle, onResult}: {puzzle: PuzzleDetail; onResult: (p: Pu
     } finally { submitting.current = false; setBusy(false); }
   }
   if (puzzle.attempt && puzzle.solution?.length && puzzle.community) return <PhoneShell bg="cream" className="reveal-social-shell">
-    <TopBar center={<Logo/>} right={<IconButton href="/discover" label="Discover">✕</IconButton>}/>
+    <TopBar center={<Logo/>} right={<IconButton href={discoverEnabled?"/discover":"/home"} label={discoverEnabled?"Discover":"Home"}>✕</IconButton>}/>
     <main className="flow reveal-social text-center">
       <DailyPositionReview key={puzzle.id} fen={puzzle.fen} side={puzzle.sideToMove} attempt={puzzle.attempt} solution={puzzle.solution} matches={!!puzzle.matches} community={<><CommunityMoveStats stats={puzzle.community} mine={puzzle.attempt.uci}/><DailyResultShare puzzle={puzzle}/></>}/>
       <a className="text-sm font-bold underline" href={"https://lichess.org/training/"+puzzle.id} target="_blank" rel="noreferrer">Explore on Lichess ↗</a>
       {guest && <GuestClaim next={path}/>}
-      <Button href="/discover">More positions →</Button>
+      {discoverEnabled&&<Button href="/discover">More positions →</Button>}
       <Button href="/games" variant="secondary">Share a moment from your games</Button>
     </main>
   </PhoneShell>;
   return <PhoneShell bg="lime" className="position-invitation">
-    <TopBar center={<Logo/>} left={<IconButton href="/discover" label="Discover">←</IconButton>}/>
+    <TopBar center={<Logo/>} left={<IconButton href={discoverEnabled?"/discover":"/home"} label={discoverEnabled?"Discover":"Home"}>←</IconButton>}/>
     <main className="flex flex-1 flex-col items-center px-5 pb-8 pt-4">
       <p className="eyebrow">{puzzle.dailyNumber ? "Position #"+puzzle.dailyNumber : "Community puzzle"} · {puzzle.difficulty}</p>
       <h1 className="rotate-[-3deg] text-center font-display text-[40px] font-extrabold leading-tight">Your move.</h1>
