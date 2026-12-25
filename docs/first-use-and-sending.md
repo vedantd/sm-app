@@ -1,9 +1,14 @@
 # First-use activation and sending
 
+The public landing and ordinary sign-in screen lead with finding personal highlights. The historic queen-sacrifice demo remains playable, with the automatic reveal pointing back to discovery. Individual invitations keep their original position-specific prompts.
+
 The new-user Home is a dedicated starting experience for a named account with
-no connected provider, imported games or prepared positions. It explains the
-find → send → receive loop on one screen, connects either provider via the
-existing recent import, leaves incoming positions accessible, and returns to
+no connected provider, imported games or prepared positions. It leads with the personal discovery payoff: standout moves the owner
+actually played, illustrated by example tactic categories (not a demo
+game or discovered results). The account connection sits immediately beside
+or below that hero; sharing and replies are introduced after discovery. It
+connects either provider via the existing recent import, leaves incoming
+positions accessible, and returns to
 normal Home as soon as an account is linked. Existing creators are not made
 to repeat onboarding. The loading illustration is decorative; all progress
 text and counters use actual provider/discovery state. There is no demo game

@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "SameMove",
     short_name: "SameMove",
-    description: "One position, one move per friend.",
+    description: "Discover your chess highlights and share them with friends.",
     start_url: process.env.NEXT_PUBLIC_SAMEMOVE_V1 === "1" ? "/home" : "/inbox",
     display: "standalone",
     background_color: "#FFF8E7",

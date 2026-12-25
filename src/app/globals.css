@@ -435,6 +435,7 @@ body {
   filter: drop-shadow(3px 4px 0 var(--ink));
 }
 .hero-actions { display: flex; gap: .9rem; }
+.hero-actions .hero-try-action {font-size:14px;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding-block:8px;}
 #how-it-works { border-top: 2px solid; background: #d4c8ff; }
 #how-it-works ol { display: grid; gap: 2rem; padding-block: clamp(32px,5.5vh,70px); }
 #how-it-works li { display: flex; gap: 1rem; }
@@ -468,14 +469,15 @@ body {
 @media (max-width:819.98px) {
   .hero {
     max-width: 540px; width: 100%; margin-inline: auto;
-    gap: 1.4rem; padding: 1.4rem 1.25rem 2rem; text-align: center;
+    gap: 1rem; padding: 1.4rem 1.25rem 2rem; text-align: center;
   }
   .hero-copy { display: contents; }
   .hero-copy h1 { font-size: min(9vw, 48px); }
+  .hero-copy em {font-size:1.25em;}
   .hero-copy p { margin-inline: auto; }
-  .hero-art { grid-row: 2; width: min(66%, 31dvh); margin-block: .8rem; }
+  .hero-art { grid-row: 4; width: min(66%, 31dvh); margin-block: .8rem; }
   .hero-art > svg:not(.hero-rook) { width: 10%; height: auto; }
-  .hero-actions { flex-direction: column; }
+  .hero-actions { flex-direction: column; gap:4px; }
   #how-it-works ol { max-width: 540px; padding-inline: 1.5rem; margin-inline: auto; }
 }
 
@@ -1657,22 +1659,43 @@ button.results-search { margin:0; width:min(100%,290px); }
 .chat-filters .provider-icon-only { padding:6px 12px; }
 .chat-filters .provider-icon-only .provider-icon { width:20px; height:20px; }
 
-/* First use: explain the social loop in one glance, with one primary action. */
-.first-use-intro {display:grid;gap:10px;max-width:640px;margin-bottom:16px;}
-.first-use-intro > p {font-size:15px;font-weight:650;line-height:1.42;max-width:42ch;}
-.first-use-loop {display:flex;align-items:center;gap:8px;max-width:400px;margin-top:5px;}
-.first-use-loop > div {flex:1;display:grid;justify-items:center;gap:5px;text-align:center;min-width:0;}
-.first-use-loop > svg {flex:none;color:#7b6d8b;}
-.first-use-loop strong {font-size:12px;line-height:1.13;}
-.first-use-icon {display:grid;place-items:center;width:58px;height:49px;border:1.5px solid var(--ink);border-radius:13px;background:#d4c8ff;box-shadow:2px 2px 0 var(--ink);}
-.first-use-loop > div:nth-of-type(2) .first-use-icon {background:#c8ff3d;}
-.first-use-loop > div:nth-of-type(3) .first-use-icon {background:#fffdf7;}
-.first-use-icon .tactic-mark {width:35px;height:35px;}
+/* First use: the personal highlight payoff comes before account connection.
+   These motifs are examples of categories, never simulated scan results. */
+.first-use-home-grid {display:flex;flex-direction:column;gap:12px;width:100%;max-width:880px;margin-inline:auto;}
+.connect-form-panel {display:flex;flex-direction:column;gap:12px;}
+.connect-highlights.first-use-connect {padding:0;background:transparent;border:0;display:grid;gap:17px;}
+.first-use-highlight-hero {display:grid;gap:10px;min-width:0;padding-top:8px;}
+.first-use-highlight-hero .title {font-size:clamp(35px,9.5vw,48px);line-height:1.05;letter-spacing:-.055em;font-weight:900;max-width:13ch;}
+.first-use-highlight-hero .title span {background:linear-gradient(transparent 64%,var(--lime) 64% 95%,transparent 95%);padding-inline:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;}
+.first-use-highlight-hero > p {max-width:35ch;font-size:15px;font-weight:650;line-height:1.4;color:#39342d;}
+.first-use-tactics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 0;padding:0;list-style:none;}
+.first-use-tactics li {min-width:0;display:grid;justify-items:center;align-content:center;gap:5px;text-align:center;border:1px solid #d8cbb6;border-radius:13px;background:#fffdf6;padding:9px 4px 8px;}
+.first-use-tactics .tactic-mark {width:45px;height:45px;flex:none;}
+.first-use-tactics strong {font-size:12px;line-height:1.15;font-weight:800;overflow-wrap:anywhere;}
+.first-use-connect-panel {min-width:0;display:flex;flex-direction:column;gap:12px;padding:16px;border:1.5px solid #8eac39;border-radius:16px;background:#f2fad7;}
+.first-use-connect .first-use-connect-panel h2 {font-size:19px;letter-spacing:-.025em;line-height:1.2;}
 .first-use-connect .question-format {display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 .first-use-connect .question-format .first-use-provider {display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;font-weight:800;}
 .first-use-provider .provider-icon {width:24px;height:24px;}
+.first-use-connect-panel button[type=submit]:disabled {background:#d9e1c2;color:#4f5841;}
+.first-use-connect-panel > .sub {font-size:13px;}
 .first-use-explore {font-size:13px;font-weight:750;display:flex;align-items:center;gap:6px;justify-content:center;min-height:38px;}
-.first-use-intro ~ .personal-home-grid {max-width:640px;display:flex;flex-direction:column;gap:10px;}
+@media (max-width:360px) {
+  .first-use-highlight-hero .title {font-size:32px;}
+  .first-use-tactics {gap:6px;}
+  .first-use-tactics strong {font-size:11px;}
+  .first-use-connect-panel {padding:13px;}
+  .first-use-connect .question-format .first-use-provider {gap:5px;font-size:13px;}
+}
+@media (min-width:820px) {
+  .connect-highlights.first-use-connect {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:32px;margin-top:24px;}
+  .first-use-highlight-hero {padding-top:0;gap:14px;}
+  .first-use-highlight-hero .title {font-size:clamp(42px,4.4vw,54px);}
+  .first-use-highlight-hero > p {font-size:17px;}
+  .first-use-tactics li {padding:12px 6px;}
+  .first-use-tactics .tactic-mark {width:54px;height:54px;}
+  .first-use-connect-panel {padding:22px;}
+}
 .first-highlight-reward {border-left:4px solid #91b82c;padding:5px 0 5px 12px;display:grid;gap:3px;}
 .first-highlight-reward strong {font-size:16px;font-weight:850;}
 .first-highlight-reward p {font-size:13px;font-weight:650;color:#514b40;}
@@ -1747,7 +1770,4 @@ button.results-search { margin:0; width:min(100%,290px); }
   .quick-highlight-payoff p {font-size:14px;}
   .quick-highlight-question .field {font-size:15px;padding:10px;}
   .send-position-button {min-height:48px;}
-}
-@media(min-width:820px) {
-  .first-use-intro,.first-use-intro ~ .personal-home-grid {width:100%;margin-inline:auto;}
 }

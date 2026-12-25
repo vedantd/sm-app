@@ -75,13 +75,13 @@ function SignInInner() {
           </div>
         </div>
 
-        <h1 className="text-center text-[48px] font-extrabold leading-[0.95] tracking-tight text-ink">
-          {guest ? "Save your" : "Your"} <span className="font-display italic font-bold">{guest ? "moves." : "move."}</span>
+        <h1 className="text-center text-[clamp(34px,10vw,48px)] font-extrabold leading-[0.95] tracking-tight text-ink">
+          {guest ? "Save your" : /^(?:\/play\/|\/c\/|\/inbox\/position\/|\/daily\/)/.test(next) ? "Your" : "Find your"} <span className="font-display italic font-bold">{guest ? "moves." : /^(?:\/play\/|\/c\/|\/inbox\/position\/|\/daily\/)/.test(next) ? "move." : "highlights."}</span>
         </h1>
         <p className="mx-auto mt-4 max-w-[280px] text-center text-[15px] font-medium leading-snug text-ink/70">
           {guest ? "Connect Google to keep your guest moves and create your own positions." : /^(?:\/play\/|\/c\/|\/inbox\/position\/|\/daily\/)/.test(next)
             ? picked ? `Sign in to lock in ${picked.san} and see ${picked.creator ? "@"+picked.creator+"’s move" : "the community results"}.` : "Sign in to make your move. We’ll bring you right back to the board."
-            : "Send positions and see what your friends play."}
+            : "Sign in to discover the standout moves in your own chess games."}
         </p>
 
         <div className="mt-auto pt-6 space-y-4">

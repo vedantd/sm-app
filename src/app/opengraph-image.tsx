@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { Rook } from "@/components/Rook";
 import { boardSvg } from "@/lib/board-svg";
 
-export const alt = "SameMove — Find your best moves. Challenge your friends.";
+export const alt = "SameMove — Find your best moves, from your own games.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -17,7 +17,7 @@ export default function Image() {
         <div style={{ display:"flex", flexDirection:"column", fontSize:70, fontWeight:800, letterSpacing:-3, lineHeight:1.02 }}>
           <div>Find your</div><div>best moves.</div>
         </div>
-        <div style={{ display:"flex", fontWeight:700, fontSize:33 }}>Challenge your friends.</div>
+        <div style={{ display:"flex", fontWeight:700, fontSize:33 }}>From your own games.</div>
         <div style={{ display:"flex", alignSelf:"flex-start", background:"#C8FF3D", border:"3px solid #0B0B0B", padding:"12px 22px", fontWeight:700, fontSize:23 }}>samemove.io</div>
       </div>
       <img src={board} width={512} height={512} alt=""/>

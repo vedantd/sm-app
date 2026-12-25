@@ -11,8 +11,8 @@ test("landing and legal pages are readable without waiting for the API", async (
   });
   try {
     await page.goto("/",{waitUntil:"domcontentloaded"});
-    await expect(page.getByRole("heading",{name:/What would you play/})).toBeVisible();
-    await expect(page.getByRole("link",{name:/Find my highlights/})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Find your best moves.",level:1})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Find my highlights",exact:true})).toBeVisible();
     await page.getByRole("link",{name:"Privacy",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Privacy.",exact:true})).toBeVisible();
     await page.goto("/terms",{waitUntil:"domcontentloaded"});
@@ -36,7 +36,7 @@ test("settled anonymous landing does not poll bootstrap; private tabs reuse the 
   const initial=page.waitForResponse(r=>r.url().includes("/api/v1/bootstrap"));
   await page.goto("/");
   await initial;
-  await expect(page.getByRole("heading",{name:/What would you play/})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Find your best moves.",level:1})).toBeVisible();
   // Give the initial fetch and React session update time to settle before
   // advancing the polling clock. Focus events may also trigger a refresh.
   await page.clock.runFor(1000);

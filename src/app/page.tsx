@@ -26,20 +26,16 @@ function reducedMotion() {
 
 const steps = [
   [
-    "Import your games",
-    "Enter your Chess.com or Lichess username, paste a game link or a PGN.",
+    "Connect your games",
+    "Enter your Chess.com or Lichess username. No chess account password needed.",
   ],
   [
-    "Find your highlights",
-    "SameMove finds the most interesting moves in your games.",
+    "Discover your highlights",
+    "We uncover standout moves you actually played — sacrifices, forks and mating combinations.",
   ],
   [
-    "Share it anywhere",
-    "Send an unlisted link to friends or publish the position for everyone.",
-  ],
-  [
-    "See who found it",
-    "Compare everyone’s moves and continuations with the engine in Results.",
+    "Share a great move",
+    "Send a position to friends and see if they find the same move.",
   ],
 ];
 
@@ -122,16 +118,16 @@ export default function Home() {
         <section className="hero">
           <div className="hero-copy">
             <h1>
-              What would
+              Find your
               <br />
-              <em>you play?</em>
+              <em>best moves.</em>
             </h1>
             <p>
-              Find the moves worth sharing from your chess games. Send positions and see what your friends would play.
+              Discover standout moves in your Chess.com and Lichess games. Find the moments you’re proud of and share them with friends.
             </p>
             <div className="hero-actions">
               <Button href="/sign-in?next=/home">Find my highlights <span aria-hidden>→</span></Button>
-              <Button variant="secondary" onClick={() => startTry(true)}>Try a position <span aria-hidden>↓</span></Button>
+              <Button variant="ghost" className="hero-try-action" onClick={() => startTry(true)}>Try a position <span aria-hidden>↓</span></Button>
 
             </div>
           </div>
@@ -160,11 +156,11 @@ export default function Home() {
             <div className="hero-play-controls" aria-live="polite">
               {committed ? <>
                 <Link href="/sign-in?next=/home" className={"hero-lock-result" + (brilliant ? "" : " is-different")}
-                  aria-label="Send your move — sign in">
+                  aria-label={isTry ? "Send your move — sign in" : "Find your own highlights — sign in"}>
                   <UiIcon name={brilliant ? "check" : "flip"} width={20} height={20}/>
                   <div className="hero-result-copy">
-                    <h2>{brilliant ? "Same move!" : "Different moves!"}</h2>
-                    <span>Send your move <span aria-hidden>→</span></span>
+                    <h2>{landed ? "Queen sacrifice!" : brilliant ? "Same move!" : "Different moves!"}</h2>
+                    <span>{landed ? "Find yours" : "Send your move"} <span aria-hidden>→</span></span>
                   </div>
                   <span className="sr-only">Frank Marshall played 23…Qg3 in the Gold Coins Game.</span>
                 </Link>

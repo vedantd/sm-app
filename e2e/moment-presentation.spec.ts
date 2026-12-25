@@ -390,9 +390,13 @@ test("Home features the strongest board and collection is chronological across b
   expect(requests.some(q=>q.includes("gameId="+losses.id))).toBeFalsy();
 });
 
-for (const provider of ["chesscom","lichess"] as const) {
-  test(`onboarding imports ${provider} on Home and shows the first highlight without navigation`,async({page})=>{
-    await page.setViewportSize({width:390,height:844});
+for (const {provider,viewport} of [
+  {provider:"chesscom",viewport:{width:390,height:844}},
+  {provider:"lichess",viewport:{width:390,height:844}},
+  {provider:"chesscom",viewport:{width:1280,height:900}},
+] as const) {
+  test(`onboarding imports ${provider} at ${viewport.width}px and shows the first highlight without navigation`,async({page})=>{
+    await page.setViewportSize(viewport);
     let linked=false, found=false, imports=0;
     let release!:()=>void;
     const gate=new Promise<void>(resolve=>{release=resolve;});
@@ -417,11 +421,17 @@ for (const provider of ["chesscom","lichess"] as const) {
     const connect=page.getByRole("region",{name:"Find your highlights"});
     await expect(connect).toBeVisible();
     await expect(page.getByRole("heading",{name:/Your best move|Their turn/})).toHaveCount(0);
-    await expect(connect.getByRole("heading",{name:"Find your highlights"})).toBeVisible();
+    await expect(connect.getByRole("heading",{name:"Find your highlights",level:1})).toBeVisible();
     if(!discoverEnabled)await expect(page.locator('a[href="/discover"]')).toHaveCount(0);
-    await expect(page.getByLabel("How SameMove works")).toContainText("Get replies");
-    await expect(page.getByText(/send positions to friends and see what they would play/)).toBeVisible();
-    await page.screenshot({path:test.info().outputPath("first-use-"+provider+".png")});
+    await expect(connect.getByText("We scan your games to uncover the standout moves you actually played.")).toBeVisible();
+    const motifs=connect.getByRole("list",{name:"Highlights we look for"});
+    for(const label of ["Sacrifices","Forks","Mating moves"])await expect(motifs.getByText(label,{exact:true})).toBeVisible();
+    await expect(connect.getByText("Get replies",{exact:true})).toHaveCount(0);
+    await expect(connect.getByRole("heading",{name:"Connect your chess account"})).toBeVisible();
+    await expect(connect.getByPlaceholder("Your chess username")).toBeInViewport({ratio:1});
+    await expect(connect.getByRole("button",{name:"Find my highlights"})).toBeInViewport({ratio:1});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+    await page.screenshot({path:test.info().outputPath("first-use-"+provider+"-"+viewport.width+".png")});
     await connect.getByRole("button",{name:provider==="chesscom"?"Chess.com":"Lichess",exact:true}).click();
     await connect.getByPlaceholder("Your chess username").fill("Fixture_Owner");
     await connect.getByRole("button",{name:"Find my highlights"}).click();
@@ -432,7 +442,7 @@ for (const provider of ["chesscom","lichess"] as const) {
     const shelf=page.getByRole("region",{name:"Your highlights"});
     await expect(shelf.getByText("Checking recent games · 3 of 20")).toBeVisible();
     await expect(shelf.locator(".discovery-loader")).toBeVisible();
-    await expect(page.locator(".first-use-intro")).toHaveCount(0);
+    await expect(page.locator(".first-use-highlight-hero")).toHaveCount(0);
     await expect(shelf.getByRole("link",{name:/Choose a move from your games/})).toHaveAttribute("href","/games");
     await expect(connect).toHaveCount(0);
     found=true;
